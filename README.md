@@ -107,6 +107,10 @@ and user from the installed VOS app, never its password). It only reads:
 - Errors from *hours before collection* (setting, default 2 h) until 10 min after are "around the
   collection": listed first and added to the agent's system prompt. The app caches ±24 h more
   around that, in case the VOS clock is in another time zone.
+- VOS servers refuse sign-ins from VOS clients older than the server. The app signs in with the
+  version of the VOS app installed on the same computer (`resources\app\.release\main\version\info`
+  in its install folder), so when VOS says to upgrade the client, upgrade the VOS app. It sends its
+  own client id (`data\vos-client.json`), not the VOS app's.
 - VOS servers use a self-signed HTTPS certificate. **Test connection** shows its fingerprint;
   after you trust it, the app accepts exactly that certificate for VOS and nothing else.
 - The password is encrypted with Windows' DPAPI (Electron `safeStorage`) in

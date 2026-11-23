@@ -2,13 +2,13 @@
 // next to a log dump and given to the agent.
 //
 // Endpoints (taken from the VOS "Robot Logs" web app, which calls the same server):
-//   POST /ops/login                {user, pwd}                                   -> {token}
+//   POST /ops/login                {user, pwd, clientVersion, clientId}          -> {token}
 //   POST /faas/sys/getRobotsInfo   {pageNumber, pageSize, keyword}               -> {success, data: [robot], dataTotal}
 //   POST /faas/faultReport/page    {name, pageNum, pageSize, sorter, robotVin}   -> {success, data: [fault], total}
 // Requests carry the raw token in the Authorization header (no "Bearer").
 
 import { app, safeStorage, session, type Session } from 'electron'
-import { createHash } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 import { promises as fsp } from 'fs'
 import { join } from 'path'
 import type {
@@ -204,10 +204,62 @@ function jwtExpiry(t: string): number | null {
   }
 }
 
+/**
+ * Build version of the installed VOS desktop app (e.g. "1.4.0.2026110603"), which it sends as
+ * `clientVersion` when signing in. VOS servers refuse sign-ins from clients older than the server,
+ * so this app signs in as the installed VOS app's version. Read on every login so an upgraded VOS
+ * app is picked up without restarting. '' when the VOS app isn't found.
+ */
+async function vosClientVersion(): Promise<string> {
+  const roots = [
+    join(process.env.LOCALAPPDATA || join(app.getPath('home'), 'AppData', 'Local'), 'Programs'),
+    process.env.ProgramFiles,
+    process.env['ProgramFiles(x86)']
+  ]
+  for (const root of roots) {
+    if (!root) continue
+    for (const dir of ['VehicleOperationSuit', 'Vehicle Operation Suit']) {
+      for (const res of ['app', 'app.asar']) {
+        const file = join(root, dir, 'resources', res, '.release', 'main', 'version', 'info')
+        const v = (await fsp.readFile(file, 'utf8').catch(() => '')).trim()
+        if (/^\d+(\.\d+)+$/.test(v)) return v
+      }
+    }
+  }
+  return ''
+}
+
+const clientFile = (): string => join(paths.data, 'vos-client.json')
+
+/** Stable id for this installation, sent as `clientId` like the VOS app sends its own. */
+async function clientId(): Promise<string> {
+  const saved = await readJson<{ clientId?: string } | null>(clientFile(), null)
+  if (saved?.clientId && /^[a-zA-Z0-9_-]{1,128}$/.test(saved.clientId)) return saved.clientId
+  const id = randomUUID()
+  await writeJson(clientFile(), { clientId: id })
+  return id
+}
+
 async function login(c: Conn): Promise<string> {
   const pwd = c.password || (await readPassword())
   if (!c.user || !pwd) throw new Error('Enter the VOS user and password in Settings → VOS')
-  const body = unwrap(await post(c, '/ops/login', { user: c.user, pwd }), 'VOS login')
+  const clientVersion = await vosClientVersion()
+  const answer = await post(c, '/ops/login', {
+    user: c.user,
+    pwd,
+    clientVersion,
+    clientId: await clientId()
+  })
+  const policy = isRec(answer) && isRec(answer.data) ? answer.data.versionPolicy : null
+  if (isRec(answer) && answer.success !== true && isRec(policy) && policy.versionValid === false) {
+    throw new Error(
+      `VOS login: ${str(answer.message) || 'this VOS client version is not allowed'} ` +
+        (clientVersion
+          ? `(This app signs in as the VOS app installed on this computer, version ${clientVersion}. Upgrade the VOS app, then try again.)`
+          : '(This app signs in as the VOS app installed on this computer, and none was found. Install the VOS app, then try again.)')
+    )
+  }
+  const body = unwrap(answer, 'VOS login')
   const data = isRec(body.data) ? body.data : body
   const t = str(data.token ?? data.access_token ?? body.token).replace(/^Bearer\s+/i, '')
   if (!t) throw new Error('VOS login answered without a token')
