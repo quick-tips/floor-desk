@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Bot, Plus, Save, ScanSearch, Sparkles, Trash2, X } from 'lucide-react'
-import { RULE_FIELDS, RobotType } from '../../../shared/types'
+import { RobotType, RULE_FIELDS } from '../../../shared/types'
 import { Badge, Button, Empty, Field } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useLibrary, useRobotTypes, useSkills } from '../lib/hooks'

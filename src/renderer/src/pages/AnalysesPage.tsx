@@ -24,7 +24,7 @@ import { cx, inputCls } from '../lib/cls'
 import { usePrompt } from '../lib/prompt'
 import { api, useAnalyses } from '../lib/hooks'
 import { formatCost, formatDuration, timeAgo } from '../lib/format'
-import { buildTranscript, toolSummary, TranscriptItem, ToolResult } from '../lib/transcript'
+import { buildTranscript, ToolResult, toolSummary, TranscriptItem } from '../lib/transcript'
 import { useNav } from '../lib/nav'
 import { StatusDot } from './LogsPage'
 

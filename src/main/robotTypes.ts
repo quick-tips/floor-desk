@@ -1,6 +1,6 @@
 import { join } from 'path'
 import type { Dump, RobotType } from '../shared/types'
-import { broadcast, exists, paths, readJson, slugify, writeJson, shortId } from './util'
+import { broadcast, exists, paths, readJson, shortId, slugify, writeJson } from './util'
 
 const file = (): string => join(paths.data, 'robot-types.json')
 let cache: RobotType[] | null = null

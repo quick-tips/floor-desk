@@ -60,23 +60,23 @@ $env:RLA_USER_DATA = "C:\tmp\rla-test"; npm run dev
 
 ## Data locations (`%APPDATA%\robot-log-analyzer`)
 
-| Path | Contents |
-| --- | --- |
-| `data\settings.json` | Settings |
-| `data\robot-types.json` | Robot types, rules, skill assignments, notes |
-| `data\library.json` | Dump index (overrides, notes, extracted archives) |
-| `skills\<skill>\` | Skills library (edited in the Skills page) |
-| `library\` | Copied / extracted dumps (configurable) |
-| `analyses\<id>\` | `meta.json`, `events.jsonl`, `system-prompt.md`, `workspace\` (report.md, scratch) |
+| Path                    | Contents                                                                           |
+|-------------------------|------------------------------------------------------------------------------------|
+| `data\settings.json`    | Settings                                                                           |
+| `data\robot-types.json` | Robot types, rules, skill assignments, notes                                       |
+| `data\library.json`     | Dump index (overrides, notes, extracted archives)                                  |
+| `skills\<skill>\`       | Skills library (edited in the Skills page)                                         |
+| `library\`              | Copied / extracted dumps (configurable)                                            |
+| `analyses\<id>\`        | `meta.json`, `events.jsonl`, `system-prompt.md`, `workspace\` (report.md, scratch) |
 
 On first launch, the app imports the skills in `~/.claude/skills` and watches `Documents\Logs` if it
 exists. It also creates three robot types that share the `quicktron-agv-log-diagnosis` skill:
 
-| Type | Detection | Notes for the agent |
-| --- | --- | --- |
-| Quicktron M5 | `robot_type_name` = `M5` | Reference model the skill was written from |
+| Type           | Detection                                                           | Notes for the agent                               |
+|----------------|---------------------------------------------------------------------|---------------------------------------------------|
+| Quicktron M5   | `robot_type_name` = `M5`                                            | Reference model the skill was written from        |
 | Quicktron M100 | `robot_type_name` = `M100`, or `robot_type_code` starts with `M100` | Skill not yet checked on M100: report differences |
-| Quicktron C56 | `robot_type_name` = `C56`, or `robot_type_code` starts with `C56` | Skill not yet checked on C56: report differences |
+| Quicktron C56  | `robot_type_name` = `C56`, or `robot_type_code` starts with `C56`   | Skill not yet checked on C56: report differences  |
 
 The M100 and C56 rules are guesses until real dumps confirm them. The Robot types page lists the values
 actually seen in your dumps.

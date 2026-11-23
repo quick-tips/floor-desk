@@ -1,6 +1,6 @@
 import { app, BrowserWindow } from 'electron'
 import { promises as fsp } from 'fs'
-import { join, resolve, relative, isAbsolute, dirname } from 'path'
+import { dirname, isAbsolute, join, relative, resolve } from 'path'
 import { randomBytes } from 'crypto'
 
 export const paths = {
