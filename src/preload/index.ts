@@ -1,0 +1,69 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { RlaApi } from '../shared/api'
+
+const inv = ipcRenderer.invoke.bind(ipcRenderer)
+
+const api: RlaApi = {
+  platform: process.platform,
+  pathForFile: (file) => webUtils.getPathForFile(file),
+
+  getSettings: () => inv('settings:get'),
+  saveSettings: (patch) => inv('settings:save', patch),
+  detectClaude: () => inv('claude:detect'),
+  testClaude: (p) => inv('claude:test', p),
+  pickFolder: (title) => inv('dialog:folder', title),
+  pickArchives: () => inv('dialog:archives'),
+  confirm: (message, detail, okLabel) => inv('dialog:confirm', message, detail, okLabel),
+  openPath: (p) => inv('shell:openPath', p),
+  showItem: (p) => inv('shell:showItem', p),
+
+  getLibrary: () => inv('library:get'),
+  rescan: () => inv('library:rescan'),
+  importPaths: (items) => inv('library:import', items),
+  setDumpType: (id, typeId) => inv('library:setType', id, typeId),
+  setDumpNotes: (id, notes) => inv('library:setNotes', id, notes),
+  removeDump: (id, del) => inv('library:remove', id, del),
+  unhideAll: () => inv('library:unhideAll'),
+  getJobs: () => inv('jobs:get'),
+  clearFinishedJobs: () => inv('jobs:clear'),
+
+  getRobotTypes: () => inv('robotTypes:get'),
+  saveRobotType: (t) => inv('robotTypes:save', t),
+  deleteRobotType: (id) => inv('robotTypes:delete', id),
+
+  listSkills: () => inv('skills:list'),
+  listSkillFiles: (id) => inv('skills:files', id),
+  readSkillFile: (id, rel) => inv('skills:read', id, rel),
+  writeSkillFile: (id, rel, content) => inv('skills:write', id, rel, content),
+  createSkillPath: (id, rel, isDir) => inv('skills:createPath', id, rel, isDir),
+  renameSkillPath: (id, from, to) => inv('skills:renamePath', id, from, to),
+  deleteSkillPath: (id, rel) => inv('skills:deletePath', id, rel),
+  createSkill: (id, description) => inv('skills:create', id, description),
+  duplicateSkill: (id, newId) => inv('skills:duplicate', id, newId),
+  deleteSkill: (id) => inv('skills:delete', id),
+  discoverClaudeSkills: () => inv('skills:discover'),
+  importSkill: (src, overwrite) => inv('skills:import', src, overwrite),
+  installSkillToClaude: (id, overwrite) => inv('skills:installToClaude', id, overwrite),
+  exportSkill: (id) => inv('skills:export', id),
+  revealSkill: (id) => inv('skills:reveal', id),
+
+  listAnalyses: () => inv('analyses:list'),
+  getAnalysis: (id) => inv('analyses:get', id),
+  createAnalysis: (input) => inv('analyses:create', input),
+  sendFollowUp: (id, text) => inv('analyses:send', id, text),
+  stopAnalysis: (id) => inv('analyses:stop', id),
+  deleteAnalysis: (id) => inv('analyses:delete', id),
+  renameAnalysis: (id, title) => inv('analyses:rename', id, title),
+  readReport: (id) => inv('analyses:report', id),
+  exportReport: (id) => inv('analyses:exportReport', id),
+  openWorkspace: (id) => inv('analyses:openWorkspace', id),
+  previewSystemPrompt: (dumpId, skills) => inv('analyses:previewPrompt', dumpId, skills),
+
+  on: (channel, listener) => {
+    const wrapped = (_e: Electron.IpcRendererEvent, ...args: unknown[]): void => listener(...args)
+    ipcRenderer.on(channel, wrapped)
+    return () => ipcRenderer.removeListener(channel, wrapped)
+  }
+}
+
+contextBridge.exposeInMainWorld('api', api)

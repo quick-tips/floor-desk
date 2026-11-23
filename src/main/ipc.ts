@@ -1,0 +1,168 @@
+import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { promises as fsp } from 'fs'
+import { join } from 'path'
+import type { RobotType, Settings } from '../shared/types'
+import * as agent from './agent'
+import * as library from './library'
+import * as robotTypes from './robotTypes'
+import { detectClaude, getSettings, saveSettings, testClaude } from './settings'
+import * as skills from './skills'
+
+function win(): BrowserWindow | undefined {
+  return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+}
+
+export function registerIpc(): void {
+  const h = ipcMain.handle.bind(ipcMain)
+
+  // ---- settings & environment
+  h('settings:get', () => getSettings())
+  h('settings:save', async (_e, patch: Partial<Settings>) => {
+    const before = await getSettings()
+    const after = await saveSettings(patch)
+    const foldersChanged =
+      JSON.stringify(before.watchFolders) !== JSON.stringify(after.watchFolders) ||
+      before.libraryDir !== after.libraryDir ||
+      before.autoExtractWatched !== after.autoExtractWatched
+    if (foldersChanged) {
+      await library.restartWatchers()
+      void library.rescan()
+    }
+    return after
+  })
+  h('claude:detect', () => detectClaude())
+  h('claude:test', (_e, p: string) => testClaude(p))
+  h('dialog:folder', async (_e, title?: string) => {
+    const w = win()
+    const opts = { title: title ?? 'Choose a folder', properties: ['openDirectory' as const] }
+    const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
+    return r.canceled ? null : r.filePaths[0]
+  })
+  h('dialog:archives', async () => {
+    const w = win()
+    const opts = {
+      title: 'Choose log archives',
+      properties: ['openFile' as const, 'multiSelections' as const],
+      filters: [
+        { name: 'Log archives', extensions: ['gz', 'tgz', '7z', 'zip', 'tar', 'xz', 'bz2'] }
+      ]
+    }
+    const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
+    return r.canceled ? [] : r.filePaths
+  })
+  h('dialog:confirm', async (_e, message: string, detail?: string, okLabel?: string) => {
+    const w = win()
+    const opts = {
+      type: 'question' as const,
+      buttons: [okLabel ?? 'OK', 'Cancel'],
+      defaultId: 0,
+      cancelId: 1,
+      message,
+      detail
+    }
+    const r = w ? await dialog.showMessageBox(w, opts) : await dialog.showMessageBox(opts)
+    return r.response === 0
+  })
+  h('shell:openPath', async (_e, p: string) => {
+    await shell.openPath(p)
+  })
+  h('shell:showItem', (_e, p: string) => shell.showItemInFolder(p))
+
+  // ---- library
+  h('library:get', () => library.getLibrary())
+  h('library:rescan', () => library.rescan())
+  h('library:import', (_e, items: string[]) => library.importPaths(items))
+  h('library:setType', (_e, id: string, typeId: string | null) => library.setDumpType(id, typeId))
+  h('library:setNotes', (_e, id: string, notes: string) => library.setDumpNotes(id, notes))
+  h('library:remove', (_e, id: string, del: boolean) => library.removeDump(id, del))
+  h('library:unhideAll', () => library.unhideAll())
+  h('jobs:get', () => library.getJobs())
+  h('jobs:clear', () => library.clearFinishedJobs())
+
+  // ---- robot types
+  h('robotTypes:get', () => robotTypes.getRobotTypes())
+  h('robotTypes:save', async (_e, t: RobotType) => {
+    const r = await robotTypes.saveRobotType(t)
+    await library.redetect()
+    return r
+  })
+  h('robotTypes:delete', async (_e, id: string) => {
+    const r = await robotTypes.deleteRobotType(id)
+    await library.redetect()
+    return r
+  })
+
+  // ---- skills
+  h('skills:list', () => skills.listSkills())
+  h('skills:files', (_e, id: string) => skills.listSkillFiles(id))
+  h('skills:read', (_e, id: string, rel: string) => skills.readSkillFile(id, rel))
+  h('skills:write', (_e, id: string, rel: string, content: string) =>
+    skills.writeSkillFile(id, rel, content)
+  )
+  h('skills:createPath', (_e, id: string, rel: string, isDir: boolean) =>
+    skills.createSkillPath(id, rel, isDir)
+  )
+  h('skills:renamePath', (_e, id: string, from: string, to: string) =>
+    skills.renameSkillPath(id, from, to)
+  )
+  h('skills:deletePath', (_e, id: string, rel: string) => skills.deleteSkillPath(id, rel))
+  h('skills:create', (_e, id: string, description: string) => skills.createSkill(id, description))
+  h('skills:duplicate', (_e, id: string, newId: string) => skills.duplicateSkill(id, newId))
+  h('skills:delete', async (_e, id: string) => {
+    await skills.deleteSkill(id)
+    await robotTypes.forgetSkill(id)
+  })
+  h('skills:discover', () => skills.discoverClaudeSkills())
+  h('skills:import', (_e, src: string, overwrite: boolean) => skills.importSkill(src, overwrite))
+  h('skills:installToClaude', (_e, id: string, overwrite: boolean) =>
+    skills.exportSkillTo(id, skills.claudeSkillsDir(), overwrite)
+  )
+  h('skills:export', async (_e, id: string) => {
+    const w = win()
+    const opts = {
+      title: `Export skill "${id}" into folder`,
+      properties: ['openDirectory' as const, 'createDirectory' as const]
+    }
+    const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
+    if (r.canceled || !r.filePaths[0]) return null
+    const res = await skills.exportSkillTo(id, r.filePaths[0], true)
+    return res.path ?? null
+  })
+  h('skills:reveal', async (_e, id: string) => {
+    const list = await skills.listSkills()
+    const s = list.find((x) => x.id === id)
+    if (s) await shell.openPath(s.path)
+  })
+
+  // ---- analyses
+  h('analyses:list', () => agent.listAnalyses())
+  h('analyses:get', (_e, id: string) => agent.getAnalysis(id))
+  h('analyses:create', (_e, input) => agent.createAnalysis(input))
+  h('analyses:send', (_e, id: string, text: string) => agent.sendFollowUp(id, text))
+  h('analyses:stop', (_e, id: string) => agent.stopAnalysis(id))
+  h('analyses:delete', (_e, id: string) => agent.deleteAnalysis(id))
+  h('analyses:rename', (_e, id: string, title: string) => agent.renameAnalysis(id, title))
+  h('analyses:report', (_e, id: string) => agent.readReport(id))
+  h('analyses:exportReport', async (_e, id: string) => {
+    const report = await agent.readReport(id)
+    const meta = agent.getMeta(id)
+    if (!report || !meta) return null
+    const w = win()
+    const opts = {
+      title: 'Save report',
+      defaultPath: `${meta.dumpName} - ${meta.title}.md`.replace(/[<>:"/\\|?*]/g, '_'),
+      filters: [{ name: 'Markdown', extensions: ['md'] }]
+    }
+    const r = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts)
+    if (r.canceled || !r.filePath) return null
+    await fsp.writeFile(r.filePath, report, 'utf8')
+    return r.filePath
+  })
+  h('analyses:openWorkspace', async (_e, id: string) => {
+    const meta = agent.getMeta(id)
+    if (meta) await shell.openPath(join(meta.workspace))
+  })
+  h('analyses:previewPrompt', (_e, dumpId: string, skillIds: string[]) =>
+    agent.previewSystemPrompt(dumpId, skillIds)
+  )
+}

@@ -1,0 +1,95 @@
+import { app, BrowserWindow } from 'electron'
+import { promises as fsp } from 'fs'
+import { join, resolve, relative, isAbsolute, dirname } from 'path'
+import { randomBytes } from 'crypto'
+
+export const paths = {
+  get userData(): string {
+    return app.getPath('userData')
+  },
+  get data(): string {
+    return join(app.getPath('userData'), 'data')
+  },
+  get skills(): string {
+    return join(app.getPath('userData'), 'skills')
+  },
+  get analyses(): string {
+    return join(app.getPath('userData'), 'analyses')
+  },
+  get defaultLibrary(): string {
+    return join(app.getPath('userData'), 'library')
+  }
+}
+
+export async function exists(p: string): Promise<boolean> {
+  try {
+    await fsp.access(p)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function readJson<T>(file: string, fallback: T): Promise<T> {
+  try {
+    return JSON.parse(await fsp.readFile(file, 'utf8')) as T
+  } catch {
+    return fallback
+  }
+}
+
+/** Atomic-ish JSON write (temp file + rename). */
+export async function writeJson(file: string, data: unknown): Promise<void> {
+  await fsp.mkdir(dirname(file), { recursive: true })
+  const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`
+  await fsp.writeFile(tmp, JSON.stringify(data, null, 2), 'utf8')
+  await fsp.rename(tmp, file)
+}
+
+/** True when `child` is `parent` or inside it. */
+export function isInside(parent: string, child: string): boolean {
+  const rel = relative(resolve(parent), resolve(child))
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+/** Join a user-supplied relative path onto base, refusing to escape base. */
+export function safeJoin(base: string, rel: string): string {
+  const target = resolve(base, rel)
+  if (!isInside(base, target)) throw new Error(`Path escapes its folder: ${rel}`)
+  return target
+}
+
+export function broadcast(channel: string, ...args: unknown[]): void {
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w.isDestroyed()) w.webContents.send(channel, ...args)
+  }
+}
+
+export function nowIso(): string {
+  return new Date().toISOString()
+}
+
+export function shortId(): string {
+  return randomBytes(3).toString('hex')
+}
+
+export function slugify(s: string): string {
+  return s
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64)
+}
+
+/** Debounce helper for watcher storms. */
+export function debounce(fn: () => void, ms: number): () => void {
+  let t: NodeJS.Timeout | null = null
+  return () => {
+    if (t) clearTimeout(t)
+    t = setTimeout(() => {
+      t = null
+      fn()
+    }, ms)
+  }
+}

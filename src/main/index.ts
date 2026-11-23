@@ -1,0 +1,86 @@
+import { app, shell, BrowserWindow } from 'electron'
+import { join } from 'path'
+import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import icon from '../../resources/icon.png?asset'
+import { stopAll } from './agent'
+import { registerIpc } from './ipc'
+import { rescan, restartWatchers } from './library'
+import { getRobotTypes } from './robotTypes'
+import { getSettings } from './settings'
+import { firstRunImport } from './skills'
+
+// Optional separate profile (settings, skills, analyses) - handy for testing: RLA_USER_DATA=C:\tmp\rla npm run dev
+if (process.env.RLA_USER_DATA) app.setPath('userData', process.env.RLA_USER_DATA)
+
+function createWindow(): void {
+  const mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 1000,
+    minHeight: 640,
+    show: false,
+    title: 'Robot Log Analyzer',
+    backgroundColor: '#0b1120',
+    autoHideMenuBar: true,
+    ...(process.platform === 'linux' ? { icon } : {}),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false
+    }
+  })
+
+  mainWindow.on('ready-to-show', () => {
+    mainWindow.show()
+  })
+
+  mainWindow.webContents.setWindowOpenHandler((details) => {
+    shell.openExternal(details.url)
+    return { action: 'deny' }
+  })
+
+  // Links inside rendered reports must not navigate the app window.
+  mainWindow.webContents.on('will-navigate', (e, url) => {
+    if (url !== mainWindow.webContents.getURL()) {
+      e.preventDefault()
+      if (/^https?:/i.test(url)) shell.openExternal(url)
+    }
+  })
+
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  } else {
+    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+}
+
+app.whenReady().then(async () => {
+  electronApp.setAppUserModelId('com.robotloganalyzer.app')
+
+  app.on('browser-window-created', (_, window) => {
+    optimizer.watchWindowShortcuts(window)
+  })
+
+  // First launch: copy the user's existing Claude Code skills into the app's library,
+  // then seed robot types (which reference those skills).
+  await getSettings()
+  await firstRunImport()
+  await getRobotTypes()
+
+  registerIpc()
+  createWindow()
+
+  await restartWatchers()
+  void rescan()
+
+  app.on('activate', function () {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('before-quit', () => stopAll())
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit()
+  }
+})

@@ -1,0 +1,485 @@
+import { useMemo, useState } from 'react'
+import {
+  Archive,
+  CheckCircle2,
+  Eye,
+  FolderInput,
+  FolderOpen,
+  FolderSearch,
+  HardDrive,
+  Link2,
+  Loader2,
+  Play,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  Upload,
+  XCircle
+} from 'lucide-react'
+import type { Dump, RobotType } from '../../../shared/types'
+import { Badge, Button, Empty } from '../components/ui'
+import { cx, inputBase, inputCls } from '../lib/cls'
+import { api, useAnalyses, useJobs, useLibrary, useRobotTypes } from '../lib/hooks'
+import { formatCollected, timeAgo } from '../lib/format'
+import { suggestType, typeOf, unmatchedModels } from '../lib/robot'
+import { useNav } from '../lib/nav'
+
+const SOURCE_ICON = {
+  watched: <Eye size={13} />,
+  library: <HardDrive size={13} />,
+  linked: <Link2 size={13} />
+}
+const SOURCE_LABEL = {
+  watched: 'In a watched folder',
+  library: 'In the app library (copied / extracted)',
+  linked: 'Indexed in place'
+}
+
+export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Element {
+  const [lib] = useLibrary()
+  const [types] = useRobotTypes()
+  const [analyses] = useAnalyses()
+  const jobs = useJobs()
+  const { go } = useNav()
+  const [q, setQ] = useState('')
+  const [typeFilter, setTypeFilter] = useState('all')
+  const [dragging, setDragging] = useState(false)
+
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    return lib.dumps.filter((d) => {
+      const tid = d.overrideTypeId ?? d.detectedTypeId
+      if (typeFilter === 'none' && tid) return false
+      if (typeFilter !== 'all' && typeFilter !== 'none' && tid !== typeFilter) return false
+      if (!needle) return true
+      return [d.name, d.group, d.ip, d.robot.robotCode, d.robot.robotTypeName, d.notes, d.path]
+        .filter(Boolean)
+        .some((s) => s!.toLowerCase().includes(needle))
+    })
+  }, [lib.dumps, q, typeFilter])
+
+  const selected = lib.dumps.find((d) => d.id === dumpId)
+  const analysisCount = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const a of analyses) m.set(a.dumpId, (m.get(a.dumpId) ?? 0) + 1)
+    return m
+  }, [analyses])
+
+  const onDrop = (e: React.DragEvent): void => {
+    e.preventDefault()
+    setDragging(false)
+    const paths = [...e.dataTransfer.files].map((f) => api.pathForFile(f)).filter(Boolean)
+    if (paths.length) void api.importPaths(paths)
+  }
+
+  const visibleJobs = jobs.slice(0, 5)
+
+  return (
+    <div
+      className="relative flex h-full"
+      onDragOver={(e) => {
+        e.preventDefault()
+        setDragging(true)
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setDragging(false)
+      }}
+      onDrop={onDrop}
+    >
+      <section className="flex min-w-0 flex-1 flex-col">
+        <header className="flex flex-wrap items-center gap-2 border-b border-slate-800 px-4 py-3">
+          <h1 className="mr-2 text-lg font-semibold">Log dumps</h1>
+          <div className="relative w-64">
+            <Search size={14} className="absolute left-2.5 top-2.5 text-slate-500" />
+            <input
+              className={cx(inputCls, 'pl-8')}
+              placeholder="Search IP, robot code, notes…"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+          <select
+            className={cx(inputBase, 'w-48 shrink-0')}
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+          >
+            <option value="all">All robot types</option>
+            {types.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+            <option value="none">Unassigned</option>
+          </select>
+          <div className="flex-1" />
+          <Button
+            icon={<FolderInput size={15} />}
+            onClick={async () => {
+              const p = await api.pickFolder('Add a log dump folder')
+              if (p) await api.importPaths([p])
+            }}
+          >
+            Add folder
+          </Button>
+          <Button
+            icon={<Archive size={15} />}
+            onClick={async () => {
+              const ps = await api.pickArchives()
+              if (ps.length) await api.importPaths(ps)
+            }}
+          >
+            Add archives
+          </Button>
+          <Button
+            icon={<RefreshCw size={15} className={lib.scanning ? 'animate-spin' : ''} />}
+            onClick={() => api.rescan()}
+          >
+            Rescan
+          </Button>
+        </header>
+
+        {visibleJobs.length > 0 && (
+          <div className="space-y-1 border-b border-slate-800 bg-slate-900/50 px-4 py-2">
+            {visibleJobs.map((j) => (
+              <div key={j.id} className="flex items-center gap-2 text-xs">
+                {j.status === 'running' && (
+                  <Loader2 size={13} className="animate-spin text-amber-400" />
+                )}
+                {j.status === 'done' && <CheckCircle2 size={13} className="text-emerald-400" />}
+                {j.status === 'error' && <XCircle size={13} className="text-rose-400" />}
+                <span className="text-slate-300">{j.label}</span>
+                {j.error && <span className="truncate text-rose-300">— {j.error}</span>}
+                <span className="text-slate-500">{timeAgo(j.startedAt)}</span>
+              </div>
+            ))}
+            {jobs.some((j) => j.status !== 'running') && (
+              <button
+                className="text-xs text-slate-500 hover:text-slate-300"
+                onClick={() => api.clearFinishedJobs()}
+              >
+                Clear finished
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {lib.dumps.length === 0 ? (
+            <Empty
+              icon={<FolderSearch size={40} />}
+              title={lib.scanning ? 'Scanning…' : 'No log dumps yet'}
+            >
+              Drop dump folders or .tar.gz / .7z archives here, use <b>Add folder</b>, or add a
+              watched folder (e.g. Documents\Logs) in Settings.
+            </Empty>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-slate-950 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-2 font-medium">Dump</th>
+                  <th className="px-2 py-2 font-medium">Robot type</th>
+                  <th className="px-2 py-2 font-medium">Robot</th>
+                  <th className="px-2 py-2 font-medium">Collected</th>
+                  <th className="px-2 py-2 font-medium">Group</th>
+                  <th className="px-2 py-2 font-medium text-right">Analyses</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((d) => {
+                  const t = typeOf(d, types)
+                  return (
+                    <tr
+                      key={d.id}
+                      onClick={() => go({ page: 'logs', dumpId: d.id })}
+                      className={cx(
+                        'cursor-pointer border-t border-slate-800/70',
+                        d.id === dumpId ? 'bg-sky-950/40' : 'hover:bg-slate-900'
+                      )}
+                    >
+                      <td className="px-4 py-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-slate-500" title={SOURCE_LABEL[d.source]}>
+                            {SOURCE_ICON[d.source]}
+                          </span>
+                          <span className="font-mono text-[13px] text-slate-100">{d.name}</span>
+                        </div>
+                        {d.notes && (
+                          <div className="truncate pl-5 text-xs text-slate-500">{d.notes}</div>
+                        )}
+                      </td>
+                      <td className="px-2 py-2">
+                        {t ? (
+                          <Badge color={t.color}>
+                            {t.name}
+                            {d.overrideTypeId && <span title="Set manually">*</span>}
+                          </Badge>
+                        ) : (
+                          <Badge>Unassigned</Badge>
+                        )}
+                      </td>
+                      <td className="px-2 py-2 font-mono text-xs text-slate-400">
+                        {d.robot.robotCode ?? '—'}
+                      </td>
+                      <td className="px-2 py-2 text-slate-300">{formatCollected(d.collectedAt)}</td>
+                      <td className="px-2 py-2 text-slate-400">{d.group || '—'}</td>
+                      <td className="px-2 py-2 pr-4 text-right text-slate-400">
+                        {analysisCount.get(d.id) ?? ''}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+        <footer className="border-t border-slate-800 px-4 py-1.5 text-xs text-slate-500">
+          {filtered.length} of {lib.dumps.length} dumps
+          {lib.hiddenCount > 0 && (
+            <>
+              {' · '}
+              {lib.hiddenCount} hidden{' '}
+              <button className="text-sky-400 hover:underline" onClick={() => api.unhideAll()}>
+                show again
+              </button>
+            </>
+          )}
+          {' · drop folders or archives anywhere on this page to import'}
+        </footer>
+      </section>
+
+      {selected && <DumpDetail key={selected.id} dump={selected} types={types} />}
+
+      {dragging && (
+        <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-xl border-2 border-dashed border-sky-500 bg-sky-950/70">
+          <div className="flex flex-col items-center gap-2 text-sky-200">
+            <Upload size={36} />
+            <div className="font-medium">Drop dump folders or archives to import</div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function DumpDetail({ dump, types }: { dump: Dump; types: RobotType[] }): React.JSX.Element {
+  const { go, newAnalysis } = useNav()
+  const [analyses] = useAnalyses()
+  const [notes, setNotes] = useState(dump.notes)
+  const detected = types.find((t) => t.id === dump.detectedTypeId)
+  const [lib] = useLibrary()
+  const model = unmatchedModels([dump], types)[0]
+  const forDump = analyses.filter((a) => a.dumpId === dump.id)
+  const r = dump.robot
+  const mainVersions = [
+    'nav_process',
+    'nav_client',
+    'lower_computer',
+    'camera_server_ipu',
+    'fusion_server'
+  ].filter((k) => dump.versions[k])
+
+  return (
+    <aside className="flex w-[400px] shrink-0 flex-col border-l border-slate-800 bg-slate-950">
+      <div className="border-b border-slate-800 p-4">
+        <div className="font-mono text-sm text-white selectable">{dump.name}</div>
+        <button
+          className="mt-1 block w-full truncate text-left text-xs text-sky-400 hover:underline"
+          title={dump.path}
+          onClick={() => api.openPath(dump.path)}
+        >
+          {dump.path}
+        </button>
+        <div className="mt-3 flex gap-2">
+          <Button variant="primary" icon={<Play size={15} />} onClick={() => newAnalysis(dump.id)}>
+            New analysis
+          </Button>
+          <Button icon={<FolderOpen size={15} />} onClick={() => api.openPath(dump.path)}>
+            Open
+          </Button>
+          <Button
+            variant="ghost"
+            icon={<Trash2 size={15} />}
+            title="Remove from list"
+            onClick={async () => {
+              const inLibrary = dump.source === 'library'
+              const ok = await api.confirm(
+                inLibrary
+                  ? 'Delete this dump from the app library?'
+                  : 'Hide this dump from the list?',
+                inLibrary
+                  ? 'The extracted/copied files in the library folder will be deleted. The original archive is not touched.'
+                  : 'Files on disk are not touched. You can show hidden dumps again from the footer.',
+                inLibrary ? 'Delete files' : 'Hide'
+              )
+              if (ok) {
+                await api.removeDump(dump.id, inLibrary)
+                go({ page: 'logs' })
+              }
+            }}
+          />
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 text-sm">
+        <section className="space-y-1.5">
+          <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500">Robot type</h3>
+          <select
+            className={inputCls}
+            value={dump.overrideTypeId ?? ''}
+            onChange={(e) => api.setDumpType(dump.id, e.target.value || null)}
+          >
+            <option value="">Auto-detect → {detected ? detected.name : 'no match'}</option>
+            {types.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name} (manual)
+              </option>
+            ))}
+          </select>
+          {!detected && !dump.overrideTypeId && (
+            <div className="space-y-1.5">
+              <p className="text-xs text-amber-300/80">
+                No robot type matches
+                {model ? (
+                  <>
+                    {' '}
+                    model <span className="font-mono">{model.model}</span>
+                  </>
+                ) : (
+                  ' this dump (it has no params-v9.json)'
+                )}
+                . Pick one above, or create a type for it.
+              </p>
+              {model && (
+                <Button
+                  size="sm"
+                  icon={<Plus size={13} />}
+                  onClick={() =>
+                    go({
+                      page: 'robots',
+                      typeId: 'new',
+                      prefill: suggestType(model, lib.dumps, types)
+                    })
+                  }
+                >
+                  Create robot type for {model.model}
+                </Button>
+              )}
+            </div>
+          )}
+        </section>
+
+        <section>
+          <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
+            Details
+          </h3>
+          <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-1 text-[13px] selectable">
+            <dt className="text-slate-500">IP</dt>
+            <dd className="font-mono">{dump.ip ?? '—'}</dd>
+            <dt className="text-slate-500">Collected</dt>
+            <dd>{formatCollected(dump.collectedAt)}</dd>
+            <dt className="text-slate-500">Robot code</dt>
+            <dd className="font-mono">{r.robotCode ?? '—'}</dd>
+            <dt className="text-slate-500">Type name</dt>
+            <dd>
+              {[r.robotTypeName, r.robotType, r.robotTypeCode].filter(Boolean).join(' · ') || '—'}
+            </dd>
+            <dt className="text-slate-500">AGV model</dt>
+            <dd>{r.agvModel ?? '—'}</dd>
+            <dt className="text-slate-500">Source</dt>
+            <dd>{SOURCE_LABEL[dump.source]}</dd>
+            {dump.archivePath && (
+              <>
+                <dt className="text-slate-500">Archive</dt>
+                <dd className="truncate font-mono text-xs" title={dump.archivePath}>
+                  {dump.archivePath}
+                </dd>
+              </>
+            )}
+            {mainVersions.map((k) => (
+              <div key={k} className="contents">
+                <dt className="truncate text-slate-500">{k}</dt>
+                <dd className="truncate font-mono text-xs">{dump.versions[k]}</dd>
+              </div>
+            ))}
+          </dl>
+          {Object.keys(dump.versions).length > mainVersions.length && (
+            <details className="mt-2 text-xs">
+              <summary className="cursor-pointer text-slate-400">
+                All {Object.keys(dump.versions).length} component versions
+              </summary>
+              <dl className="mt-1 grid grid-cols-[150px_1fr] gap-x-3 gap-y-0.5 selectable">
+                {Object.entries(dump.versions).map(([k, v]) => (
+                  <div key={k} className="contents">
+                    <dt className="truncate text-slate-500">{k}</dt>
+                    <dd className="truncate font-mono">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
+        </section>
+
+        {dump.modules.length > 0 && (
+          <section>
+            <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
+              Log modules
+            </h3>
+            <div className="flex flex-wrap gap-1">
+              {dump.modules.map((m) => (
+                <Badge key={m}>{m}</Badge>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section>
+          <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
+            Notes
+          </h3>
+          <textarea
+            className={cx(inputCls, 'h-20 resize-y')}
+            placeholder="What happened on site, ticket number, fault code…"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            onBlur={() => notes !== dump.notes && api.setDumpNotes(dump.id, notes)}
+          />
+        </section>
+
+        <section>
+          <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
+            Analyses ({forDump.length})
+          </h3>
+          {forDump.length === 0 && <p className="text-xs text-slate-500">None yet.</p>}
+          <div className="space-y-1">
+            {forDump.map((a) => (
+              <button
+                key={a.id}
+                onClick={() => go({ page: 'analyses', analysisId: a.id })}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-slate-900"
+              >
+                <StatusDot status={a.status} />
+                <span className="flex-1 truncate">{a.title}</span>
+                <span className="text-xs text-slate-500">{timeAgo(a.createdAt)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+    </aside>
+  )
+}
+
+export function StatusDot({ status }: { status: string }): React.JSX.Element {
+  return (
+    <span
+      className={cx(
+        'inline-block h-2 w-2 shrink-0 rounded-full',
+        status === 'running' && 'animate-pulse bg-sky-400',
+        status === 'done' && 'bg-emerald-400',
+        status === 'error' && 'bg-rose-400',
+        status === 'stopped' && 'bg-amber-400'
+      )}
+      title={status}
+    />
+  )
+}

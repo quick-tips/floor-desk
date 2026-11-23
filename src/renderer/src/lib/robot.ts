@@ -1,0 +1,77 @@
+import type { Dump, RobotType } from '../../../shared/types'
+
+/** The dump's effective robot type: manual override first, then auto-detection. */
+export function typeOf(d: Dump, types: RobotType[]): RobotType | undefined {
+  const id = d.overrideTypeId ?? d.detectedTypeId
+  return types.find((t) => t.id === id)
+}
+
+export interface UnmatchedModel {
+  /** robot_type_name from params-v9.json (or robot_type_code when the name is missing). */
+  model: string
+  field: 'robot_type_name' | 'robot_type_code'
+  /** Chassis family, e.g. QINGLUAN. */
+  family?: string
+  dumps: Dump[]
+}
+
+/** Robot models present in the library that no robot type matches (and that aren't overridden manually). */
+export function unmatchedModels(dumps: Dump[], types: RobotType[]): UnmatchedModel[] {
+  const byModel = new Map<string, UnmatchedModel>()
+  for (const d of dumps) {
+    if (typeOf(d, types)) continue
+    const name = d.robot.robotTypeName
+    const code = d.robot.robotTypeCode
+    if (!name && !code) continue // no params-v9.json - can only be typed manually or by a path rule
+    const model = (name ?? code)!
+    const entry = byModel.get(model) ?? {
+      model,
+      field: name ? 'robot_type_name' : 'robot_type_code',
+      family: d.robot.robotType,
+      dumps: []
+    }
+    entry.dumps.push(d)
+    byModel.set(model, entry)
+  }
+  return [...byModel.values()].sort((a, b) => b.dumps.length - a.dumps.length)
+}
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * A pre-filled robot type for a new model. Vendor and skills are copied from an existing type whose
+ * dumps share the same chassis family (robot_type), since those usually share the log layout.
+ */
+export function suggestType(
+  m: UnmatchedModel,
+  dumps: Dump[],
+  types: RobotType[]
+): Partial<RobotType> {
+  const sibling = m.family
+    ? types.find((t) =>
+        dumps.some((d) => d.robot.robotType === m.family && typeOf(d, types)?.id === t.id)
+      )
+    : undefined
+  const skills = sibling?.skills ?? []
+  return {
+    name: sibling?.vendor ? `${sibling.vendor} ${m.model}` : m.model,
+    vendor: sibling?.vendor ?? '',
+    description: `Created from ${m.dumps.length} dump${m.dumps.length === 1 ? '' : 's'} with ${m.field} ${m.model}${m.family ? ` (${m.family})` : ''}.`,
+    rules: [
+      {
+        field: m.field,
+        pattern:
+          m.field === 'robot_type_name' ? `^${escapeRegex(m.model)}$` : `^${escapeRegex(m.model)}`
+      }
+    ],
+    skills,
+    notes: skills.length
+      ? [
+          `The shared skills (${skills.join(', ')}) were written for ${sibling!.name} and have not been checked against ${m.model} yet.`,
+          `If modules, log formats, fault codes, thresholds or sensors differ from what the skills describe, list them in a "Differences from the skill" section of the report and propose additions for these ${m.model} notes or for the skill.`
+        ].join('\n')
+      : ''
+  }
+}

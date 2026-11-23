@@ -1,0 +1,307 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Play, Sparkles } from 'lucide-react'
+import { Badge, Button, Field, Modal } from '../components/ui'
+import { cx, inputCls } from '../lib/cls'
+import { api, useLibrary, useRobotTypes, useSettings, useSkills } from '../lib/hooks'
+import { formatCollected } from '../lib/format'
+import { typeOf } from '../lib/robot'
+import { EFFORTS, MODELS } from '../lib/constants'
+
+const TEMPLATES = [
+  {
+    id: 'root',
+    label: 'Root cause',
+    text: 'Investigate this log dump. Find all faults, identify the primary fault and its root cause, list contributing problems, and write the incident report.'
+  },
+  {
+    id: 'fault',
+    label: 'Specific fault',
+    text: 'The robot stopped with the fault code(s) below around the given time. Find the root cause, the evidence for it, what was ruled out, and what to check on site.'
+  },
+  {
+    id: 'health',
+    label: 'Health check',
+    text: 'Do a general health check of this robot from the logs: recurring errors and warnings, localization / camera / sensor health, motion and driver issues, network and battery. Rank the findings by severity.'
+  },
+  { id: 'custom', label: 'Custom', text: '' }
+]
+
+export default function NewAnalysisModal({
+  dumpId,
+  onClose,
+  onCreated
+}: {
+  dumpId: string
+  onClose: () => void
+  onCreated: (id: string) => void
+}): React.JSX.Element {
+  const [lib] = useLibrary()
+  const [types] = useRobotTypes()
+  const [skills] = useSkills()
+  const settings = useSettings()
+  const dump = lib.dumps.find((d) => d.id === dumpId)
+  const type = dump ? typeOf(dump, types) : undefined
+
+  const [template, setTemplate] = useState('root')
+  const [question, setQuestion] = useState(TEMPLATES[0].text)
+  const [faultCodes, setFaultCodes] = useState('')
+  const [incidentTime, setIncidentTime] = useState('')
+  const [title, setTitle] = useState('')
+  const [titleTouched, setTitleTouched] = useState(false)
+  const [selectedSkills, setSelectedSkills] = useState<string[] | null>(null)
+  const [model, setModel] = useState('')
+  const [effort, setEffort] = useState('')
+  const [preview, setPreview] = useState<string | null>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  // until the user changes the selection, the robot type's skills are used
+  const chosen = selectedSkills ?? type?.skills ?? []
+  const chosenKey = chosen.join('|')
+
+  useEffect(() => {
+    if (!previewOpen) return
+    void api.previewSystemPrompt(dumpId, chosenKey ? chosenKey.split('|') : []).then(setPreview)
+  }, [previewOpen, chosenKey, dumpId])
+
+  const autoTitle = useMemo(() => {
+    const t = TEMPLATES.find((x) => x.id === template)
+    const parts = [faultCodes.trim(), incidentTime.trim() && `@ ${incidentTime.trim()}`]
+      .filter(Boolean)
+      .join(' ')
+    return (
+      parts ||
+      (t && t.id !== 'custom' ? t.label : question.trim().split('\n')[0].slice(0, 60)) ||
+      'Analysis'
+    )
+  }, [template, faultCodes, incidentTime, question])
+
+  if (!dump) {
+    return (
+      <Modal title="New analysis" onClose={onClose}>
+        <p className="text-sm text-slate-400">Loading dump…</p>
+      </Modal>
+    )
+  }
+
+  const prompt = [
+    question.trim(),
+    faultCodes.trim() && `Fault code(s): ${faultCodes.trim()}`,
+    incidentTime.trim() && `Incident time (robot-local): ${incidentTime.trim()}`,
+    dump.notes.trim() && `Notes from the user about this dump: ${dump.notes.trim()}`
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+
+  const start = async (): Promise<void> => {
+    setBusy(true)
+    setError('')
+    try {
+      const meta = await api.createAnalysis({
+        dumpId: dump.id,
+        title: titleTouched && title.trim() ? title : autoTitle,
+        prompt,
+        skills: chosen,
+        model,
+        effort
+      })
+      onCreated(meta.id)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal
+      title={
+        <span>
+          New analysis · <span className="font-mono text-sm text-slate-300">{dump.name}</span>
+        </span>
+      }
+      onClose={onClose}
+      width="max-w-3xl"
+      footer={
+        <>
+          {error && <span className="mr-auto self-center text-sm text-rose-300">{error}</span>}
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            icon={<Play size={15} />}
+            disabled={busy || !question.trim()}
+            onClick={start}
+          >
+            {busy ? 'Starting…' : 'Start analysis'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+          {type ? (
+            <Badge color={type.color}>{type.name}</Badge>
+          ) : (
+            <Badge>Unassigned robot type</Badge>
+          )}
+          <span>collected {formatCollected(dump.collectedAt)}</span>
+          {dump.robot.robotCode && <span className="font-mono">{dump.robot.robotCode}</span>}
+        </div>
+
+        <div className="flex gap-1.5">
+          {TEMPLATES.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => {
+                setTemplate(t.id)
+                if (t.id !== 'custom') setQuestion(t.text)
+              }}
+              className={cx(
+                'rounded-full border px-3 py-1 text-xs',
+                template === t.id
+                  ? 'border-sky-500 bg-sky-950 text-sky-200'
+                  : 'border-slate-700 text-slate-400 hover:text-slate-200'
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <Field label="What should the agent investigate?">
+          <textarea
+            className={cx(inputCls, 'h-28 resize-y')}
+            value={question}
+            onChange={(e) => {
+              setQuestion(e.target.value)
+              setTemplate('custom')
+            }}
+            placeholder="Describe the problem, what the operators saw, what you want to know…"
+          />
+        </Field>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Fault code(s)" hint="Optional, e.g. MOC002301, NAV020003">
+            <input
+              className={inputCls}
+              value={faultCodes}
+              onChange={(e) => setFaultCodes(e.target.value)}
+            />
+          </Field>
+          <Field
+            label="Incident time"
+            hint="Optional, robot-local, e.g. 11:24 or 2026-11-22 11:24:05"
+          >
+            <input
+              className={inputCls}
+              value={incidentTime}
+              onChange={(e) => setIncidentTime(e.target.value)}
+            />
+          </Field>
+        </div>
+
+        <Field label="Title">
+          <input
+            className={inputCls}
+            value={titleTouched ? title : autoTitle}
+            onChange={(e) => {
+              setTitle(e.target.value)
+              setTitleTouched(true)
+            }}
+          />
+        </Field>
+
+        <div>
+          <div className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-400">
+            Skills given to the agent
+          </div>
+          {skills.length === 0 ? (
+            <p className="text-sm text-amber-300/80">
+              No skills in the library yet. Add one on the Skills page, or run without skills.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-1.5">
+              {skills.map((s) => (
+                <label
+                  key={s.id}
+                  className={cx(
+                    'flex cursor-pointer gap-2 rounded-md border p-2',
+                    chosen.includes(s.id)
+                      ? 'border-sky-700 bg-sky-950/40'
+                      : 'border-slate-800 hover:border-slate-700'
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={chosen.includes(s.id)}
+                    onChange={(e) =>
+                      setSelectedSkills(
+                        e.target.checked ? [...chosen, s.id] : chosen.filter((x) => x !== s.id)
+                      )
+                    }
+                  />
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1 text-sm text-slate-100">
+                      <Sparkles size={12} className="text-sky-400" />
+                      {s.id}
+                      {type?.skills.includes(s.id) && (
+                        <span className="text-[10px] text-slate-500">(robot type)</span>
+                      )}
+                    </span>
+                    <span className="line-clamp-2 text-xs text-slate-500">{s.description}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field
+            label="Model"
+            hint={`Default: ${settings?.model || "Claude Code's configured model"}`}
+          >
+            <select className={inputCls} value={model} onChange={(e) => setModel(e.target.value)}>
+              {MODELS.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Effort" hint={`Default: ${settings?.effort || 'Claude Code default'}`}>
+            <select className={inputCls} value={effort} onChange={(e) => setEffort(e.target.value)}>
+              {EFFORTS.map((x) => (
+                <option key={x} value={x}>
+                  {x || 'Default'}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+
+        <details
+          className="text-sm"
+          onToggle={(e) => setPreviewOpen((e.target as HTMLDetailsElement).open)}
+        >
+          <summary className="cursor-pointer text-xs text-slate-400">
+            Show what the agent will receive
+          </summary>
+          <div className="mt-2 space-y-2">
+            <div className="text-xs text-slate-500">Message:</div>
+            <pre className="selectable whitespace-pre-wrap rounded-md bg-slate-950 p-2 text-xs text-slate-300">
+              {prompt}
+            </pre>
+            <div className="text-xs text-slate-500">Appended to the system prompt:</div>
+            <pre className="selectable max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-slate-950 p-2 text-xs text-slate-400">
+              {preview ?? 'Loading…'}
+            </pre>
+          </div>
+        </details>
+      </div>
+    </Modal>
+  )
+}
