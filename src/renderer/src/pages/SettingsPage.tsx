@@ -4,6 +4,7 @@ import {
   FolderOpen,
   Loader2,
   Plus,
+  RefreshCw,
   Save,
   Search,
   ShieldAlert,
@@ -11,10 +12,16 @@ import {
   X,
   XCircle
 } from 'lucide-react'
-import type { Settings, VosStatus, VosTestResult } from '../../../shared/types'
+import {
+  AGENT_LABELS,
+  type AgentKind,
+  type Settings,
+  type VosStatus,
+  type VosTestResult
+} from '../../../shared/types'
 import { Button, Field } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
-import { api, useSettings } from '../lib/hooks'
+import { api, useAgyModels, useSettings } from '../lib/hooks'
 import { EFFORTS, MODELS } from '../lib/constants'
 
 export default function SettingsPage(): React.JSX.Element {
@@ -25,9 +32,15 @@ export default function SettingsPage(): React.JSX.Element {
 
 function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   const [s, setS] = useState<Settings>(initial)
-  const [test, setTest] = useState<{ ok: boolean; output: string } | null>(null)
   const [msg, setMsg] = useState('')
   const [toolsText, setToolsText] = useState<string | null>(null)
+  const [agyAllowText, setAgyAllowText] = useState<string | null>(null)
+  const [agyDenyText, setAgyDenyText] = useState<string | null>(null)
+  // `agy models` asks the server: list them once agy is the default or the model list is opened
+  const [agyModelsWanted, setAgyModelsWanted] = useState(
+    initial.agent === 'agy' || !!initial.agyModel
+  )
+  const agy = useAgyModels(agyModelsWanted)
   const [vosPassword, setVosPassword] = useState('')
   const [vosStatus, setVosStatus] = useState<VosStatus | null>(null)
   const [vosTest, setVosTest] = useState<VosTestResult | null>(null)
@@ -60,16 +73,25 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   }
 
   const save = async (): Promise<void> => {
+    const lines = (text: string | null, current: string[]): string[] =>
+      (text ?? current.join('\n'))
+        .split(/\r?\n/)
+        .map((x) => x.trim())
+        .filter(Boolean)
     const patch: Settings = {
       ...s,
       allowedTools: (toolsText ?? s.allowedTools.join(', '))
         .split(/[,\s]+/)
         .map((x) => x.trim())
-        .filter(Boolean)
+        .filter(Boolean),
+      agyAllow: lines(agyAllowText, s.agyAllow),
+      agyDeny: lines(agyDenyText, s.agyDeny)
     }
     const r = await api.saveSettings(patch)
     setS(r)
     setToolsText(null)
+    setAgyAllowText(null)
+    setAgyDenyText(null)
     let saved = 'Settings saved'
     if (vosPassword) {
       try {
@@ -96,39 +118,57 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
         </div>
 
         <section className="space-y-4">
-          <h2 className="text-sm font-semibold text-slate-200">Claude agent</h2>
+          <h2 className="text-sm font-semibold text-slate-200">Agent</h2>
           <Field
-            label="Claude Code CLI"
-            hint="Analyses run your installed Claude Code headless (claude -p) with your existing login. Run `claude` once in a terminal to sign in."
+            group
+            label="Run new analyses with"
+            hint="The other agent can still be picked in New analysis. Follow-ups use the agent the analysis started with."
           >
-            <div className="flex gap-2">
-              <input
-                className={cx(inputCls, 'font-mono')}
-                value={s.claudePath}
-                onChange={(e) => set('claudePath', e.target.value)}
-              />
-              <Button
-                icon={<Search size={14} />}
-                onClick={async () => set('claudePath', await api.detectClaude())}
-              >
-                Detect
-              </Button>
-              <Button onClick={async () => setTest(await api.testClaude(s.claudePath))}>
-                Test
-              </Button>
+            <div className="flex gap-1.5">
+              {(Object.keys(AGENT_LABELS) as AgentKind[]).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => {
+                    set('agent', k)
+                    if (k === 'agy') setAgyModelsWanted(true)
+                  }}
+                  className={cx(
+                    'rounded-full border px-3 py-1 text-xs',
+                    s.agent === k
+                      ? 'border-sky-500 bg-sky-950 text-sky-200'
+                      : 'border-slate-700 text-slate-400 hover:text-slate-200'
+                  )}
+                >
+                  {AGENT_LABELS[k]}
+                </button>
+              ))}
             </div>
           </Field>
-          {test && (
-            <div
-              className={cx(
-                'flex items-center gap-2 text-sm',
-                test.ok ? 'text-emerald-400' : 'text-rose-300'
-              )}
-            >
-              {test.ok ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
-              <span className="font-mono text-xs">{test.output}</span>
-            </div>
-          )}
+          <Field
+            label="Extra instructions for every analysis"
+            hint="Appended to the agent's system prompt, after the robot type notes."
+          >
+            <textarea
+              className={cx(inputCls, 'h-28 resize-y font-mono text-xs')}
+              value={s.extraInstructions}
+              onChange={(e) => set('extraInstructions', e.target.value)}
+              placeholder={
+                'e.g. Write reports in English and Chinese.\nAlways include a table of fault codes with first/last occurrence.'
+              }
+            />
+          </Field>
+        </section>
+
+        <section className="space-y-4">
+          <h2 className="text-sm font-semibold text-slate-200">Claude Code</h2>
+          <CliPathField
+            kind="claude"
+            label="Claude Code CLI"
+            hint="Analyses run your installed Claude Code headless (claude -p) with your existing login. Run `claude` once in a terminal to sign in."
+            value={s.claudePath}
+            onChange={(v) => set('claudePath', v)}
+          />
           <div className="grid grid-cols-2 gap-3">
             <Field label="Default model">
               <select
@@ -185,19 +225,95 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               }
             />
           </Field>
-          <Field
-            label="Extra instructions for every analysis"
-            hint="Appended to the agent's system prompt, after the robot type notes."
-          >
-            <textarea
-              className={cx(inputCls, 'h-28 resize-y font-mono text-xs')}
-              value={s.extraInstructions}
-              onChange={(e) => set('extraInstructions', e.target.value)}
-              placeholder={
-                'e.g. Write reports in English and Chinese.\nAlways include a table of fault codes with first/last occurrence.'
+        </section>
+
+        <section className="space-y-4">
+          <h2 className="text-sm font-semibold text-slate-200">Antigravity (agy)</h2>
+          <CliPathField
+            kind="agy"
+            label="agy CLI"
+            hint="Analyses run the Antigravity CLI headless (agy --print, stream-json) with your existing login. Run `agy` once in a terminal to sign in."
+            value={s.agyPath}
+            onChange={(v) => set('agyPath', v)}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Field
+              label="Default model"
+              hint={
+                agy.loading
+                  ? 'Loading models from agy…'
+                  : agy.error
+                    ? `Could not list models: ${agy.error}`
+                    : 'From `agy models`.'
               }
-            />
-          </Field>
+            >
+              <div className="flex gap-2">
+                <select
+                  className={inputCls}
+                  value={s.agyModel}
+                  onFocus={() => setAgyModelsWanted(true)}
+                  onChange={(e) => set('agyModel', e.target.value)}
+                >
+                  <option value="">agy&apos;s configured model</option>
+                  {agy.models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                  {s.agyModel && !agy.models.some((m) => m.id === s.agyModel) && (
+                    <option value={s.agyModel}>{s.agyModel}</option>
+                  )}
+                </select>
+                <Button
+                  title="List the models again"
+                  icon={<RefreshCw size={14} className={cx(agy.loading && 'animate-spin')} />}
+                  onClick={() => {
+                    setAgyModelsWanted(true)
+                    agy.refresh()
+                  }}
+                />
+              </div>
+            </Field>
+            <Field label="Default effort">
+              <select
+                className={inputCls}
+                value={s.agyEffort}
+                onChange={(e) => set('agyEffort', e.target.value)}
+              >
+                {EFFORTS.map((x) => (
+                  <option key={x} value={x}>
+                    {x || 'agy default'}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Field
+              label="Allow rules"
+              hint="agy permission rules, one per line, e.g. command(*) or command(python). Headless runs cannot ask, so actions that need approval are refused."
+            >
+              <textarea
+                className={cx(inputCls, 'h-24 resize-y font-mono text-xs')}
+                value={agyAllowText ?? s.agyAllow.join('\n')}
+                onChange={(e) => setAgyAllowText(e.target.value)}
+              />
+            </Field>
+            <Field
+              label="Deny rules"
+              hint="Always refused. Writing into the dump folder is always denied as well."
+            >
+              <textarea
+                className={cx(inputCls, 'h-24 resize-y font-mono text-xs')}
+                value={agyDenyText ?? s.agyDeny.join('\n')}
+                onChange={(e) => setAgyDenyText(e.target.value)}
+              />
+            </Field>
+          </div>
+          <p className="text-xs text-slate-500">
+            Unlike Claude Code, agy also loads your global customizations (~/.gemini/config: skills,
+            rules, MCP servers) next to the skills copied into the workspace. agy reports no cost.
+          </p>
         </section>
 
         <section className="space-y-4">
@@ -500,5 +616,52 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
         </section>
       </div>
     </div>
+  )
+}
+
+function CliPathField({
+  kind,
+  label,
+  hint,
+  value,
+  onChange
+}: {
+  kind: AgentKind
+  label: string
+  hint: string
+  value: string
+  onChange: (v: string) => void
+}): React.JSX.Element {
+  const [test, setTest] = useState<{ ok: boolean; output: string } | null>(null)
+  return (
+    <>
+      <Field label={label} hint={hint}>
+        <div className="flex gap-2">
+          <input
+            className={cx(inputCls, 'font-mono')}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          <Button
+            icon={<Search size={14} />}
+            onClick={async () => onChange(await api.detectCli(kind))}
+          >
+            Detect
+          </Button>
+          <Button onClick={async () => setTest(await api.testCli(value))}>Test</Button>
+        </div>
+      </Field>
+      {test && (
+        <div
+          className={cx(
+            'flex items-center gap-2 text-sm',
+            test.ok ? 'text-emerald-400' : 'text-rose-300'
+          )}
+        >
+          {test.ok ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
+          <span className="font-mono text-xs">{test.output}</span>
+        </div>
+      )}
+    </>
   )
 }

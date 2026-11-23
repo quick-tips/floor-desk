@@ -1,4 +1,6 @@
 import type {
+  AgentKind,
+  AgentModel,
   AnalysisEvent,
   AnalysisMeta,
   ClaudeSkillCandidate,
@@ -24,8 +26,12 @@ export interface RlaApi {
   // settings & environment
   getSettings(): Promise<Settings>
   saveSettings(patch: Partial<Settings>): Promise<Settings>
-  detectClaude(): Promise<string>
-  testClaude(path: string): Promise<{ ok: boolean; output: string }>
+  /** Finds the agent CLI on PATH or in its usual install folder. */
+  detectCli(agent: AgentKind): Promise<string>
+  /** Runs `<path> --version`. */
+  testCli(path: string): Promise<{ ok: boolean; output: string }>
+  /** Models from `agy models` (cached; refresh runs it again). */
+  agyModels(refresh?: boolean): Promise<{ models: AgentModel[]; error?: string }>
   pickFolder(title?: string): Promise<string | null>
   pickArchives(): Promise<string[]>
   confirm(message: string, detail?: string, okLabel?: string): Promise<boolean>
@@ -94,7 +100,7 @@ export interface RlaApi {
   readReport(id: string): Promise<string | null>
   exportReport(id: string): Promise<string | null>
   openWorkspace(id: string): Promise<void>
-  previewSystemPrompt(dumpId: string, skills: string[]): Promise<string>
+  previewSystemPrompt(dumpId: string, skills: string[], agent: AgentKind): Promise<string>
 
   // events from main
   on(channel: RlaEventChannel, listener: (...args: unknown[]) => void): () => void

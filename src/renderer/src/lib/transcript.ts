@@ -23,7 +23,8 @@ export type TranscriptItem =
   | {
       kind: 'result'
       key: string
-      costUsd: number
+      /** null: the agent does not report a cost (agy). */
+      costUsd: number | null
       durationMs: number
       turns: number
       isError: boolean
@@ -114,7 +115,7 @@ export function buildTranscript(events: AnalysisEvent[]): TranscriptItem[] {
         items.push({
           kind: 'result',
           key: key(),
-          costUsd: Number(e.total_cost_usd) || 0,
+          costUsd: e.cost_unknown ? null : Number(e.total_cost_usd) || 0,
           durationMs: Number(e.duration_ms) || 0,
           turns: Number(e.num_turns) || 0,
           isError: !!e.is_error,
@@ -152,7 +153,56 @@ export function toolSummary(name: string, input: Record<string, unknown>): strin
       return s('description') || s('prompt').slice(0, 120)
     case 'TodoWrite':
       return Array.isArray(input.todos) ? `${input.todos.length} items` : ''
-    default:
-      return JSON.stringify(input).slice(0, 160)
+    // agy (Antigravity CLI) tools
+    case 'run_command':
+      return s('CommandLine')
+    case 'grep_search':
+      return `/${s('Query')}/ ${s('SearchPath')}`.trim()
+    case 'find_by_name':
+      return `${s('Pattern')} ${s('SearchDirectory')}`.trim()
+    default: {
+      // agy tools name their main argument differently (Path, AbsolutePath, TargetFile, …)
+      const main = AGY_MAIN_ARGS.map(s).find(Boolean)
+      return main || JSON.stringify(input).slice(0, 160)
+    }
   }
+}
+
+const AGY_MAIN_ARGS = [
+  'CommandLine',
+  'Path',
+  'AbsolutePath',
+  'TargetFile',
+  'File',
+  'DirectoryPath',
+  'SearchPath',
+  'Query',
+  'query',
+  'Url',
+  'url'
+]
+
+const SHELL_TOOLS = new Set(['Bash', 'PowerShell', 'run_command'])
+const SEARCH_TOOLS = new Set(['Grep', 'Glob', 'grep_search', 'find_by_name', 'list_dir'])
+const FILE_TOOLS = new Set([
+  'Read',
+  'Write',
+  'Edit',
+  'read_file',
+  'view_file',
+  'write_file',
+  'write_to_file',
+  'replace_file_content',
+  'multi_replace_file_content',
+  'sed_file'
+])
+
+export type ToolKind = 'shell' | 'skill' | 'search' | 'file' | 'other'
+
+export function toolKind(name: string): ToolKind {
+  if (SHELL_TOOLS.has(name)) return 'shell'
+  if (name === 'Skill') return 'skill'
+  if (SEARCH_TOOLS.has(name)) return 'search'
+  if (FILE_TOOLS.has(name)) return 'file'
+  return 'other'
 }

@@ -17,14 +17,20 @@ import {
   Trash2,
   Wrench
 } from 'lucide-react'
-import type { AnalysisEvent, AnalysisMeta } from '../../../shared/types'
+import { AGENT_LABELS, type AnalysisEvent, type AnalysisMeta } from '../../../shared/types'
 import { Markdown } from '../components/Markdown'
 import { Badge, Button, Empty } from '../components/ui'
 import { cx, inputCls } from '../lib/cls'
 import { usePrompt } from '../lib/prompt'
 import { api, useAnalyses } from '../lib/hooks'
 import { formatCost, formatDuration, timeAgo } from '../lib/format'
-import { buildTranscript, ToolResult, toolSummary, TranscriptItem } from '../lib/transcript'
+import {
+  buildTranscript,
+  ToolResult,
+  toolKind,
+  toolSummary,
+  TranscriptItem
+} from '../lib/transcript'
 import { useNav } from '../lib/nav'
 import { StatusDot } from './LogsPage'
 
@@ -208,6 +214,7 @@ function AnalysisView({ meta }: { meta: AnalysisMeta }): React.JSX.Element {
                 {meta.dumpName}
               </button>
               <span>· {meta.robotTypeName}</span>
+              <span>· {AGENT_LABELS[meta.agent ?? 'claude']}</span>
               {meta.skills.map((s) => (
                 <Badge key={s}>
                   <Sparkles size={10} />
@@ -271,12 +278,18 @@ function AnalysisView({ meta }: { meta: AnalysisMeta }): React.JSX.Element {
             {report !== null && <span className="ml-1 h-1.5 w-1.5 rounded-full bg-emerald-400" />}
           </TabButton>
           <div className="flex-1" />
-          <div
-            className="self-center text-xs text-slate-500"
-            title="Cost as reported by Claude Code (API-equivalent when on a subscription plan)"
-          >
-            {meta.turns} turns · {formatDuration(meta.durationMs)} · {formatCost(meta.costUsd)}
-          </div>
+          {meta.agent === 'agy' ? (
+            <div className="self-center text-xs text-slate-500" title="agy does not report a cost">
+              {meta.turns} turns · {formatDuration(meta.durationMs)}
+            </div>
+          ) : (
+            <div
+              className="self-center text-xs text-slate-500"
+              title="Cost as reported by Claude Code (API-equivalent when on a subscription plan)"
+            >
+              {meta.turns} turns · {formatDuration(meta.durationMs)} · {formatCost(meta.costUsd)}
+            </div>
+          )}
         </div>
       </header>
 
@@ -461,7 +474,8 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
           {item.isError && <AlertTriangle size={13} />}
           <span>
             {item.isError ? `Turn ended with an error (${item.subtype})` : 'Turn finished'} ·{' '}
-            {item.turns} steps · {formatDuration(item.durationMs)} · {formatCost(item.costUsd)}
+            {item.turns} steps · {formatDuration(item.durationMs)}
+            {item.costUsd !== null && <> · {formatCost(item.costUsd)}</>}
           </span>
         </div>
       )
@@ -497,11 +511,18 @@ const BUILTIN_SKILLS = new Set([
 ])
 
 function toolIcon(name: string): React.ReactNode {
-  if (name === 'Bash' || name === 'PowerShell') return <Terminal size={13} />
-  if (name === 'Skill') return <Sparkles size={13} />
-  if (name === 'Grep' || name === 'Glob') return <Search size={13} />
-  if (name === 'Read' || name === 'Write' || name === 'Edit') return <FileText size={13} />
-  return <Wrench size={13} />
+  switch (toolKind(name)) {
+    case 'shell':
+      return <Terminal size={13} />
+    case 'skill':
+      return <Sparkles size={13} />
+    case 'search':
+      return <Search size={13} />
+    case 'file':
+      return <FileText size={13} />
+    default:
+      return <Wrench size={13} />
+  }
 }
 
 function ToolRow({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> }): React.JSX.Element {

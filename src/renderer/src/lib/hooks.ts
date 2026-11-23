@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { RlaEventChannel } from '../../../shared/api'
 import type {
+  AgentModel,
   AnalysisMeta,
   Job,
   LibraryState,
@@ -68,4 +69,43 @@ export function useJobs(): Job[] {
 export function useSettings(): Settings | null {
   const [d] = useIpcData<Settings | null>(api.getSettings, [], null)
   return d
+}
+
+export interface AgyModels {
+  models: AgentModel[]
+  loading: boolean
+  error?: string
+  refresh: () => void
+}
+
+/** Models from `agy models`, loaded while `enabled` is true (the main process caches them). */
+export function useAgyModels(enabled: boolean): AgyModels {
+  // bumped by refresh(); the result remembers which request it answers
+  const [request, setRequest] = useState(0)
+  const [result, setResult] = useState<{
+    request: number
+    models: AgentModel[]
+    error?: string
+  } | null>(null)
+  useEffect(() => {
+    if (!enabled) return
+    let cancelled = false
+    api
+      .agyModels(request > 0)
+      .then((r) => !cancelled && setResult({ request, ...r }))
+      .catch(
+        (e) =>
+          !cancelled &&
+          setResult({ request, models: [], error: e instanceof Error ? e.message : String(e) })
+      )
+    return () => {
+      cancelled = true
+    }
+  }, [enabled, request])
+  return {
+    models: result?.models ?? [],
+    loading: enabled && result?.request !== request,
+    error: result?.error,
+    refresh: () => setRequest((n) => n + 1)
+  }
 }

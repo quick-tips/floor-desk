@@ -1,13 +1,17 @@
 import { ChildProcessWithoutNullStreams, spawn, spawnSync } from 'child_process'
 import { appendFileSync, promises as fsp } from 'fs'
 import { join } from 'path'
-import type {
-  AnalysisEvent,
-  AnalysisMeta,
-  Dump,
-  NewAnalysisInput,
-  RobotType
+import {
+  AGENT_LABELS,
+  type AgentKind,
+  type AnalysisEvent,
+  type AnalysisMeta,
+  type Dump,
+  type NewAnalysisInput,
+  type RobotType,
+  type Settings
 } from '../shared/types'
+import { AGY_RULE_FILE_LIMIT, AgyConverter, agyArgs, agyInput, agySessionSettings } from './agy'
 import { getDump } from './library'
 import { effectiveTypeId, getRobotTypes } from './robotTypes'
 import { getSettings } from './settings'
@@ -24,6 +28,14 @@ const dirOf = (id: string): string => join(paths.analyses, id)
 const metaFile = (id: string): string => join(dirOf(id), 'meta.json')
 const eventsFile = (id: string): string => join(dirOf(id), 'events.jsonl')
 const promptFile = (id: string): string => join(dirOf(id), 'system-prompt.md')
+const agySettingsFile = (id: string): string => join(dirOf(id), 'agy-settings.json')
+
+/** Analyses created before agy support ran on Claude Code. */
+const agentOf = (m: AnalysisMeta): AgentKind => m.agent ?? 'claude'
+
+/** Where each agent CLI loads workspace skills from. */
+export const skillsDirFor = (workspace: string, agent: AgentKind): string =>
+  agent === 'agy' ? join(workspace, '.agents', 'skills') : join(workspace, '.claude', 'skills')
 
 /** Event types worth keeping on disk (stream deltas and status pings are live-only). */
 const PERSIST = new Set(['system', 'assistant', 'user', 'result', 'app_user', 'app_error'])
@@ -96,7 +108,8 @@ export async function buildSystemPrompt(
   dump: Dump,
   type: RobotType | undefined,
   skills: string[],
-  workspace: string
+  workspace: string,
+  agent: AgentKind
 ): Promise<string> {
   const settings = await getSettings()
   const skillSummaries = (await listSkills()).filter((s) => skills.includes(s.id))
@@ -109,7 +122,7 @@ export async function buildSystemPrompt(
   ]
     .filter(Boolean)
     .join(', ')
-  const skillsDir = join(workspace, '.claude', 'skills')
+  const skillsDir = skillsDirFor(workspace, agent)
 
   const lines = [
     '# Robot Log Analyzer',
@@ -133,7 +146,9 @@ export async function buildSystemPrompt(
     )
   } else {
     lines.push(
-      'No skills are assigned to this robot type. Investigate the logs directly with Read, Grep, Glob and Bash.'
+      agent === 'agy'
+        ? 'No skills are assigned to this robot type. Investigate the logs directly with your file search, file reading and shell tools.'
+        : 'No skills are assigned to this robot type. Investigate the logs directly with Read, Grep, Glob and Bash.'
     )
   }
   lines.push(
@@ -181,12 +196,40 @@ async function vosSection(dump: Dump, hoursBefore: number): Promise<string[]> {
   ]
 }
 
-export async function previewSystemPrompt(dumpId: string, skills: string[]): Promise<string> {
+export async function previewSystemPrompt(
+  dumpId: string,
+  skills: string[],
+  agent: AgentKind
+): Promise<string> {
   const dump = await getDump(dumpId)
   if (!dump) return ''
   const types = await getRobotTypes()
   const type = types.find((t) => t.id === effectiveTypeId(dump))
-  return buildSystemPrompt(dump, type, skills, join(paths.analyses, '<analysis-id>', 'workspace'))
+  const workspace = join(paths.analyses, '<analysis-id>', 'workspace')
+  return buildSystemPrompt(dump, type, skills, workspace, agent)
+}
+
+/**
+ * agy has no system-prompt flag: it reads AGENTS.md in the working directory as an always-on rule.
+ * A rule file is truncated above 24 KB, so a longer prompt starts with a pointer to the full file.
+ */
+async function writeAgyRules(id: string, workspace: string, prompt: string): Promise<void> {
+  let text = prompt
+  if (Buffer.byteLength(text, 'utf8') > AGY_RULE_FILE_LIMIT) {
+    const head = `> These instructions are longer than agy loads from AGENTS.md. Read the complete version in ${promptFile(id)} before you start, and follow it.\n\n`
+    const tail = '\n\n(… continued in system-prompt.md)\n'
+    const room =
+      AGY_RULE_FILE_LIMIT - Buffer.byteLength(head, 'utf8') - Buffer.byteLength(tail, 'utf8')
+    const kept: string[] = []
+    let size = 0
+    for (const line of text.split('\n')) {
+      size += Buffer.byteLength(line, 'utf8') + 1
+      if (size > room) break
+      kept.push(line)
+    }
+    text = head + kept.join('\n') + tail
+  }
+  await fsp.writeFile(join(workspace, 'AGENTS.md'), text, 'utf8')
 }
 
 // ---------------------------------------------------------------- lifecycle
@@ -206,14 +249,13 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
   const type = types.find((t) => t.id === typeId)
 
   const id = newAnalysisId()
+  const kind: AgentKind = input.agent === 'agy' ? 'agy' : 'claude'
   const workspace = join(dirOf(id), 'workspace')
   await fsp.mkdir(workspace, { recursive: true })
-  const skills = await installSkillsInto(workspace, input.skills)
-  await fsp.writeFile(
-    promptFile(id),
-    await buildSystemPrompt(dump, type, skills, workspace),
-    'utf8'
-  )
+  const skills = await installSkillsInto(skillsDirFor(workspace, kind), input.skills)
+  const systemPrompt = await buildSystemPrompt(dump, type, skills, workspace, kind)
+  await fsp.writeFile(promptFile(id), systemPrompt, 'utf8')
+  if (kind === 'agy') await writeAgyRules(id, workspace, systemPrompt)
 
   const meta: AnalysisMeta = {
     id,
@@ -224,6 +266,7 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
     robotTypeId: typeId,
     robotTypeName: type?.name ?? 'Unassigned',
     skills,
+    agent: kind,
     model: input.model,
     effort: input.effort,
     status: 'running',
@@ -252,13 +295,16 @@ function quoteForCmd(a: string): string {
   return /[\s"&|<>^]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a
 }
 
-async function runTurn(meta: AnalysisMeta, text: string): Promise<void> {
-  const settings = await getSettings()
-  meta.status = 'running'
-  meta.error = undefined
-  await saveMeta(meta)
-  record(meta.id, { type: 'app_user', text, ts: nowIso() })
+interface Launch {
+  exe: string
+  args: string[]
+  /** Written to the CLI's stdin. */
+  input: string
+  /** Turns one parsed stdout line into stored/broadcast events. */
+  convert: (raw: unknown) => AnalysisEvent[]
+}
 
+function claudeLaunch(meta: AnalysisMeta, text: string, settings: Settings): Launch {
   const args = [
     '-p',
     '--output-format',
@@ -284,6 +330,52 @@ async function runTurn(meta: AnalysisMeta, text: string): Promise<void> {
   if (settings.maxBudgetUsd && settings.maxBudgetUsd > 0)
     args.push('--max-budget-usd', String(settings.maxBudgetUsd))
   if (meta.sessionId) args.push('--resume', meta.sessionId)
+  return { exe: settings.claudePath, args, input: text, convert: (raw) => [raw as AnalysisEvent] }
+}
+
+async function agyLaunch(meta: AnalysisMeta, text: string, settings: Settings): Promise<Launch> {
+  // rewritten every turn so changed permission rules apply to follow-ups too
+  await writeJson(
+    agySettingsFile(meta.id),
+    agySessionSettings(meta.dumpPath, settings.agyAllow, settings.agyDeny)
+  )
+  const model = meta.model || settings.agyModel
+  const converter = new AgyConverter(model, meta.skills)
+  return {
+    exe: settings.agyPath,
+    args: agyArgs({
+      dumpPath: meta.dumpPath,
+      settingsFile: agySettingsFile(meta.id),
+      model,
+      effort: meta.effort || settings.agyEffort,
+      conversationId: meta.sessionId
+    }),
+    input: agyInput(text),
+    convert: (raw) => converter.convert(raw)
+  }
+}
+
+async function runTurn(meta: AnalysisMeta, text: string): Promise<void> {
+  const settings = await getSettings()
+  const kind = agentOf(meta)
+  const label = AGENT_LABELS[kind]
+  meta.status = 'running'
+  meta.error = undefined
+  await saveMeta(meta)
+  record(meta.id, { type: 'app_user', text, ts: nowIso() })
+
+  let launch: Launch
+  try {
+    launch =
+      kind === 'agy' ? await agyLaunch(meta, text, settings) : claudeLaunch(meta, text, settings)
+  } catch (e) {
+    await failTurn(
+      meta,
+      `Could not prepare the ${label} run: ${e instanceof Error ? e.message : e}`
+    )
+    return
+  }
+  const { exe, args } = launch
 
   const env = { ...process.env }
   // don't let a parent Claude Code session (e.g. `npm run dev` from a terminal agent) leak into the child
@@ -291,22 +383,19 @@ async function runTurn(meta: AnalysisMeta, text: string): Promise<void> {
   delete env.CLAUDE_CODE_ENTRYPOINT
   delete env.ELECTRON_RUN_AS_NODE
 
-  const isShim = /\.(cmd|bat)$/i.test(settings.claudePath)
+  const isShim = /\.(cmd|bat)$/i.test(exe)
   let proc: ChildProcessWithoutNullStreams
   try {
     proc = isShim
-      ? spawn(quoteForCmd(settings.claudePath), args.map(quoteForCmd), {
+      ? spawn(quoteForCmd(exe), args.map(quoteForCmd), {
           cwd: meta.workspace,
           env,
           shell: true,
           windowsHide: true
         })
-      : spawn(settings.claudePath, args, { cwd: meta.workspace, env, windowsHide: true })
+      : spawn(exe, args, { cwd: meta.workspace, env, windowsHide: true })
   } catch (e) {
-    await failTurn(
-      meta,
-      `Could not start Claude Code (${settings.claudePath}): ${e instanceof Error ? e.message : e}`
-    )
+    await failTurn(meta, `Could not start ${label} (${exe}): ${e instanceof Error ? e.message : e}`)
     return
   }
   const entry = { proc, stopped: false }
@@ -315,7 +404,7 @@ async function runTurn(meta: AnalysisMeta, text: string): Promise<void> {
   proc.on('error', (e) => {
     void failTurn(
       meta,
-      `Could not start Claude Code (${settings.claudePath}): ${e.message}. Check the path in Settings.`
+      `Could not start ${label} (${exe}): ${e.message}. Check the path in Settings.`
     )
   })
 
@@ -330,21 +419,23 @@ async function runTurn(meta: AnalysisMeta, text: string): Promise<void> {
       const line = buf.slice(0, nl).trim()
       buf = buf.slice(nl + 1)
       if (!line) continue
-      let evt: AnalysisEvent
+      let raw: unknown
       try {
-        evt = JSON.parse(line)
+        raw = JSON.parse(line)
       } catch {
         continue
       }
-      if (evt.type === 'result') sawResult = true
-      void handleEvent(meta, evt)
+      for (const evt of launch.convert(raw)) {
+        if (evt.type === 'result') sawResult = true
+        void handleEvent(meta, evt)
+      }
     }
   })
   proc.stderr.setEncoding('utf8')
   proc.stderr.on('data', (c: string) => (stderr = (stderr + c).slice(-8000)))
 
   proc.stdin.on('error', () => undefined)
-  proc.stdin.end(text, 'utf8')
+  proc.stdin.end(launch.input, 'utf8')
 
   proc.on('close', async (code) => {
     running.delete(meta.id)
@@ -354,7 +445,7 @@ async function runTurn(meta: AnalysisMeta, text: string): Promise<void> {
       record(meta.id, { type: 'app_error', text: 'Stopped by user.', ts: nowIso() })
     } else if (!sawResult && meta.status === 'running') {
       meta.status = 'error'
-      meta.error = stderr.trim() || `Claude Code exited with code ${code}`
+      meta.error = stderr.trim() || `${label} exited with code ${code}`
       record(meta.id, { type: 'app_error', text: meta.error, ts: nowIso() })
     }
     await saveMeta(meta)
@@ -384,6 +475,7 @@ async function handleEvent(meta: AnalysisMeta, evt: AnalysisEvent): Promise<void
         record(meta.id, {
           type: 'system',
           subtype: 'init',
+          uuid: evt.uuid,
           model: evt.model,
           session_id: evt.session_id,
           skills: evt.skills,
@@ -433,7 +525,7 @@ export async function stopAnalysis(id: string): Promise<void> {
   r.stopped = true
   const pid = r.proc.pid
   if (process.platform === 'win32' && pid) {
-    // kill the whole tree (claude may have python/bash children)
+    // kill the whole tree (the agent may have python/bash children)
     spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true })
   } else {
     r.proc.kill('SIGTERM')

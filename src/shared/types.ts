@@ -1,6 +1,16 @@
 // Types shared by the main process, preload and renderer.
 
+/** Agent CLI that runs an analysis: Claude Code (`claude`) or the Antigravity CLI (`agy`). */
+export type AgentKind = 'claude' | 'agy'
+
+export const AGENT_LABELS: Record<AgentKind, string> = {
+  claude: 'Claude Code',
+  agy: 'Antigravity (agy)'
+}
+
 export interface Settings {
+  /** Agent CLI preselected for new analyses. */
+  agent: AgentKind
   /** Absolute path to the Claude Code CLI executable. */
   claudePath: string
   /** Model alias or full id passed to --model. Empty = Claude Code's own default. */
@@ -21,6 +31,16 @@ export interface Settings {
   autoExtractWatched: boolean
   /** Optional --max-budget-usd per turn. */
   maxBudgetUsd: number | null
+  /** Absolute path to the Antigravity CLI (agy) executable. */
+  agyPath: string
+  /** Model id passed to agy --model (see `agy models`). Empty = agy's configured model. */
+  agyModel: string
+  /** Effort level passed to agy --effort. Empty = default. */
+  agyEffort: string
+  /** agy permission rules the agent may use without asking, e.g. command(*). */
+  agyAllow: string[]
+  /** agy permission rules that are always refused, e.g. read_url(*). Writing into the dump is always denied. */
+  agyDeny: string[]
   /** VOS (Vehicle Operation Suit) server as host:port, e.g. 192.168.54.162:11015. Empty = not used. */
   vosServer: string
   vosProtocol: 'https' | 'http'
@@ -215,12 +235,16 @@ export interface AnalysisMeta {
   robotTypeId: string | null
   robotTypeName: string
   skills: string[]
+  /** Missing on analyses created before agy support: Claude Code. */
+  agent?: AgentKind
   model: string
   effort: string
+  /** Claude Code session id or agy conversation id, for follow-ups. */
   sessionId?: string
   status: AnalysisStatus
   createdAt: string
   updatedAt: string
+  /** Reported by Claude Code only; agy does not report a cost. */
   costUsd: number
   turns: number
   durationMs: number
@@ -234,11 +258,21 @@ export interface NewAnalysisInput {
   title: string
   prompt: string
   skills: string[]
+  agent: AgentKind
   model: string
   effort: string
 }
 
-/** Raw stream-json event from `claude -p --output-format stream-json`, or an app event. */
+/** A model offered by `agy models`. */
+export interface AgentModel {
+  id: string
+  label: string
+}
+
+/**
+ * Raw stream-json event from `claude -p --output-format stream-json`, or an app event.
+ * agy events are converted to the same shapes (see src/main/agy.ts).
+ */
 export type AnalysisEvent =
   | { type: 'app_user'; text: string; ts: string }
   | { type: 'app_error'; text: string; ts: string }

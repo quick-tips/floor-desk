@@ -64,20 +64,30 @@ export function Badge({
 export function Field({
   label,
   hint,
+  group,
   children
 }: {
   label: string
   hint?: ReactNode
+  /** Several controls (e.g. a row of buttons): a <label> would route its clicks to the first one. */
+  group?: boolean
   children: ReactNode
 }): React.JSX.Element {
-  return (
-    <label className="block space-y-1">
+  const body = (
+    <>
       <span className="block text-xs font-medium uppercase tracking-wide text-slate-400">
         {label}
       </span>
       {children}
       {hint && <span className="block text-xs text-slate-500">{hint}</span>}
-    </label>
+    </>
+  )
+  return group ? (
+    <div role="group" aria-label={label} className="block space-y-1">
+      {body}
+    </div>
+  ) : (
+    <label className="block space-y-1">{body}</label>
   )
 }
 

@@ -281,9 +281,11 @@ export async function exportSkillTo(
   return { ok: true, path: dst }
 }
 
-/** Copy the selected skills into <workspace>/.claude/skills so a headless Claude run loads exactly these. */
-export async function installSkillsInto(workspace: string, ids: string[]): Promise<string[]> {
-  const target = join(workspace, '.claude', 'skills')
+/**
+ * Copy the selected skills into a workspace skills folder (<workspace>/.claude/skills for Claude Code,
+ * <workspace>/.agents/skills for agy) so a headless run loads exactly these.
+ */
+export async function installSkillsInto(target: string, ids: string[]): Promise<string[]> {
   await fsp.mkdir(target, { recursive: true })
   const installed: string[] = []
   for (const id of ids) {

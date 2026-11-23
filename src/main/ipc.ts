@@ -1,11 +1,12 @@
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { promises as fsp } from 'fs'
 import { join } from 'path'
-import type { RobotType, Settings, VosConnectionInput } from '../shared/types'
+import type { AgentKind, RobotType, Settings, VosConnectionInput } from '../shared/types'
 import * as agent from './agent'
 import * as library from './library'
 import * as robotTypes from './robotTypes'
-import { detectClaude, getSettings, saveSettings, testClaude } from './settings'
+import { agyModels } from './agy'
+import { detectCli, getSettings, saveSettings, testCli } from './settings'
 import * as skills from './skills'
 import * as vos from './vos'
 
@@ -33,8 +34,11 @@ export function registerIpc(): void {
     if (vosKeys.some((k) => before[k] !== after[k])) vos.resetSession()
     return after
   })
-  h('claude:detect', () => detectClaude())
-  h('claude:test', (_e, p: string) => testClaude(p))
+  h('cli:detect', (_e, kind: AgentKind) => detectCli(kind))
+  h('cli:test', (_e, p: string) => testCli(p))
+  h('agy:models', async (_e, refresh?: boolean) =>
+    agyModels((await getSettings()).agyPath, refresh)
+  )
   h('dialog:folder', async (_e, title?: string) => {
     const w = win()
     const opts = { title: title ?? 'Choose a folder', properties: ['openDirectory' as const] }
@@ -177,7 +181,7 @@ export function registerIpc(): void {
     const meta = agent.getMeta(id)
     if (meta) await shell.openPath(join(meta.workspace))
   })
-  h('analyses:previewPrompt', (_e, dumpId: string, skillIds: string[]) =>
-    agent.previewSystemPrompt(dumpId, skillIds)
+  h('analyses:previewPrompt', (_e, dumpId: string, skillIds: string[], kind: AgentKind) =>
+    agent.previewSystemPrompt(dumpId, skillIds, kind)
   )
 }

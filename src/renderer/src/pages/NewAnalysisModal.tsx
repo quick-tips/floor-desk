@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { Play, Sparkles } from 'lucide-react'
 import { Badge, Button, Field, Modal } from '../components/ui'
 import { cx, inputCls } from '../lib/cls'
-import { api, useLibrary, useRobotTypes, useSettings, useSkills } from '../lib/hooks'
+import { api, useAgyModels, useLibrary, useRobotTypes, useSettings, useSkills } from '../lib/hooks'
 import { formatCollected } from '../lib/format'
 import { typeOf } from '../lib/robot'
 import { EFFORTS, MODELS } from '../lib/constants'
 import type { AnalysisPrefill } from '../lib/nav'
+import { AGENT_LABELS, type AgentKind } from '../../../shared/types'
 
 const TEMPLATES = [
   {
@@ -53,6 +54,7 @@ export default function NewAnalysisModal({
   const [title, setTitle] = useState('')
   const [titleTouched, setTitleTouched] = useState(false)
   const [selectedSkills, setSelectedSkills] = useState<string[] | null>(null)
+  const [agentChoice, setAgentChoice] = useState<AgentKind | null>(null)
   const [model, setModel] = useState('')
   const [effort, setEffort] = useState('')
   const [preview, setPreview] = useState<string | null>(null)
@@ -60,14 +62,35 @@ export default function NewAnalysisModal({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  // until the user picks one, the agent chosen in Settings is used
+  const agent: AgentKind = agentChoice ?? settings?.agent ?? 'claude'
+  const agy = useAgyModels(agent === 'agy')
+  const modelOptions =
+    agent === 'agy'
+      ? [
+          { value: '', label: 'Default' },
+          ...agy.models.map((m) => ({ value: m.id, label: m.label }))
+        ]
+      : MODELS
+  const defaultModel =
+    agent === 'agy'
+      ? settings?.agyModel || "agy's configured model"
+      : settings?.model || "Claude Code's configured model"
+  const defaultEffort =
+    agent === 'agy'
+      ? settings?.agyEffort || 'agy default'
+      : settings?.effort || 'Claude Code default'
+
   // until the user changes the selection, the robot type's skills are used
   const chosen = selectedSkills ?? type?.skills ?? []
   const chosenKey = chosen.join('|')
 
   useEffect(() => {
     if (!previewOpen) return
-    void api.previewSystemPrompt(dumpId, chosenKey ? chosenKey.split('|') : []).then(setPreview)
-  }, [previewOpen, chosenKey, dumpId])
+    void api
+      .previewSystemPrompt(dumpId, chosenKey ? chosenKey.split('|') : [], agent)
+      .then(setPreview)
+  }, [previewOpen, chosenKey, dumpId, agent])
 
   const autoTitle = useMemo(() => {
     const t = TEMPLATES.find((x) => x.id === template)
@@ -107,6 +130,7 @@ export default function NewAnalysisModal({
         title: titleTouched && title.trim() ? title : autoTitle,
         prompt,
         skills: chosen,
+        agent,
         model,
         effort
       })
@@ -263,20 +287,42 @@ export default function NewAnalysisModal({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
+          <Field label="Agent" hint="Default set in Settings">
+            <select
+              className={inputCls}
+              value={agent}
+              onChange={(e) => {
+                setAgentChoice(e.target.value as AgentKind)
+                setModel('')
+              }}
+            >
+              {(Object.keys(AGENT_LABELS) as AgentKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {AGENT_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field
             label="Model"
-            hint={`Default: ${settings?.model || "Claude Code's configured model"}`}
+            hint={
+              agent === 'agy' && agy.loading
+                ? 'Loading agy models…'
+                : agent === 'agy' && agy.error
+                  ? `Could not list models: ${agy.error}`
+                  : `Default: ${defaultModel}`
+            }
           >
             <select className={inputCls} value={model} onChange={(e) => setModel(e.target.value)}>
-              {MODELS.map((m) => (
+              {modelOptions.map((m) => (
                 <option key={m.value} value={m.value}>
                   {m.label}
                 </option>
               ))}
             </select>
           </Field>
-          <Field label="Effort" hint={`Default: ${settings?.effort || 'Claude Code default'}`}>
+          <Field label="Effort" hint={`Default: ${defaultEffort}`}>
             <select className={inputCls} value={effort} onChange={(e) => setEffort(e.target.value)}>
               {EFFORTS.map((x) => (
                 <option key={x} value={x}>
@@ -299,7 +345,11 @@ export default function NewAnalysisModal({
             <pre className="selectable whitespace-pre-wrap rounded-md bg-slate-950 p-2 text-xs text-slate-300">
               {prompt}
             </pre>
-            <div className="text-xs text-slate-500">Appended to the system prompt:</div>
+            <div className="text-xs text-slate-500">
+              {agent === 'agy'
+                ? 'Written to AGENTS.md in the workspace (agy loads it as an always-on rule):'
+                : 'Appended to the system prompt:'}
+            </div>
             <pre className="selectable max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-slate-950 p-2 text-xs text-slate-400">
               {preview ?? 'Loading…'}
             </pre>

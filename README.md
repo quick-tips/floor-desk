@@ -1,7 +1,7 @@
 # Robot Log Analyzer
 
-Desktop app (Electron + React + TypeScript) for organizing robot log dumps and analyzing them with a
-Claude agent that uses **skills** you can view and edit in the app.
+Desktop app (Electron + React + TypeScript) for organizing robot log dumps and analyzing them with an
+agent (Claude Code or the Antigravity CLI `agy`) that uses **skills** you can view and edit in the app.
 
 - **Log dumps:** a library of dump folders. It watches folders such as `Documents\Logs`, accepts
   drag & drop or browse, copies dumps into the library, and auto-extracts `.tar.gz` / `.7z` / `.zip`
@@ -9,8 +9,8 @@ Claude agent that uses **skills** you can view and edit in the app.
 - **Robot types:** each dump is auto-detected from its `params-v9.json` (`robot_type_name`,
   `robot_type`, `robot_code`, …) using rules you define, and you can override the type per dump.
   Each robot type has its own set of skills and notes for the agent.
-- **Analyses:** pick a dump, describe the problem (or use a template), and the agent investigates
-  using that robot type's skills. Tool calls, camera frames it opens, and its reasoning stream live;
+- **Analyses:** pick a dump, describe the problem (or use a template), choose the agent (Claude Code or
+  agy), and the agent investigates using that robot type's skills. Tool calls, camera frames it opens, and its reasoning stream live;
   it writes a `report.md` (Report tab, export to `.md`). Ask follow-ups in the same session.
 - **VOS errors:** connect the VOS (Vehicle Operation Suit) server in Settings and each dump shows its
   robot's Error History around the collection time. Errors are fetched automatically for new dumps;
@@ -23,8 +23,10 @@ Claude agent that uses **skills** you can view and edit in the app.
 ## Requirements
 
 - Node.js 20+ (developed with Node 24)
-- [Claude Code](https://code.claude.com) installed and signed in (`claude` in a terminal once).
-  Analyses run your installed CLI headless, using your existing login.
+- At least one agent CLI, installed and signed in. Analyses run it headless with your existing login.
+  - [Claude Code](https://code.claude.com): run `claude` in a terminal once.
+  - Antigravity CLI (`agy`, tested with 1.5.15): run `agy` in a terminal once. Settings → Agent picks
+    which one new analyses use; each analysis can still pick the other.
 - Python 3 on PATH (the Quicktron skill's `agvlog.py` uses it)
 
 ## Run
@@ -62,6 +64,33 @@ $env:RLA_USER_DATA = "C:\tmp\rla-test"; npm run dev
    its reply instead of editing the skill copies.
 4. Events are stored in `analyses\<id>\events.jsonl`. Follow-ups reuse the session with `--resume`.
 
+### With agy (Antigravity CLI)
+
+The same steps, with agy's conventions:
+
+- Skills are copied into `workspace\.agents\skills\`.
+- agy has no system-prompt flag, so the same instructions are written to `workspace\AGENTS.md`, which
+  agy loads as an always-on rule. agy truncates rule files above 24 KB: a longer prompt starts with a
+  pointer to the full `system-prompt.md`.
+- The app runs:
+
+  ```
+  agy --print= --input-format stream-json --output-format stream-json
+      --add-dir <dump folder>
+      --settings <analysis>\agy-settings.json   # permission rules for this run only
+      [--model …] [--effort …] [--conversation <id>]
+  ```
+
+  The message goes in on stdin as one stream-json line. `agy-settings.json` holds Settings → Antigravity
+  → Allow / Deny rules (default: allow `command(*)`; deny `read_url(*)`, `execute_url(*)`,
+  `download_url(*)`) plus a `write_file(<dump>\)` deny rule that the app always adds, so agy refuses
+  to write into the dump.
+- agy's events (`init`, `step_update`, `result`) are converted to the same shapes as Claude Code's,
+  so transcripts look the same. Follow-ups resume the conversation with `--conversation`.
+- Differences: agy also loads your global customizations (`~/.gemini/config`: skills, rules, MCP
+  servers), it reports no cost, and headless runs cannot ask for permission (an action that needs
+  approval is refused and the run continues).
+
 ## VOS (Vehicle Operation Suit)
 
 The app reads the same server the VOS desktop app uses (Settings → VOS; **Detect** copies the server
@@ -96,7 +125,7 @@ and user from the installed VOS app, never its password). It only reads:
 | `data\vos-credentials.json` | VOS password, encrypted                                                        |
 | `skills\<skill>\`       | Skills library (edited in the Skills page)                                         |
 | `library\`              | Copied / extracted dumps (configurable)                                            |
-| `analyses\<id>\`        | `meta.json`, `events.jsonl`, `system-prompt.md`, `workspace\` (report.md, scratch) |
+| `analyses\<id>\`        | `meta.json`, `events.jsonl`, `system-prompt.md`, `agy-settings.json` (agy), `workspace\` (report.md, scratch) |
 
 On first launch, the app imports the skills in `~/.claude/skills` and watches `Documents\Logs` if it
 exists. It also creates three robot types that share the `quicktron-agv-log-diagnosis` skill:
@@ -123,11 +152,12 @@ chassis family (`robot_type`, e.g. QINGLUAN).
 ```
 src/shared/      types + the IPC API contract (window.api), vos.ts time-window helpers
 src/main/        Electron main process
-  agent.ts       runs Claude Code headless, parses stream-json, stores transcripts
+  agent.ts       runs the agent CLI headless, parses stream-json, stores transcripts
+  agy.ts         agy command line, permission settings, agy → Claude stream-json conversion
   library.ts     dump discovery, watching, archive extraction, import/copy
   robotTypes.ts  robot types + detection rules
   skills.ts      skills library (files, import/export, install into workspaces)
-  settings.ts    settings + Claude CLI detection
+  settings.ts    settings + agent CLI detection
   vos.ts         VOS client: login, pinned certificate, robot matching, Error History cache
   ipc.ts         IPC handlers
 src/preload/     exposes window.api

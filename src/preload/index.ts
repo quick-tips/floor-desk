@@ -9,8 +9,9 @@ const api: RlaApi = {
 
   getSettings: () => inv('settings:get'),
   saveSettings: (patch) => inv('settings:save', patch),
-  detectClaude: () => inv('claude:detect'),
-  testClaude: (p) => inv('claude:test', p),
+  detectCli: (agent) => inv('cli:detect', agent),
+  testCli: (p) => inv('cli:test', p),
+  agyModels: (refresh) => inv('agy:models', refresh),
   pickFolder: (title) => inv('dialog:folder', title),
   pickArchives: () => inv('dialog:archives'),
   confirm: (message, detail, okLabel) => inv('dialog:confirm', message, detail, okLabel),
@@ -65,7 +66,8 @@ const api: RlaApi = {
   readReport: (id) => inv('analyses:report', id),
   exportReport: (id) => inv('analyses:exportReport', id),
   openWorkspace: (id) => inv('analyses:openWorkspace', id),
-  previewSystemPrompt: (dumpId, skills) => inv('analyses:previewPrompt', dumpId, skills),
+  previewSystemPrompt: (dumpId, skills, agent) =>
+    inv('analyses:previewPrompt', dumpId, skills, agent),
 
   on: (channel, listener) => {
     const wrapped = (_e: Electron.IpcRendererEvent, ...args: unknown[]): void => listener(...args)
