@@ -53,7 +53,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
       if (typeFilter === 'none' && tid) return false
       if (typeFilter !== 'all' && typeFilter !== 'none' && tid !== typeFilter) return false
       if (!needle) return true
-      return [d.name, d.group, d.ip, d.robot.robotCode, d.robot.robotTypeName, d.notes, d.path]
+      return [d.name, d.ip, d.robot.robotCode, d.robot.robotTypeName, d.notes, d.path]
         .filter(Boolean)
         .some((s) => s!.toLowerCase().includes(needle))
     })
@@ -181,7 +181,6 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                   <th className="px-2 py-2 font-medium">Robot type</th>
                   <th className="px-2 py-2 font-medium">Robot</th>
                   <th className="px-2 py-2 font-medium">Collected</th>
-                  <th className="px-2 py-2 font-medium">Group</th>
                   <th className="px-2 py-2 font-medium text-right">Analyses</th>
                 </tr>
               </thead>
@@ -222,7 +221,6 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                         {d.robot.robotCode ?? '—'}
                       </td>
                       <td className="px-2 py-2 text-slate-300">{formatCollected(d.collectedAt)}</td>
-                      <td className="px-2 py-2 text-slate-400">{d.group || '—'}</td>
                       <td className="px-2 py-2 pr-4 text-right text-slate-400">
                         {analysisCount.get(d.id) ?? ''}
                       </td>

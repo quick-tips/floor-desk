@@ -39,8 +39,6 @@ export interface Dump {
   name: string
   /** Dump root: the folder holding params-v9.json (or the module folders). */
   path: string
-  /** Sub-folder inside the watched/library folder (e.g. "M5"), '' at top level. */
-  group: string
   ip?: string
   /** Collection time from the folder name, robot-local, ISO without zone. */
   collectedAt?: string

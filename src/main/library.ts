@@ -57,6 +57,8 @@ async function load(): Promise<StoredLibrary> {
     lib.linked ??= []
     lib.hidden ??= []
     lib.extracted ??= {}
+    // Drop the retired `group` field from dumps saved by older versions.
+    for (const d of Object.values(lib.dumps)) delete (d as Dump & { group?: string }).group
   }
   return lib
 }
@@ -239,15 +241,6 @@ async function readDumpInfo(
   return out
 }
 
-function groupFor(sourceRoot: string, dumpRoot: string): string {
-  const rel = relative(sourceRoot, dirname(dumpRoot))
-  if (!rel || rel.startsWith('..')) return ''
-  return rel
-    .split(sep)
-    .filter((seg) => seg && !DUMP_NAME_RE.test(seg))
-    .join('/')
-}
-
 function dumpId(p: string): string {
   return createHash('sha1').update(p.toLowerCase()).digest('hex').slice(0, 12)
 }
@@ -325,7 +318,6 @@ async function doRescan(): Promise<void> {
         ...(info ?? {}),
         source,
         sourceRoot: root,
-        group: groupFor(root, dr),
         archivePath: archivePath ?? prev?.archivePath
       }
       d.detectedTypeId = detectType(d, types)
