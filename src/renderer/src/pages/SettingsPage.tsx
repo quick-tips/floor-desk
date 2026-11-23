@@ -1,6 +1,17 @@
-import { useState } from 'react'
-import { CheckCircle2, FolderOpen, Plus, Save, Search, X, XCircle } from 'lucide-react'
-import type { Settings } from '../../../shared/types'
+import { useEffect, useState } from 'react'
+import {
+  CheckCircle2,
+  FolderOpen,
+  Loader2,
+  Plus,
+  Save,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+  XCircle
+} from 'lucide-react'
+import type { Settings, VosStatus, VosTestResult } from '../../../shared/types'
 import { Button, Field } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useSettings } from '../lib/hooks'
@@ -17,8 +28,36 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   const [test, setTest] = useState<{ ok: boolean; output: string } | null>(null)
   const [msg, setMsg] = useState('')
   const [toolsText, setToolsText] = useState<string | null>(null)
+  const [vosPassword, setVosPassword] = useState('')
+  const [vosStatus, setVosStatus] = useState<VosStatus | null>(null)
+  const [vosTest, setVosTest] = useState<VosTestResult | null>(null)
+  const [vosTesting, setVosTesting] = useState(false)
+
+  useEffect(() => {
+    void api.vosStatus().then(setVosStatus)
+  }, [])
 
   const set = <K extends keyof Settings>(k: K, v: Settings[K]): void => setS({ ...s, [k]: v })
+
+  const testVos = async (fingerprint = s.vosCertFingerprint): Promise<void> => {
+    setVosTesting(true)
+    setVosTest(null)
+    try {
+      setVosTest(
+        await api.vosTest({
+          server: s.vosServer,
+          protocol: s.vosProtocol,
+          user: s.vosUser,
+          password: vosPassword,
+          fingerprint
+        })
+      )
+    } catch (e) {
+      setVosTest({ ok: false, message: e instanceof Error ? e.message : String(e) })
+    } finally {
+      setVosTesting(false)
+    }
+  }
 
   const save = async (): Promise<void> => {
     const patch: Settings = {
@@ -31,8 +70,18 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
     const r = await api.saveSettings(patch)
     setS(r)
     setToolsText(null)
-    setMsg('Settings saved')
-    setTimeout(() => setMsg(''), 2500)
+    let saved = 'Settings saved'
+    if (vosPassword) {
+      try {
+        await api.vosSetPassword(vosPassword)
+        setVosPassword('')
+        setVosStatus(await api.vosStatus())
+      } catch (e) {
+        saved = `Settings saved, but not the VOS password: ${e instanceof Error ? e.message : String(e)}`
+      }
+    }
+    setMsg(saved)
+    setTimeout(() => setMsg(''), 4000)
   }
 
   return (
@@ -247,6 +296,207 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               </span>
             </span>
           </label>
+        </section>
+
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-200">VOS (Vehicle Operation Suit)</h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Reads each robot&apos;s Error History from the VOS server, shows it next to the dump
+              and gives the errors around the collection time to the agent. Read-only: nothing is
+              changed in VOS.
+            </p>
+          </div>
+          <Field
+            label="Server"
+            hint="The address you log in to in the VOS app (host:port). Detect reads it from the installed VOS app."
+          >
+            <div className="flex gap-2">
+              <select
+                className={cx(inputBase, 'w-24 shrink-0')}
+                value={s.vosProtocol}
+                onChange={(e) => set('vosProtocol', e.target.value as Settings['vosProtocol'])}
+              >
+                <option value="https">https</option>
+                <option value="http">http</option>
+              </select>
+              <input
+                className={cx(inputCls, 'font-mono')}
+                placeholder="192.168.54.162:11015"
+                value={s.vosServer}
+                onChange={(e) => set('vosServer', e.target.value)}
+              />
+              <Button
+                icon={<Search size={14} />}
+                onClick={async () => {
+                  const d = await api.vosDetect()
+                  if (d) {
+                    setS({
+                      ...s,
+                      vosServer: d.server,
+                      vosProtocol: d.protocol,
+                      vosUser: d.user || s.vosUser
+                    })
+                    setVosTest(null)
+                  } else {
+                    setVosTest({ ok: false, message: 'The VOS app settings were not found' })
+                  }
+                }}
+              >
+                Detect
+              </Button>
+            </div>
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="User">
+              <input
+                className={inputCls}
+                value={s.vosUser}
+                onChange={(e) => set('vosUser', e.target.value)}
+                autoComplete="off"
+              />
+            </Field>
+            <Field
+              label="Password"
+              hint={
+                vosStatus?.hasPassword ? (
+                  <>
+                    A password is saved (encrypted with your Windows login).{' '}
+                    <button
+                      type="button"
+                      className="text-sky-400 hover:underline"
+                      onClick={async () => {
+                        await api.vosSetPassword('')
+                        setVosStatus(await api.vosStatus())
+                      }}
+                    >
+                      Forget it
+                    </button>
+                  </>
+                ) : (
+                  'Saved encrypted with your Windows login when you click Save.'
+                )
+              }
+            >
+              <input
+                className={inputCls}
+                type="password"
+                autoComplete="new-password"
+                placeholder={vosStatus?.hasPassword ? '•••••••• (saved)' : ''}
+                value={vosPassword}
+                onChange={(e) => setVosPassword(e.target.value)}
+              />
+            </Field>
+          </div>
+          <div className="flex items-center gap-3">
+            <Button
+              disabled={vosTesting || !s.vosServer.trim()}
+              icon={vosTesting ? <Loader2 size={14} className="animate-spin" /> : undefined}
+              onClick={() => testVos()}
+            >
+              Test connection
+            </Button>
+            {s.vosCertFingerprint && (
+              <span className="flex min-w-0 items-center gap-1.5 text-xs text-slate-400">
+                <ShieldCheck size={13} className="shrink-0 text-emerald-400" />
+                <span className="truncate" title={s.vosCertFingerprint}>
+                  Trusted certificate {s.vosCertFingerprint.slice(0, 24)}…
+                </span>
+                <button
+                  className="shrink-0 text-sky-400 hover:underline"
+                  onClick={() => set('vosCertFingerprint', '')}
+                >
+                  Forget
+                </button>
+              </span>
+            )}
+          </div>
+          {vosTest && (
+            <div
+              className={cx(
+                'flex items-start gap-2 text-sm',
+                vosTest.ok ? 'text-emerald-400' : 'text-rose-300'
+              )}
+            >
+              {vosTest.ok ? (
+                <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
+              ) : (
+                <XCircle size={15} className="mt-0.5 shrink-0" />
+              )}
+              <span>
+                {vosTest.message}
+                {vosTest.ok && (
+                  <span className="text-slate-400"> Click Save to keep these settings.</span>
+                )}
+              </span>
+            </div>
+          )}
+          {vosTest && !vosTest.ok && vosTest.untrustedCert && (
+            <div className="space-y-2 rounded-md border border-amber-800/60 bg-amber-950/20 p-3 text-sm">
+              <div className="flex items-center gap-2 font-medium text-amber-200">
+                <ShieldAlert size={15} />
+                {vosTest.untrustedCert.changed ? 'Certificate changed' : 'Untrusted certificate'}
+              </div>
+              <dl className="grid grid-cols-[90px_1fr] gap-x-3 gap-y-0.5 text-xs selectable">
+                <dt className="text-slate-500">Subject</dt>
+                <dd className="break-all">{vosTest.untrustedCert.subject || '—'}</dd>
+                <dt className="text-slate-500">Issuer</dt>
+                <dd className="break-all">{vosTest.untrustedCert.issuer || '—'}</dd>
+                <dt className="text-slate-500">Expires</dt>
+                <dd>{vosTest.untrustedCert.validTo}</dd>
+                <dt className="text-slate-500">Fingerprint</dt>
+                <dd className="break-all font-mono">{vosTest.untrustedCert.fingerprint}</dd>
+              </dl>
+              <p className="text-xs text-slate-400">
+                VOS servers usually use a self-signed certificate. Trust it only if this is your VOS
+                server: the app will then accept exactly this certificate for VOS and nothing else.
+              </p>
+              <Button
+                size="sm"
+                icon={<ShieldCheck size={13} />}
+                onClick={() => {
+                  const fp = vosTest.untrustedCert!.fingerprint
+                  set('vosCertFingerprint', fp)
+                  void testVos(fp)
+                }}
+              >
+                Trust this certificate and test again
+              </Button>
+            </div>
+          )}
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={s.vosAutoFetch}
+              onChange={(e) => set('vosAutoFetch', e.target.checked)}
+            />
+            <span>
+              Fetch VOS errors automatically
+              <span className="block text-xs text-slate-500">
+                For new dumps (collected in the last 30 days), and when you open a dump whose errors
+                were never fetched. Off: use Fetch in the dump panel.
+              </span>
+            </span>
+          </label>
+          <Field
+            label="Hours before collection"
+            hint="Errors active from this long before the dump was collected until 10 minutes after count as around the collection: they are listed first and given to the agent."
+          >
+            <select
+              className={cx(inputBase, 'w-32 shrink-0')}
+              value={s.vosHoursBefore}
+              onChange={(e) => set('vosHoursBefore', Number(e.target.value))}
+            >
+              {[...new Set([0.5, 1, 2, 4, 8, 12, 24, s.vosHoursBefore])]
+                .sort((a, b) => a - b)
+                .map((h) => (
+                  <option key={h} value={h}>
+                    {h < 1 ? `${h * 60} minutes` : `${h} hour${h === 1 ? '' : 's'}`}
+                  </option>
+                ))}
+            </select>
+          </Field>
         </section>
       </div>
     </div>

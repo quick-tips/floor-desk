@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import type { Dump, RobotType } from '../../../shared/types'
 import { Badge, Button, Empty } from '../components/ui'
+import VosErrorsPanel from '../components/VosErrorsPanel'
 import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useAnalyses, useJobs, useLibrary, useRobotTypes } from '../lib/hooks'
 import { formatCollected, timeAgo } from '../lib/format'
@@ -365,6 +366,8 @@ function DumpDetail({ dump, types }: { dump: Dump; types: RobotType[] }): React.
             </div>
           )}
         </section>
+
+        <VosErrorsPanel dump={dump} />
 
         <section>
           <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">

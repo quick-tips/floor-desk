@@ -5,7 +5,17 @@ import { basename, dirname, join, relative, sep } from 'path'
 import type { Dump, Job, LibraryState } from '../shared/types'
 import { detectType, getRobotTypes } from './robotTypes'
 import { getSettings } from './settings'
-import { broadcast, debounce, exists, isInside, nowIso, paths, readJson, shortId, writeJson } from './util'
+import {
+  broadcast,
+  debounce,
+  exists,
+  isInside,
+  nowIso,
+  paths,
+  readJson,
+  shortId,
+  writeJson
+} from './util'
 
 /** Files that mark the root folder of a robot log dump. */
 const MARKER_FILES = ['params-v9.json', 'versions-v9.csv', 'uptime.log']
@@ -45,6 +55,12 @@ let scanning = false
 let rescanQueued = false
 const jobs: Job[] = []
 const watchers: FSWatcher[] = []
+const newDumpListeners: ((ids: string[]) => void)[] = []
+
+/** Called after a scan with the ids of dumps that weren't in the library before. */
+export function onNewDumps(listener: (ids: string[]) => void): void {
+  newDumpListeners.push(listener)
+}
 
 async function load(): Promise<StoredLibrary> {
   if (!lib) {
@@ -90,7 +106,11 @@ export function clearFinishedJobs(): void {
   broadcast('jobs:changed', jobs)
 }
 
-async function runJob(kind: Job['kind'], label: string, work: () => Promise<void>): Promise<void> {
+export async function runJob(
+  kind: Job['kind'],
+  label: string,
+  work: () => Promise<void>
+): Promise<void> {
   const job: Job = { id: shortId(), kind, label, status: 'running', startedAt: nowIso() }
   jobs.unshift(job)
   if (jobs.length > 50) jobs.length = 50
@@ -282,6 +302,7 @@ async function doRescan(): Promise<void> {
   ]
 
   const seen = new Set<string>()
+  const added: string[] = []
   const toExtract: { archive: string; dest: string }[] = []
   const hidden = new Set(l.hidden)
 
@@ -299,6 +320,7 @@ async function doRescan(): Promise<void> {
         if (!st || st.mtimeMs !== prev.infoMtime) info = await readDumpInfo(dr)
       } else {
         info = await readDumpInfo(dr)
+        added.push(id)
       }
       const archivePath = Object.entries(l.extracted).find(([, dest]) => isInside(dest, dr))?.[0]
       const d: Dump = {
@@ -344,6 +366,7 @@ async function doRescan(): Promise<void> {
     }
   }
   await save()
+  if (added.length) for (const fn of newDumpListeners) fn(added)
 
   for (const { archive, dest } of toExtract) {
     l.extracted[archive.toLowerCase()] = dest // mark first so watcher-triggered rescans don't queue it twice

@@ -8,11 +8,18 @@ export type Route =
   | { page: 'robots'; typeId?: string; prefill?: Partial<RobotType> }
   | { page: 'settings' }
 
+/** Values to pre-fill in the "new analysis" dialog. */
+export interface AnalysisPrefill {
+  template?: 'root' | 'fault' | 'health' | 'custom'
+  faultCodes?: string
+  incidentTime?: string
+}
+
 export interface Nav {
   route: Route
   go: (r: Route) => void
   /** Open the "new analysis" dialog for a dump. */
-  newAnalysis: (dumpId: string) => void
+  newAnalysis: (dumpId: string, prefill?: AnalysisPrefill) => void
 }
 
 export const NavCtx = createContext<Nav>({

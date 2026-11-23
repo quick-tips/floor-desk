@@ -1,12 +1,13 @@
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { promises as fsp } from 'fs'
 import { join } from 'path'
-import type { RobotType, Settings } from '../shared/types'
+import type { RobotType, Settings, VosConnectionInput } from '../shared/types'
 import * as agent from './agent'
 import * as library from './library'
 import * as robotTypes from './robotTypes'
 import { detectClaude, getSettings, saveSettings, testClaude } from './settings'
 import * as skills from './skills'
+import * as vos from './vos'
 
 function win(): BrowserWindow | undefined {
   return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -28,6 +29,8 @@ export function registerIpc(): void {
       await library.restartWatchers()
       void library.rescan()
     }
+    const vosKeys = ['vosServer', 'vosProtocol', 'vosUser', 'vosCertFingerprint'] as const
+    if (vosKeys.some((k) => before[k] !== after[k])) vos.resetSession()
     return after
   })
   h('claude:detect', () => detectClaude())
@@ -78,6 +81,18 @@ export function registerIpc(): void {
   h('library:unhideAll', () => library.unhideAll())
   h('jobs:get', () => library.getJobs())
   h('jobs:clear', () => library.clearFinishedJobs())
+
+  // ---- VOS
+  h('vos:status', () => vos.getStatus())
+  h('vos:detect', () => vos.detectFromVosApp())
+  h('vos:setPassword', (_e, password: string) => vos.setPassword(password))
+  h('vos:test', (_e, input: VosConnectionInput) => vos.testConnection(input))
+  h('vos:getErrors', (_e, dumpId: string) => vos.getDumpErrors(dumpId))
+  h('vos:fetchErrors', (_e, dumpId: string, vin?: string) => vos.fetchDumpErrors(dumpId, vin))
+  h('vos:openRaw', async (_e, dumpId: string) => {
+    const err = await shell.openPath(vos.rawResponseFile(dumpId))
+    if (err) throw new Error(err)
+  })
 
   // ---- robot types
   h('robotTypes:get', () => robotTypes.getRobotTypes())

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Bot, FolderTree, ScrollText, Settings as SettingsIcon, Sparkles } from 'lucide-react'
 import { PromptProvider } from './components/ui'
 import { cx } from './lib/cls'
-import { NavCtx, Route } from './lib/nav'
+import { AnalysisPrefill, NavCtx, Route } from './lib/nav'
 import { useAnalyses, useJobs, useLibrary, useRobotTypes } from './lib/hooks'
 import { unmatchedModels } from './lib/robot'
 import LogsPage from './pages/LogsPage'
@@ -22,7 +22,7 @@ const NAV: { page: Route['page']; label: string; icon: React.ReactNode }[] = [
 
 function App(): React.JSX.Element {
   const [route, setRoute] = useState<Route>({ page: 'logs' })
-  const [newFor, setNewFor] = useState<string | null>(null)
+  const [newFor, setNewFor] = useState<{ dumpId: string; prefill?: AnalysisPrefill } | null>(null)
   const [analyses] = useAnalyses()
   const jobs = useJobs()
   const runningCount = analyses.filter((a) => a.status === 'running').length
@@ -32,7 +32,11 @@ function App(): React.JSX.Element {
   const newModels = unmatchedModels(lib.dumps, types).length
 
   const nav = useMemo(
-    () => ({ route, go: setRoute, newAnalysis: (id: string) => setNewFor(id) }),
+    () => ({
+      route,
+      go: setRoute,
+      newAnalysis: (dumpId: string, prefill?: AnalysisPrefill) => setNewFor({ dumpId, prefill })
+    }),
     [route]
   )
 
@@ -96,7 +100,8 @@ function App(): React.JSX.Element {
         </div>
         {newFor && (
           <NewAnalysisModal
-            dumpId={newFor}
+            dumpId={newFor.dumpId}
+            prefill={newFor.prefill}
             onClose={() => setNewFor(null)}
             onCreated={(id) => {
               setNewFor(null)

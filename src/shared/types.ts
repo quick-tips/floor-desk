@@ -21,7 +21,82 @@ export interface Settings {
   autoExtractWatched: boolean
   /** Optional --max-budget-usd per turn. */
   maxBudgetUsd: number | null
+  /** VOS (Vehicle Operation Suit) server as host:port, e.g. 192.168.54.162:11015. Empty = not used. */
+  vosServer: string
+  vosProtocol: 'https' | 'http'
+  vosUser: string
+  /** Fingerprint ("sha256/…") of a self-signed VOS server certificate the user chose to trust. */
+  vosCertFingerprint: string
+  /** Fetch VOS error history automatically for newly found dumps. */
+  vosAutoFetch: boolean
+  /** Hours of error history before the collection time that count as "around the collection". */
+  vosHoursBefore: number
 }
+
+/** A robot as listed by VOS (/faas/sys/getRobotsInfo). */
+export interface VosRobot {
+  vin: string
+  code?: string
+  ip?: string
+  type?: string
+}
+
+/** One row of the VOS "Error History" (/faas/faultReport/page). */
+export interface VosFault {
+  code: string
+  desc: string
+  level: string
+  /** 1 = active (warning), 0 = cleared, null = unknown. */
+  state: number | null
+  /** Wall-clock time as VOS shows it: "YYYY-MM-DD HH:mm:ss(.SSS)". */
+  startTime: string | null
+  endTime: string | null
+  duration: string
+  x?: string
+  y?: string
+}
+
+/** Cached VOS error history for one dump (data/vos-errors/<dumpId>.json). */
+export interface VosErrors {
+  dumpId: string
+  fetchedAt: string
+  /** VIN entered by hand; otherwise the robot is matched by IP, then robot code. */
+  vinOverride?: string
+  robot: VosRobot | null
+  /** Errors from (collection − hours − 24 h) to (collection + 24 h), newest first. */
+  faults: VosFault[]
+  /** Total rows VOS reported for this robot. */
+  total?: number
+  /** Stopped paging before reaching the start of the range. */
+  truncated?: boolean
+  error?: string
+}
+
+export interface VosStatus {
+  configured: boolean
+  hasPassword: boolean
+}
+
+export interface VosConnectionInput {
+  server: string
+  protocol: 'https' | 'http'
+  user: string
+  /** Empty = use the saved password. */
+  password: string
+  fingerprint: string
+}
+
+export interface VosCertInfo {
+  fingerprint: string
+  subject: string
+  issuer: string
+  validTo: string
+  /** A different certificate was trusted before. */
+  changed: boolean
+}
+
+export type VosTestResult =
+  { ok: true; message: string } | { ok: false; message: string; untrustedCert?: VosCertInfo }
 
 export interface DumpRobotInfo {
   robotCode?: string
@@ -121,7 +196,7 @@ export interface ClaudeSkillCandidate {
 
 export interface Job {
   id: string
-  kind: 'extract' | 'copy' | 'scan'
+  kind: 'extract' | 'copy' | 'scan' | 'vos'
   label: string
   status: 'running' | 'done' | 'error'
   error?: string

@@ -27,6 +27,14 @@ const api: RlaApi = {
   getJobs: () => inv('jobs:get'),
   clearFinishedJobs: () => inv('jobs:clear'),
 
+  vosStatus: () => inv('vos:status'),
+  vosDetect: () => inv('vos:detect'),
+  vosSetPassword: (password) => inv('vos:setPassword', password),
+  vosTest: (input) => inv('vos:test', input),
+  getVosErrors: (dumpId) => inv('vos:getErrors', dumpId),
+  fetchVosErrors: (dumpId, vin) => inv('vos:fetchErrors', dumpId, vin),
+  openVosRaw: (dumpId) => inv('vos:openRaw', dumpId),
+
   getRobotTypes: () => inv('robotTypes:get'),
   saveRobotType: (t) => inv('robotTypes:save', t),
   deleteRobotType: (id) => inv('robotTypes:delete', id),

@@ -73,7 +73,13 @@ function defaults(): Settings {
     watchFolders: [],
     copyOnImport: true,
     autoExtractWatched: true,
-    maxBudgetUsd: null
+    maxBudgetUsd: null,
+    vosServer: '',
+    vosProtocol: 'https',
+    vosUser: '',
+    vosCertFingerprint: '',
+    vosAutoFetch: true,
+    vosHoursBefore: 2
   }
 }
 

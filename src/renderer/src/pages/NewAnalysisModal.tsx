@@ -6,6 +6,7 @@ import { api, useLibrary, useRobotTypes, useSettings, useSkills } from '../lib/h
 import { formatCollected } from '../lib/format'
 import { typeOf } from '../lib/robot'
 import { EFFORTS, MODELS } from '../lib/constants'
+import type { AnalysisPrefill } from '../lib/nav'
 
 const TEMPLATES = [
   {
@@ -28,10 +29,12 @@ const TEMPLATES = [
 
 export default function NewAnalysisModal({
   dumpId,
+  prefill,
   onClose,
   onCreated
 }: {
   dumpId: string
+  prefill?: AnalysisPrefill
   onClose: () => void
   onCreated: (id: string) => void
 }): React.JSX.Element {
@@ -42,10 +45,11 @@ export default function NewAnalysisModal({
   const dump = lib.dumps.find((d) => d.id === dumpId)
   const type = dump ? typeOf(dump, types) : undefined
 
-  const [template, setTemplate] = useState('root')
-  const [question, setQuestion] = useState(TEMPLATES[0].text)
-  const [faultCodes, setFaultCodes] = useState('')
-  const [incidentTime, setIncidentTime] = useState('')
+  const initialTemplate = TEMPLATES.find((t) => t.id === prefill?.template) ?? TEMPLATES[0]
+  const [template, setTemplate] = useState(initialTemplate.id)
+  const [question, setQuestion] = useState(initialTemplate.text)
+  const [faultCodes, setFaultCodes] = useState(prefill?.faultCodes ?? '')
+  const [incidentTime, setIncidentTime] = useState(prefill?.incidentTime ?? '')
   const [title, setTitle] = useState('')
   const [titleTouched, setTitleTouched] = useState(false)
   const [selectedSkills, setSelectedSkills] = useState<string[] | null>(null)

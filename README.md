@@ -12,6 +12,10 @@ Claude agent that uses **skills** you can view and edit in the app.
 - **Analyses:** pick a dump, describe the problem (or use a template), and the agent investigates
   using that robot type's skills. Tool calls, camera frames it opens, and its reasoning stream live;
   it writes a `report.md` (Report tab, export to `.md`). Ask follow-ups in the same session.
+- **VOS errors:** connect the VOS (Vehicle Operation Suit) server in Settings and each dump shows its
+  robot's Error History around the collection time. Errors are fetched automatically for new dumps;
+  select some to start an analysis about them. The errors close to the collection are also given to
+  every analysis of that dump.
 - **Skills:** the app keeps its own skills library. You can browse a skill's files (`SKILL.md`,
   `scripts/`, `references/`), edit them with syntax highlighting and Markdown preview, create,
   duplicate, import from `~/.claude/skills`, export, or install back to Claude Code.
@@ -58,6 +62,29 @@ $env:RLA_USER_DATA = "C:\tmp\rla-test"; npm run dev
    its reply instead of editing the skill copies.
 4. Events are stored in `analyses\<id>\events.jsonl`. Follow-ups reuse the session with `--resume`.
 
+## VOS (Vehicle Operation Suit)
+
+The app reads the same server the VOS desktop app uses (Settings → VOS; **Detect** copies the server
+and user from the installed VOS app, never its password). It only reads:
+
+| Call                          | Used for                                                       |
+|-------------------------------|----------------------------------------------------------------|
+| `POST /ops/login`             | log in with your VOS user; the token is kept in memory         |
+| `POST /faas/sys/getRobotsInfo`| find the dump's robot by IP (then by robot code) → its VIN     |
+| `POST /faas/faultReport/page` | the robot's Error History, newest first, paged                 |
+
+- The robot is matched by the IP in the dump folder name, then by `robot_code`. If neither matches,
+  enter the VIN in the dump panel.
+- Errors from *hours before collection* (setting, default 2 h) until 10 min after are "around the
+  collection": listed first and added to the agent's system prompt. The app caches ±24 h more
+  around that, in case the VOS clock is in another time zone.
+- VOS servers use a self-signed HTTPS certificate. **Test connection** shows its fingerprint;
+  after you trust it, the app accepts exactly that certificate for VOS and nothing else.
+- The password is encrypted with Windows' DPAPI (Electron `safeStorage`) in
+  `data\vos-credentials.json`.
+- **raw** in the dump panel opens the first page of VOS's answer, to check the parsing if a VOS
+  update changes the format.
+
 ## Data locations (`%APPDATA%\robot-log-analyzer`)
 
 | Path                    | Contents                                                                           |
@@ -65,6 +92,8 @@ $env:RLA_USER_DATA = "C:\tmp\rla-test"; npm run dev
 | `data\settings.json`    | Settings                                                                           |
 | `data\robot-types.json` | Robot types, rules, skill assignments, notes                                       |
 | `data\library.json`     | Dump index (overrides, notes, extracted archives)                                  |
+| `data\vos-errors\`      | Cached VOS Error History per dump (`<dump id>.json`, `.raw.json` = VOS's answer)   |
+| `data\vos-credentials.json` | VOS password, encrypted                                                        |
 | `skills\<skill>\`       | Skills library (edited in the Skills page)                                         |
 | `library\`              | Copied / extracted dumps (configurable)                                            |
 | `analyses\<id>\`        | `meta.json`, `events.jsonl`, `system-prompt.md`, `workspace\` (report.md, scratch) |
@@ -92,13 +121,14 @@ chassis family (`robot_type`, e.g. QINGLUAN).
 ## Code map
 
 ```
-src/shared/      types + the IPC API contract (window.api)
+src/shared/      types + the IPC API contract (window.api), vos.ts time-window helpers
 src/main/        Electron main process
   agent.ts       runs Claude Code headless, parses stream-json, stores transcripts
   library.ts     dump discovery, watching, archive extraction, import/copy
   robotTypes.ts  robot types + detection rules
   skills.ts      skills library (files, import/export, install into workspaces)
   settings.ts    settings + Claude CLI detection
+  vos.ts         VOS client: login, pinned certificate, robot matching, Error History cache
   ipc.ts         IPC handlers
 src/preload/     exposes window.api
 src/renderer/    React UI (pages/, components/, lib/)

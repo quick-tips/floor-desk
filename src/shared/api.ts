@@ -9,7 +9,11 @@ import type {
   Settings,
   SkillFile,
   SkillFileContent,
-  SkillSummary
+  SkillSummary,
+  VosConnectionInput,
+  VosErrors,
+  VosStatus,
+  VosTestResult
 } from './types'
 
 /** The API exposed to the renderer as `window.api` (see src/preload/index.ts). */
@@ -38,6 +42,18 @@ export interface RlaApi {
   unhideAll(): Promise<void>
   getJobs(): Promise<Job[]>
   clearFinishedJobs(): Promise<void>
+
+  // VOS (Vehicle Operation Suit)
+  vosStatus(): Promise<VosStatus>
+  /** Server and user from the installed VOS app's config (never its password). */
+  vosDetect(): Promise<{ server: string; protocol: 'https' | 'http'; user: string } | null>
+  /** Saves the password encrypted; '' removes it. */
+  vosSetPassword(password: string): Promise<void>
+  vosTest(input: VosConnectionInput): Promise<VosTestResult>
+  getVosErrors(dumpId: string): Promise<VosErrors | null>
+  /** vin: undefined keeps the current VIN override, '' clears it. */
+  fetchVosErrors(dumpId: string, vin?: string): Promise<VosErrors>
+  openVosRaw(dumpId: string): Promise<void>
 
   // robot types
   getRobotTypes(): Promise<RobotType[]>
@@ -91,3 +107,4 @@ export type RlaEventChannel =
   | 'skills:changed'
   | 'analyses:changed'
   | 'analysis:event'
+  | 'vos:changed'
