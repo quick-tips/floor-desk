@@ -116,10 +116,10 @@ calls:
   enter the VIN in the dump panel.
 - **VOS errors → All robots** (the default) is VOS's Statistical Report → Event Trace: faults
   (started / recovered) on the left, VOS operations and hardware events (e-stop, safety bumper,
-  START / RESET buttons, lock, CE mode) on the right, oldest first, more loading as you scroll.
-  Filter by window (1 h – 14 d), robot category, one robot, event type and code / action text;
-  **Export** saves VOS's xlsx export to Downloads. **Robot timeline →** on an event opens that
-  robot's timeline with the event's time marked.
+  START / RESET buttons, lock, CE mode) on the right, newest first, older events loading as you
+  scroll (also in a robot's **Events**). Filter by window (1 h – 14 d), robot category, one robot,
+  event type and code / action text; **Export** saves VOS's xlsx export to Downloads. **Robot
+  timeline →** on an event opens that robot's timeline with the event's time marked.
 - Pick a robot to see its Error History on a timeline (**Events** shows its event trace for the
   same window): one lane per error code
   (in order of first occurrence), a bar from each error's start to its end (red: still active), and
@@ -135,12 +135,26 @@ calls:
   its disk has room. **Add to library** extracts the zip into the log library, so it shows up under
   Log dumps if it contains robot logs. Errors fetched before this feature have no error-log id:
   **Refresh** the dump panel to get the buttons.
-- **Download logs** on a *Fault started* event (All robots and a robot's **Events**) downloads the
-  robot's own logs around the fault, the same as **Download** in VOS's Robot Logs app: pick the
-  time (default: the fault's start), 1 – 15 min before and after (default 15) and the modules
-  (program logs, robot basic info, system logs; all by default, image modules marked). VOS collects
-  the logs from the robot first, so the robot must be online and the download can take minutes to
-  start; the zip is saved to Downloads.
+- **Download logs** downloads a robot's own logs around any time, the same as **Download** in VOS's
+  Robot Logs app: pick the time, 1 – 15 min before and after (default 15) and the modules (program
+  logs, robot basic info, system logs; all by default, image modules marked). VOS collects the logs
+  from the robot first, so the robot must be online and the download can take minutes to start;
+  the zip is saved to Downloads (**Add to library** extracts it). It is offered:
+  - on **Log dumps** → **From VOS** (search the robot by IP, code or VIN; time: now),
+  - on a robot's timeline: **Download logs** in its header (time: now, or the dump / event time it
+    was opened at) and **Robot logs** on a selected error (time: the error's start),
+  - on every event of the event trace (All robots and a robot's **Events**): faults started and
+    recovered, VOS operations and hardware events (time: the event's). Download & analyze also
+    tells the agent what VOS recorded (the event, its robot, time and details), and fills in the
+    fault code for fault events.
+- **Download & analyze** does the same download, then extracts it into the log library and starts an
+  analysis on the new dump as soon as it is there: the question (Root cause, Specific fault, Health
+  check or your own), fault codes (pre-filled from the error or event), the agent (default from
+  Settings) with its model from Settings, and the skills of the dump's robot type. The message tells
+  the agent the time and the window downloaded. The dump's VOS errors are fetched first (when
+  Settings → VOS → **Fetch VOS errors automatically** is on), so the agent gets them too. You can
+  close the dialog meanwhile: the analysis still starts, and opens by itself if the dialog is still
+  open.
 - Errors from *hours before collection* (setting, default 2 h) until 10 min after are "around the
   collection": listed first and added to the agent's system prompt. The app caches ±24 h more
   around that, in case the VOS clock is in another time zone.
@@ -198,6 +212,7 @@ src/main/        Electron main process
   agy.ts         agy command line, permission settings, agy → Claude stream-json conversion
   library.ts     dump discovery, watching, archive extraction, import/copy
   robotTypes.ts  robot types + detection rules
+  robotLogs.ts   robot logs from VOS → library → analysis (Download & analyze)
   skills.ts      skills library (files, import/export, install into workspaces)
   settings.ts    settings (an empty CLI path means the installed one is found)
   vos.ts         VOS client: login, pinned certificate, robot matching, Error History cache

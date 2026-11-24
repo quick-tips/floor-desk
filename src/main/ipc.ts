@@ -15,6 +15,7 @@ import type {
 import * as agent from './agent'
 import * as library from './library'
 import * as robotTypes from './robotTypes'
+import * as robotLogs from './robotLogs'
 import { locateAgent } from '@dawnlit/agent-harness'
 import { agents } from './agents'
 import { getSettings, saveSettings } from './settings'
@@ -120,7 +121,7 @@ export function registerIpc(): void {
   h('vos:events', (_e, q: VosEventQuery) => vos.getEvents(q))
   h('vos:exportEvents', (_e, q: VosEventQuery) => vos.exportEvents(q))
   h('vos:logModules', (_e, t: VosLogTarget) => vos.getLogModules(t))
-  h('vos:downloadRobotLogs', (_e, req: VosRobotLogRequest) => vos.downloadRobotLogs(req))
+  h('vos:downloadRobotLogs', (_e, req: VosRobotLogRequest) => robotLogs.downloadRobotLogs(req))
 
   // ---- robot types
   h('robotTypes:get', () => robotTypes.getRobotTypes())

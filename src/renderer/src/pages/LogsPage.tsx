@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   Archive,
   CheckCircle2,
+  Download,
   Eye,
   FolderInput,
   FolderOpen,
@@ -20,8 +21,9 @@ import {
 import type { Dump, RobotType } from '../../../shared/types'
 import { Badge, Button, Empty } from '../components/ui'
 import VosErrorsPanel from '../components/VosErrorsPanel'
+import RobotLogsDialog from '../components/RobotLogsDialog'
 import { cx, inputBase, inputCls } from '../lib/cls'
-import { api, useAnalyses, useJobs, useLibrary, useRobotTypes } from '../lib/hooks'
+import { api, useAnalyses, useJobs, useLibrary, useRobotTypes, useSettings } from '../lib/hooks'
 import { formatCollected, timeAgo } from '../lib/format'
 import { suggestType, typeOf, unmatchedModels } from '../lib/robot'
 import { useNav } from '../lib/nav'
@@ -46,6 +48,8 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
   const [q, setQ] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [dragging, setDragging] = useState(false)
+  const [fromVos, setFromVos] = useState(false)
+  const settings = useSettings()
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase()
@@ -114,6 +118,15 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
             <option value="none">Unassigned</option>
           </select>
           <div className="flex-1" />
+          {settings?.vosServer.trim() && (
+            <Button
+              icon={<Download size={15} />}
+              title="Download a robot's logs around a time from VOS, and optionally analyze them as soon as they arrive"
+              onClick={() => setFromVos(true)}
+            >
+              From VOS
+            </Button>
+          )}
           <Button
             icon={<FolderInput size={15} />}
             onClick={async () => {
@@ -248,6 +261,8 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
       </section>
 
       {selected && <DumpDetail key={selected.id} dump={selected} types={types} />}
+
+      {fromVos && <RobotLogsDialog onClose={() => setFromVos(false)} />}
 
       {dragging && (
         <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-xl border-2 border-dashed border-brand-500 bg-brand-50">

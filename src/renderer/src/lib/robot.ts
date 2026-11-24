@@ -1,4 +1,18 @@
-import type { Dump, RobotType } from "../../../shared/types";
+import type { Dump, RobotType, VosRobot } from "../../../shared/types";
+
+/** A robot to download logs from: its VOS number and/or IP (the number is looked up by IP). */
+export interface LogsRobot {
+  no?: string | number
+  ip?: string
+  /** Robot code or IP, for the title and the file name. */
+  label: string
+  /** VOS's status: 0 offline, 1 online, 2 under repair. */
+  status?: number
+}
+
+export function logsRobotOf(r: VosRobot): LogsRobot {
+  return { no: r.no, ip: r.ip, label: r.code || r.ip || r.vin, status: r.status }
+}
 
 /** The dump's effective robot type: manual override first, then auto-detection. */
 export function typeOf(d: Dump, types: RobotType[]): RobotType | undefined {

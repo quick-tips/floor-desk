@@ -19,8 +19,9 @@ import { api } from '../lib/hooks'
 import { formatBytes } from '../lib/format'
 
 // The VOS event trace (Statistical Report → Event Trace): faults on the left, VOS operations and
-// hardware events (e-stop, safety bumper, buttons...) on the right, times in the middle, oldest
-// first as VOS pages it. More pages load as you scroll.
+// hardware events (e-stop, safety bumper, buttons...) on the right, times in the middle, newest
+// first. VOS pages oldest first, so the list starts at its last page and older pages load as you
+// scroll.
 
 const KIND: Record<
   VosEventKind,
@@ -101,9 +102,15 @@ function jsonOf(s: string): unknown {
 
 interface Result {
   key: string
+  /** Pages loaded, newest first: VOS's last page, then the ones before it. */
   pages: VosEventPage[]
+  /** Page 1, asked for first to learn the total; shown once paging back reaches it. */
+  head?: VosEventPage
   error: string
 }
+
+/** How many pages VOS has for these filters. */
+const pageCountOf = (p: VosEventPage): number => Math.max(1, Math.ceil(p.total / p.pageSize))
 
 /**
  * Events between `from` and `to` (epoch ms) for the robots in `ips` ([] = all robots; null = the
@@ -152,10 +159,19 @@ export default function EventTrace({
   useEffect(() => {
     if (ips === null) return
     let live = true
-    api
-      .vosEvents({ ...base, page: 1 })
-      .then((p) => {
-        if (live) setRes({ key, pages: [p], error: '' })
+    const load = async (): Promise<Result> => {
+      const head = await api.vosEvents({ ...base, page: 1 })
+      const count = pageCountOf(head)
+      if (count <= 1) return { key, pages: [head], head, error: '' }
+      const pages = [await api.vosEvents({ ...base, page: count })]
+      // a nearly empty last page would leave the first screen bare: add the page before it
+      if (pages[0].events.length < head.pageSize / 2)
+        pages.push(count === 2 ? head : await api.vosEvents({ ...base, page: count - 1 }))
+      return { key, pages, head, error: '' }
+    }
+    load()
+      .then((r) => {
+        if (live) setRes(r)
       })
       .catch((e) => {
         if (live) setRes({ key, pages: [], error: ipcError(e) })
@@ -165,23 +181,31 @@ export default function EventTrace({
     }
   }, [ips, base, key])
 
-  const last = current ? res.pages[res.pages.length - 1] : undefined
-  const hasMore =
-    !!last && last.events.length > 0 && last.page * last.pageSize < last.total && !res?.error
+  // the oldest page loaded so far; the one before it is next
+  const oldest = current ? res.pages[res.pages.length - 1] : undefined
+  const hasMore = !!oldest && oldest.page > 1 && !res?.error
+  const head = current ? res.head : undefined
 
   const loadMore = useCallback(() => {
-    if (!last || !hasMore || moreInFlight.current) return
+    if (!oldest || !hasMore || moreInFlight.current) return
+    const page = oldest.page - 1
+    const add = (p: VosEventPage): void =>
+      setRes((r) => (r && r.key === key ? { ...r, pages: [...r.pages, p] } : r))
+    if (page === 1 && head) {
+      add(head)
+      return
+    }
     moreInFlight.current = true
     setLoadingMore(true)
     api
-      .vosEvents({ ...base, page: last.page + 1 })
-      .then((p) => setRes((r) => (r && r.key === key ? { ...r, pages: [...r.pages, p] } : r)))
+      .vosEvents({ ...base, page })
+      .then(add)
       .catch((e) => setRes((r) => (r && r.key === key ? { ...r, error: ipcError(e) } : r)))
       .finally(() => {
         moreInFlight.current = false
         setLoadingMore(false)
       })
-  }, [last, hasMore, base, key])
+  }, [oldest, hasMore, head, base, key])
 
   // Load the next page when the end of the list scrolls into view (and again after each page
   // while it is still in view: re-observing reports the current state).
@@ -207,7 +231,8 @@ export default function EventTrace({
   const rows = useMemo(() => {
     const byId = new Map<string, VosEvent>()
     for (const p of pages ?? []) for (const e of p.events) byId.set(e.id, e)
-    const list = merge([...byId.values()].sort((a, b) => a.time - b.time))
+    // merged in time order (as VOS does), then shown newest first
+    const list = merge([...byId.values()].sort((a, b) => a.time - b.time)).reverse()
     const walls = list.map((ev) => (ev.time ? localWall(ev.time) : ''))
     return list.map((ev, i) => {
       const day = walls[i].slice(0, 10)
@@ -215,7 +240,7 @@ export default function EventTrace({
     })
   }, [pages])
   const events = rows.map((r) => r.ev)
-  const first = pages?.[0]
+  const first = res?.head ?? pages?.[0]
   const total = first?.total ?? 0
   const faults = first?.faults ?? events.filter((e) => KIND[e.kind].left).length
   const others = first?.others ?? events.length - faults
@@ -380,10 +405,10 @@ export default function EventTrace({
             <div ref={sentinel} className="flex justify-center py-3 text-[11px] text-gray-500">
               {hasMore ? (
                 <Button size="sm" variant="ghost" disabled={loadingMore} onClick={loadMore}>
-                  {loadingMore ? 'Loading…' : `Load more (${events.length} of ${total} shown)`}
+                  {loadingMore ? 'Loading…' : `Load older (${events.length} of ${total} shown)`}
                 </Button>
               ) : (
-                current && !res.error && 'End of the window'
+                current && !res.error && 'Start of the window'
               )}
             </div>
           </>
@@ -456,43 +481,68 @@ function EventCard({
             {content}
           </div>
         ))}
-      {ev.kind === 'fault' && ev.robotIp && (
-        <div className="mt-1.5">
-          <button
-            className="inline-flex items-center gap-1 text-[11px] text-brand-600 hover:underline"
-            title="The robot's own logs around this fault (as Robot Logs → Download)"
-            onClick={() => setLogsOpen(true)}
-          >
-            <Download size={11} /> Download logs
-          </button>
-          {logsOpen && (
-            <RobotLogsDialog
-              target={{ ip: ev.robotIp }}
-              label={ev.robotCode || ev.robotIp}
-              at={localWall(ev.time)}
-              onClose={() => setLogsOpen(false)}
-            />
+      {(showRobot || ev.robotIp) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-gray-500">
+          {showRobot && (
+            <>
+              <span className="font-mono text-gray-700">{ev.robotCode || '—'}</span>
+              {ev.robotIp && <span className="font-mono">{ev.robotIp}</span>}
+              {(ev.robotType || ev.robotSubType) && (
+                <span>{[ev.robotType, ev.robotSubType].filter(Boolean).join(' / ')}</span>
+              )}
+            </>
+          )}
+          {/* kept together, at the right (on a line of their own when the robot's info is long) */}
+          {ev.robotIp && (
+            <span className="ml-auto flex items-center gap-3 whitespace-nowrap">
+              <button
+                className="inline-flex items-center gap-1 text-brand-600 hover:underline"
+                title={`The robot's own logs around this ${k.label.toLowerCase()} (as Robot Logs → Download), and analyze them`}
+                onClick={() => setLogsOpen(true)}
+              >
+                <Download size={11} /> Download logs
+              </button>
+              {onOpenRobot && (
+                <button
+                  className="text-brand-600 hover:underline"
+                  title="Open this robot's error timeline at this moment"
+                  onClick={() => onOpenRobot(ev.robotIp, ev.time)}
+                >
+                  Robot timeline →
+                </button>
+              )}
+            </span>
           )}
         </div>
       )}
-      {showRobot && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-[11px] text-gray-500">
-          <span className="font-mono text-gray-700">{ev.robotCode || '—'}</span>
-          {ev.robotIp && <span className="font-mono">{ev.robotIp}</span>}
-          {(ev.robotType || ev.robotSubType) && (
-            <span>{[ev.robotType, ev.robotSubType].filter(Boolean).join(' / ')}</span>
-          )}
-          {onOpenRobot && ev.robotIp && (
-            <button
-              className="ml-auto text-brand-600 hover:underline"
-              title="Open this robot's error timeline at this moment"
-              onClick={() => onOpenRobot(ev.robotIp, ev.time)}
-            >
-              Robot timeline →
-            </button>
-          )}
-        </div>
+      {logsOpen && (
+        <RobotLogsDialog
+          robot={{ ip: ev.robotIp, label: ev.robotCode || ev.robotIp }}
+          at={localWall(ev.time)}
+          faultCodes={ev.kind === 'fault' || ev.kind === 'faultEnd' ? ev.behavior : ''}
+          event={describe(ev, tag, json === undefined ? content : '')}
+          onClose={() => setLogsOpen(false)}
+        />
       )}
     </article>
   )
+}
+
+/** One line about an event for the agent, e.g. `Hardware event "Safety bumper triggered" on M5_6 at …`. */
+function describe(ev: VosEvent, tag: string, text: string): string {
+  const k = KIND[ev.kind]
+  const detail = text.replace(/\s+/g, ' ').trim()
+  return [
+    k.label,
+    tag && `"${tag}"`,
+    ev.count > 1 && `(× ${ev.count})`,
+    detail && `(${detail.length > 200 ? `${detail.slice(0, 200)}…` : detail})`,
+    ev.kind === 'operation' && ev.operator && `by ${ev.operator}`,
+    `on ${ev.robotCode || ev.robotIp}`,
+    `at ${localWall(ev.time)}.${pad(new Date(ev.time).getMilliseconds(), 3)}`,
+    ev.duration && `lasting ${ev.duration}`,
+    ev.x && ev.y && `at position ${ev.x}, ${ev.y} mm`
+  ]
+    .filter(Boolean)
+    .join(' ')
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
+  Download,
   GanttChart,
   History,
   List,
@@ -16,6 +17,7 @@ import type { VosErrorRange, VosFault, VosFleetRobot, VosRobot } from '../../../
 import { epochOfWall, faultStateLabel, msToWall, wallMsOf, wallToMs } from '../../../shared/vos'
 import ErrorLogButton from '../components/ErrorLogButton'
 import EventTrace from '../components/EventTrace'
+import RobotLogsDialog from '../components/RobotLogsDialog'
 import { WindowControls } from '../components/WindowControls'
 import { HOUR, SPANS } from '../lib/window'
 import ErrorTimeline, {
@@ -27,6 +29,7 @@ import { Button, Empty } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useSettings } from '../lib/hooks'
 import { useNav } from '../lib/nav'
+import { logsRobotOf } from '../lib/robot'
 
 const ipcError = (e: unknown): string =>
   (e instanceof Error ? e.message : String(e)).replace(
@@ -446,6 +449,8 @@ function ErrorHistory({ robot, focus }: { robot: VosRobot; focus?: Focus }): Rea
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
   const [selected, setSelected] = useState<VosFault | null>(null)
+  /** The robot's own logs to download: around this time, for these fault codes. */
+  const [logs, setLogs] = useState<{ at: string; codes?: string; event?: string } | null>(null)
   const fresh = useRef(false)
   const from = end - span
   const request = `${robot.vin}|${from}|${end}|${keyword}|${reload}`
@@ -495,6 +500,13 @@ function ErrorHistory({ robot, focus }: { robot: VosRobot; focus?: Focus }): Rea
           </div>
         </div>
         <div className="flex-1" />
+        <Button
+          icon={<Download size={15} />}
+          title={`The robot's own logs around a time you pick (default: ${focus ? `the ${focus.label} time` : 'now'}), as Robot Logs → Download; optionally analyzed as soon as they arrive`}
+          onClick={() => setLogs({ at: focus?.at ?? msToWall(wallMsOf(new Date())) })}
+        >
+          Download logs
+        </Button>
         <div className="flex rounded-md border border-gray-300 p-0.5">
           {VIEWS.map(([v, label, Icon]) => (
             <button
@@ -641,9 +653,30 @@ function ErrorHistory({ robot, focus }: { robot: VosRobot; focus?: Focus }): Rea
           </div>
 
           {selected && (
-            <SelectedError robot={robot} fault={selected} onClose={() => setSelected(null)} />
+            <SelectedError
+              robot={robot}
+              fault={selected}
+              onLogs={(f) =>
+                setLogs({
+                  at: f.startTime?.slice(0, 19) ?? msToWall(now),
+                  codes: f.code,
+                  event: `Error ${f.code || '(no code)'}${f.desc ? ` "${f.desc}"` : ''} on ${robot.code || robot.vin}, ${f.startTime ?? '?'} → ${f.endTime ?? 'still active'}`
+                })
+              }
+              onClose={() => setSelected(null)}
+            />
           )}
         </>
+      )}
+
+      {logs && (
+        <RobotLogsDialog
+          robot={logsRobotOf(robot)}
+          at={logs.at}
+          faultCodes={logs.codes}
+          event={logs.event}
+          onClose={() => setLogs(null)}
+        />
       )}
     </>
   )
@@ -652,10 +685,13 @@ function ErrorHistory({ robot, focus }: { robot: VosRobot; focus?: Focus }): Rea
 function SelectedError({
   robot,
   fault: f,
+  onLogs,
   onClose
 }: {
   robot: VosRobot
   fault: VosFault
+  /** Download the robot's own logs around this error. */
+  onLogs: (f: VosFault) => void
   onClose: () => void
 }): React.JSX.Element {
   const active = f.state === 1 && !f.endTime
@@ -691,6 +727,16 @@ function SelectedError({
         {f.desc && <div className="text-gray-600">{f.desc}</div>}
       </div>
       <ErrorLogButton robot={robot} fault={f} />
+      {f.startTime && (
+        <button
+          className="inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] text-brand-600 hover:bg-gray-100"
+          title="The robot's own logs around this error's start (as Robot Logs → Download), and analyze them"
+          onClick={() => onLogs(f)}
+        >
+          <Download size={12} />
+          Robot logs
+        </button>
+      )}
       <button className="text-gray-500 hover:text-gray-800" aria-label="Close" onClick={onClose}>
         <X size={14} />
       </button>

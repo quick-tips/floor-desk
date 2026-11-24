@@ -191,8 +191,29 @@ export interface VosRobotLogRequest extends VosLogTarget {
   minutes: number
   /** Module values from VosLogModules. */
   modules: string[]
-  /** Progress events ('vos:download') carry this key. */
+  /** Progress events ('vos:download', 'vos:robotLogs') carry this key. */
   key: string
+  /** Once downloaded: extract it into the library and start this analysis on the dump inside. */
+  analyze?: AutoAnalysis
+}
+
+/** An analysis started on downloaded robot logs as soon as they are in the library. */
+export interface AutoAnalysis {
+  title: string
+  /** The message to the agent. */
+  prompt: string
+  agent: AgentKind
+}
+
+/** What happens after the bytes arrive, for a download with `analyze`. */
+export type RobotLogStage = 'extracting' | 'analyzing'
+
+export interface VosRobotLogResult extends VosDownload {
+  /** The dump extracted from the download (with `analyze`). */
+  dumpId?: string
+  analysisId?: string
+  /** The download worked, but extracting it or starting the analysis did not. */
+  analyzeError?: string
 }
 
 export interface VosErrorLogRequest {

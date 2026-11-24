@@ -42,7 +42,9 @@ interface StoredLibrary {
 const file = (): string => join(paths.data, 'library.json')
 let lib: StoredLibrary | null = null
 let scanning = false
-let rescanQueued = false
+/** The scan running now, and one more after it that everyone asking meanwhile shares. */
+let scan: Promise<void> | null = null
+let nextScan: Promise<void> | null = null
 const jobs: Job[] = []
 const watchers: FSWatcher[] = []
 const newDumpListeners: ((ids: string[]) => void)[] = []
@@ -96,11 +98,12 @@ export function clearFinishedJobs(): void {
   broadcast('jobs:changed', jobs)
 }
 
+/** Runs `work` as a job in the jobs list; resolves with the job (status 'done' or 'error'). */
 export async function runJob(
   kind: Job['kind'],
   label: string,
   work: () => Promise<void>
-): Promise<void> {
+): Promise<Job> {
   const job: Job = { id: shortId(), kind, label, status: 'running', startedAt: nowIso() }
   jobs.unshift(job)
   if (jobs.length > 50) jobs.length = 50
@@ -114,6 +117,7 @@ export async function runJob(
   }
   job.finishedAt = nowIso()
   broadcast('jobs:changed', jobs)
+  return job
 }
 
 // ---------------------------------------------------------------- scanning
@@ -260,11 +264,27 @@ function archiveBase(p: string): string {
   return basename(p).replace(ARCHIVE_RE, '')
 }
 
-export async function rescan(): Promise<void> {
-  if (scanning) {
-    rescanQueued = true
-    return
+/**
+ * Scans the library. Resolves once a scan that started after this call has finished, so the files
+ * on disk now are in the library (a call during a scan waits for one more, shared by such calls).
+ */
+export function rescan(): Promise<void> {
+  if (!scan) {
+    scan = scanOnce().finally(() => {
+      scan = null
+    })
+    return scan
   }
+  nextScan ??= scan
+    .catch(() => undefined)
+    .then(() => {
+      nextScan = null
+      return scan ?? rescan()
+    })
+  return nextScan
+}
+
+async function scanOnce(): Promise<void> {
   scanning = true
   broadcast('library:changed')
   try {
@@ -272,10 +292,6 @@ export async function rescan(): Promise<void> {
   } finally {
     scanning = false
     broadcast('library:changed')
-    if (rescanQueued) {
-      rescanQueued = false
-      void rescan()
-    }
   }
 }
 
@@ -383,7 +399,7 @@ function tarBinary(): string {
   return 'tar'
 }
 
-function extractArchive(archive: string, dest: string): Promise<void> {
+function extractArchive(archive: string, dest: string): Promise<Job> {
   return runJob('extract', `Extracting ${basename(archive)}`, async () => {
     await fsp.mkdir(dest, { recursive: true })
     await new Promise<void>((resolve, reject) => {
@@ -439,6 +455,29 @@ export async function importPaths(items: string[]): Promise<void> {
       }
     }
   }
+}
+
+/**
+ * Extracts an archive into the library (unless it was already) and resolves with the dumps in it,
+ * once they are in the library.
+ */
+export async function importArchive(archive: string): Promise<Dump[]> {
+  if (!ARCHIVE_RE.test(archive)) throw new Error(`Not an archive the library extracts: ${archive}`)
+  const settings = await getSettings()
+  const l = await load()
+  let dest = l.extracted[archive.toLowerCase()]
+  if (!dest || !(await exists(dest))) {
+    await fsp.mkdir(settings.libraryDir, { recursive: true })
+    dest = await uniqueDest(settings.libraryDir, archiveBase(archive))
+    l.extracted[archive.toLowerCase()] = dest
+    await save()
+    const job = await extractArchive(archive, dest)
+    if (job.status === 'error')
+      throw new Error(`Could not extract ${basename(archive)}: ${job.error}`)
+  }
+  const inside = Object.values((await load()).dumps).filter((d) => isInside(dest, d.path))
+  // outermost first: a dump folder nested in another one is rarely the one meant
+  return inside.sort((a, b) => a.path.length - b.path.length)
 }
 
 function unhidePathsUnder(l: StoredLibrary, p: string): void {

@@ -769,7 +769,8 @@ async function createUnique(
   dir: string,
   name: string
 ): Promise<{ file: string; part: string; fh: FileHandle }> {
-  const ext = extname(name)
+  // "x.tar (1).gz" would no longer read as an archive: number before the whole ".tar.gz"
+  const ext = /\.tar\.(gz|xz|bz2)$/i.exec(name)?.[0] ?? extname(name)
   const stem = name.slice(0, name.length - ext.length)
   for (let i = 0; ; i++) {
     const file = join(dir, i ? `${stem} (${i})${ext}` : name)
@@ -1169,12 +1170,12 @@ async function autoFetch(ids: string[]): Promise<void> {
     if (!dump || (await getDumpErrors(id))) continue
     const collected = wallToMs(dump.collectedAt)
     if (collected !== null && Date.now() - collected > AUTO_FETCH_MAX_AGE_DAYS * 86400e3) continue
-    queue = queue.then(() =>
-      runJob('vos', `VOS errors for ${dump.name}`, async () => {
+    queue = queue.then(async () => {
+      await runJob('vos', `VOS errors for ${dump.name}`, async () => {
         const r = await fetchDumpErrors(id)
         if (r.error) throw new Error(r.error)
       })
-    )
+    })
   }
 }
 

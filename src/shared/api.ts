@@ -26,6 +26,7 @@ import type {
   VosLogTarget,
   VosRobot,
   VosRobotLogRequest,
+  VosRobotLogResult,
   VosStatus,
   VosTestResult
 } from './types'
@@ -124,8 +125,12 @@ export interface RlaApi {
   /** The log modules a robot offers (program logs, basic info, system logs). */
   vosLogModules(target: VosLogTarget): Promise<VosLogModules>
 
-  /** The robot's own logs ± minutes around a time, into the Downloads folder. */
-  vosDownloadRobotLogs(req: VosRobotLogRequest): Promise<VosDownload>
+  /**
+   * The robot's own logs ± minutes around a time, into the Downloads folder. With `analyze`, also
+   * extracts them into the library and starts that analysis on the dump ('vos:robotLogs' events
+   * report the stages).
+   */
+  vosDownloadRobotLogs(req: VosRobotLogRequest): Promise<VosRobotLogResult>
 
   // robot types
   getRobotTypes(): Promise<RobotType[]>
@@ -207,3 +212,4 @@ export type RlaEventChannel =
   | 'analysis:event'
   | 'vos:changed'
   | 'vos:download'
+  | 'vos:robotLogs'
