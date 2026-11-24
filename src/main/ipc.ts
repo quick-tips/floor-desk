@@ -15,8 +15,9 @@ import type {
 import * as agent from './agent'
 import * as library from './library'
 import * as robotTypes from './robotTypes'
-import { agyModels } from './agy'
-import { detectCli, getSettings, saveSettings, testCli } from './settings'
+import { locateAgent } from '@dawnlit/agent-harness'
+import { agents } from './agents'
+import { getSettings, saveSettings } from './settings'
 import * as skills from './skills'
 import * as vos from './vos'
 
@@ -44,11 +45,16 @@ export function registerIpc(): void {
     if (vosKeys.some((k) => before[k] !== after[k])) vos.resetSession()
     return after
   })
-  h('cli:detect', (_e, kind: AgentKind) => detectCli(kind))
-  h('cli:test', (_e, p: string) => testCli(p))
-  h('agy:models', async (_e, refresh?: boolean) =>
-    agyModels((await getSettings()).agyPath, refresh)
-  )
+  h('agents:detect', (_e, kind: AgentKind) => locateAgent(kind))
+  h('agents:status', async (_e, kind: AgentKind) => (await agents()).status(kind))
+  h('agents:test', async (_e, kind: AgentKind, p: string) => (await agents()).test(kind, p))
+  h('agents:models', async (_e, kind: AgentKind, refresh?: boolean) => {
+    try {
+      return { models: await (await agents()).models(kind, { refresh }) }
+    } catch (e) {
+      return { models: [], error: e instanceof Error ? e.message : String(e) }
+    }
+  })
   h('dialog:folder', async (_e, title?: string) => {
     const w = win()
     const opts = { title: title ?? 'Choose a folder', properties: ['openDirectory' as const] }

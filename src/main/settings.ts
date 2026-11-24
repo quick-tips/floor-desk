@@ -1,7 +1,7 @@
-import { execFile, execFileSync } from 'child_process'
 import { existsSync } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
+import { locateAgent } from '@dawnlit/agent-harness'
 import type { AgentKind, Settings } from '../shared/types'
 import { paths, readJson, writeJson } from './util'
 
@@ -27,55 +27,20 @@ const file = (): string => join(paths.data, 'settings.json')
 
 let cache: Settings | null = null
 
-/** Usual install locations when the CLI is not on PATH. */
-function cliCandidates(kind: AgentKind): string[] {
-  const home = homedir()
-  if (process.platform === 'win32') {
-    const local = process.env.LOCALAPPDATA ?? join(home, 'AppData', 'Local')
-    return kind === 'claude'
-      ? [join(home, '.local', 'bin', 'claude.exe')]
-      : [join(local, 'agy', 'bin', 'agy.exe'), join(home, '.local', 'bin', 'agy.exe')]
-  }
-  return [join(home, '.local', 'bin', kind), `/usr/local/bin/${kind}`, `/opt/homebrew/bin/${kind}`]
-}
-
-export function detectCli(kind: AgentKind): string {
-  const isWin = process.platform === 'win32'
-  try {
-    const out = execFileSync(isWin ? 'where.exe' : 'which', [kind], {
-      encoding: 'utf8',
-      windowsHide: true
-    })
-    const hits = out
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-    const exe = hits.find((h) => /\.exe$/i.test(h)) ?? hits[0]
-    if (exe) return exe
-  } catch {
-    // not on PATH
-  }
-  return cliCandidates(kind).find((c) => existsSync(c)) ?? kind
-}
-
-export function testCli(cliPath: string): Promise<{ ok: boolean; output: string }> {
-  return new Promise((resolve) => {
-    execFile(
-      cliPath,
-      ['--version'],
-      { windowsHide: true, timeout: 20000, shell: /\.(cmd|bat)$/i.test(cliPath) },
-      (err, stdout, stderr) => {
-        if (err) resolve({ ok: false, output: String(stderr || err.message).trim() })
-        else resolve({ ok: true, output: String(stdout).trim() })
-      }
-    )
-  })
+/**
+ * A CLI path saved before paths were found rather than stored: empty (found) when it is the one found
+ * now, the bare name stored when none was, or a file that is gone; otherwise the path set.
+ */
+function keptPath(kind: AgentKind, stored: string | undefined): string {
+  const path = stored?.trim() ?? ''
+  if (!path || path === kind || !existsSync(path) || path === locateAgent(kind)) return ''
+  return path
 }
 
 function defaults(): Settings {
   return {
     agent: 'claude',
-    claudePath: detectCli('claude'),
+    claudePath: '',
     model: '',
     effort: '',
     allowedTools: DEFAULT_ALLOWED_TOOLS,
@@ -84,7 +49,7 @@ function defaults(): Settings {
     watchFolders: [],
     copyOnImport: true,
     autoExtractWatched: true,
-    agyPath: detectCli('agy'),
+    agyPath: '',
     agyModel: '',
     agyEffort: '',
     agyAllow: DEFAULT_AGY_ALLOW,
@@ -103,18 +68,19 @@ export async function getSettings(): Promise<Settings> {
   const stored = await readJson<Partial<Settings> | null>(file(), null)
   const firstRun = stored === null
   cache = { ...defaults(), ...(stored ?? {}) }
-  if (!cache.claudePath || (!existsSync(cache.claudePath) && cache.claudePath !== 'claude')) {
-    cache.claudePath = detectCli('claude')
-  }
-  if (!cache.agyPath || (!existsSync(cache.agyPath) && cache.agyPath !== 'agy')) {
-    cache.agyPath = detectCli('agy')
-  }
+  cache.claudePath = keptPath('claude', cache.claudePath)
+  cache.agyPath = keptPath('agy', cache.agyPath)
   if (firstRun) {
     // Pre-fill the watch folder with the usual dump location when it exists.
     const logs = join(homedir(), 'Documents', 'Logs')
     if (existsSync(logs)) cache.watchFolders = [logs]
     await writeJson(file(), cache)
   }
+  return cache
+}
+
+/** Settings as last loaded or saved, without waiting: null before the first load. */
+export function cachedSettings(): Settings | null {
   return cache
 }
 

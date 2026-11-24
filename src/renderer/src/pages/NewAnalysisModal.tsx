@@ -2,10 +2,18 @@ import { useEffect, useMemo, useState } from 'react'
 import { Play, Sparkles } from 'lucide-react'
 import { Badge, Button, Field, Modal } from '../components/ui'
 import { cx, inputCls } from '../lib/cls'
-import { api, useAgyModels, useLibrary, useRobotTypes, useSettings, useSkills } from '../lib/hooks'
+import { resolveAgyChoice } from '@dawnlit/agent-harness/models'
+import {
+  api,
+  useAgentModels,
+  useLibrary,
+  useRobotTypes,
+  useSettings,
+  useSkills
+} from '../lib/hooks'
 import { formatCollected } from '../lib/format'
 import { typeOf } from '../lib/robot'
-import { agyEffortsFor, EFFORTS, MODELS, normalizeAgySelection } from '../lib/constants'
+import { claudeChoices, effortsFor } from '../lib/constants'
 import type { AnalysisPrefill } from '../lib/nav'
 import { AGENT_LABELS, type AgentKind } from '../../../shared/types'
 
@@ -64,37 +72,31 @@ export default function NewAnalysisModal({
 
   // until the user picks one, the agent chosen in Settings is used
   const agent: AgentKind = agentChoice ?? settings?.agent ?? 'claude'
-  const agy = useAgyModels(agent === 'agy')
-  const savedAgy = normalizeAgySelection(
-    agy.models,
-    settings?.agyModel ?? '',
-    settings?.agyEffort ?? ''
-  )
-  const effectiveAgyModel = model || savedAgy.model
-  const agyEfforts = agyEffortsFor(agy.models, effectiveAgyModel)
-  const effortAdjustable = agent !== 'agy' || agyEfforts.length > 0
-  const effortChoices = agent === 'agy' ? agyEfforts : EFFORTS.filter(Boolean)
+  const listed = useAgentModels(agent, true)
+  // the model and effort Settings give this agent; an analysis that picks neither runs with them
+  const saved =
+    agent === 'agy'
+      ? resolveAgyChoice(settings?.agyModel ?? '', settings?.agyEffort ?? '', listed.models)
+      : { model: settings?.model ?? '', effort: settings?.effort ?? '' }
+  const effectiveModel = model || saved.model
+  const effortChoices = effortsFor(listed.models, effectiveModel)
+  const effortAdjustable = effortChoices.length > 0
   const effectiveEffort = effortAdjustable && effortChoices.includes(effort) ? effort : ''
-  const modelOptions =
-    agent === 'agy'
-      ? [
-          { value: '', label: 'Default' },
-          ...agy.models.map((m) => ({ value: m.id, label: m.label }))
-        ]
-      : MODELS
+  const offered = agent === 'agy' ? listed.models : claudeChoices(listed.models)
+  const modelOptions = [
+    { value: '', label: 'Default' },
+    ...offered.map((m) => ({ value: m.id, label: m.label }))
+  ]
   const defaultModel =
-    agent === 'agy'
-      ? agy.models.find((m) => m.id === savedAgy.model)?.label ||
-        savedAgy.model ||
-        "agy's configured model"
-      : MODELS.find((m) => m.value && m.value === settings?.model)?.label ||
-        settings?.model ||
-        "Claude Code's configured model"
-  const inheritedAgyEffort =
-    savedAgy.effort && agyEfforts.includes(savedAgy.effort) ? savedAgy.effort : ''
+    offered.find((m) => m.id === saved.model)?.label ||
+    saved.model ||
+    (agent === 'agy' ? "agy's configured model" : "Claude Code's configured model")
+  // what the run gets with no effort picked: agy's is resolved against the model it runs, as the run
+  // resolves it, so a model listed by level shows the level it will get
   const defaultEffort =
     agent === 'agy'
-      ? inheritedAgyEffort || 'agy default'
+      ? resolveAgyChoice(effectiveModel, settings?.agyEffort ?? '', listed.models).effort ||
+        'agy default'
       : settings?.effort || 'Claude Code default'
 
   // until the user changes the selection, the robot type's skills are used
@@ -324,10 +326,10 @@ export default function NewAnalysisModal({
           <Field
             label="Model"
             hint={
-              agent === 'agy' && agy.loading
-                ? 'Loading agy models…'
-                : agent === 'agy' && agy.error
-                  ? `Could not list models: ${agy.error}`
+              listed.loading
+                ? `Loading ${AGENT_LABELS[agent]} models…`
+                : listed.error
+                  ? `Could not list models: ${listed.error}`
                   : `Default: ${defaultModel}`
             }
           >
@@ -337,10 +339,8 @@ export default function NewAnalysisModal({
               onChange={(e) => {
                 const nextModel = e.target.value
                 setModel(nextModel)
-                if (agent === 'agy') {
-                  const nextEfforts = agyEffortsFor(agy.models, nextModel || savedAgy.model)
-                  if (effort && !nextEfforts.includes(effort)) setEffort('')
-                }
+                const nextEfforts = effortsFor(listed.models, nextModel || saved.model)
+                if (effort && !nextEfforts.includes(effort)) setEffort('')
               }}
             >
               {modelOptions.map((m) => (

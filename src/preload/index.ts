@@ -9,9 +9,10 @@ const api: RlaApi = {
 
   getSettings: () => inv('settings:get'),
   saveSettings: (patch) => inv('settings:save', patch),
-  detectCli: (agent) => inv('cli:detect', agent),
-  testCli: (p) => inv('cli:test', p),
-  agyModels: (refresh) => inv('agy:models', refresh),
+  agentDetect: (agent) => inv('agents:detect', agent),
+  agentStatus: (agent) => inv('agents:status', agent),
+  agentTest: (agent, p) => inv('agents:test', agent, p),
+  agentModels: (agent, refresh) => inv('agents:models', agent, refresh),
   pickFolder: (title) => inv('dialog:folder', title),
   pickArchives: () => inv('dialog:archives'),
   confirm: (message, detail, okLabel) => inv('dialog:confirm', message, detail, okLabel),

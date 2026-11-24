@@ -1,6 +1,13 @@
-import { ChildProcessWithoutNullStreams, spawn, spawnSync } from 'child_process'
+import type { ChildProcessWithoutNullStreams } from 'child_process'
 import { appendFileSync, promises as fsp } from 'fs'
 import { join } from 'path'
+import {
+  AGY_NOT_INSTALLED,
+  CLAUDE_NOT_INSTALLED,
+  killTree,
+  resolveAgyChoice,
+  spawnAgent
+} from '@dawnlit/agent-harness'
 import {
   AGENT_LABELS,
   type AgentKind,
@@ -11,15 +18,8 @@ import {
   type RobotType,
   type Settings
 } from '../shared/types'
-import {
-  AGY_RULE_FILE_LIMIT,
-  agyArgs,
-  AgyConverter,
-  agyInput,
-  agyModels,
-  agySessionSettings,
-  resolveAgyChoice
-} from './agy'
+import { AGY_RULE_FILE_LIMIT, agyArgs, AgyConverter, agyInput, agySessionSettings } from './agy'
+import { agents } from './agents'
 import { getDump } from './library'
 import { effectiveTypeId, getRobotTypes } from './robotTypes'
 import { getSettings } from './settings'
@@ -299,10 +299,6 @@ export async function sendFollowUp(id: string, text: string): Promise<void> {
   await runTurn(meta, text)
 }
 
-function quoteForCmd(a: string): string {
-  return /[\s"&|<>^]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a
-}
-
 interface Launch {
   exe: string
   args: string[]
@@ -312,7 +308,9 @@ interface Launch {
   convert: (raw: unknown) => AnalysisEvent[]
 }
 
-function claudeLaunch(meta: AnalysisMeta, text: string, settings: Settings): Launch {
+async function claudeLaunch(meta: AnalysisMeta, text: string, settings: Settings): Promise<Launch> {
+  const exe = (await agents()).locate('claude')
+  if (!exe) throw new Error(CLAUDE_NOT_INSTALLED)
   const args = [
     '-p',
     '--output-format',
@@ -336,10 +334,13 @@ function claudeLaunch(meta: AnalysisMeta, text: string, settings: Settings): Lau
   if (model) args.push('--model', model)
   if (effort) args.push('--effort', effort)
   if (meta.sessionId) args.push('--resume', meta.sessionId)
-  return { exe: settings.claudePath, args, input: text, convert: (raw) => [raw as AnalysisEvent] }
+  return { exe, args, input: text, convert: (raw) => [raw as AnalysisEvent] }
 }
 
 async function agyLaunch(meta: AnalysisMeta, text: string, settings: Settings): Promise<Launch> {
+  const harness = await agents()
+  const exe = harness.locate('agy')
+  if (!exe) throw new Error(AGY_NOT_INSTALLED)
   // rewritten every turn so changed permission rules apply to follow-ups too
   await writeJson(
     agySettingsFile(meta.id),
@@ -347,12 +348,14 @@ async function agyLaunch(meta: AnalysisMeta, text: string, settings: Settings): 
   )
   const rawModel = meta.model || settings.agyModel
   const rawEffort = meta.effort || settings.agyEffort
-  if (rawModel && rawEffort) await agyModels(settings.agyPath)
-  const { model, effort } = resolveAgyChoice(rawModel, rawEffort)
+  // agy lists which levels each model takes (cached): a level it does not take is dropped, and a
+  // model that must be run at one gets its default rather than being refused
+  const models = rawModel || rawEffort ? await harness.models('agy').catch(() => []) : []
+  const { model, effort } = resolveAgyChoice(rawModel, rawEffort, models)
   const hint = [model, effort && `(${effort})`].filter(Boolean).join(' ')
   const converter = new AgyConverter(hint, meta.skills)
   return {
-    exe: settings.agyPath,
+    exe,
     args: agyArgs({
       dumpPath: meta.dumpPath,
       settingsFile: agySettingsFile(meta.id),
@@ -377,7 +380,9 @@ async function runTurn(meta: AnalysisMeta, text: string): Promise<void> {
   let launch: Launch
   try {
     launch =
-      kind === 'agy' ? await agyLaunch(meta, text, settings) : claudeLaunch(meta, text, settings)
+      kind === 'agy'
+        ? await agyLaunch(meta, text, settings)
+        : await claudeLaunch(meta, text, settings)
   } catch (e) {
     await failTurn(
       meta,
@@ -387,23 +392,11 @@ async function runTurn(meta: AnalysisMeta, text: string): Promise<void> {
   }
   const { exe, args } = launch
 
-  const env = { ...process.env }
-  // don't let a parent Claude Code session (e.g. `npm run dev` from a terminal agent) leak into the child
-  delete env.CLAUDECODE
-  delete env.CLAUDE_CODE_ENTRYPOINT
-  delete env.ELECTRON_RUN_AS_NODE
-
-  const isShim = /\.(cmd|bat)$/i.test(exe)
   let proc: ChildProcessWithoutNullStreams
   try {
-    proc = isShim
-      ? spawn(quoteForCmd(exe), args.map(quoteForCmd), {
-          cwd: meta.workspace,
-          env,
-          shell: true,
-          windowsHide: true
-        })
-      : spawn(exe, args, { cwd: meta.workspace, env, windowsHide: true })
+    // without a parent Claude Code session's variables (e.g. `npm run dev` from a terminal agent),
+    // and through cmd for a launcher script such as npm's claude.cmd
+    proc = spawnAgent(exe, args, { cwd: meta.workspace })
   } catch (e) {
     await failTurn(meta, `Could not start ${label} (${exe}): ${e instanceof Error ? e.message : e}`)
     return
@@ -533,13 +526,8 @@ export async function stopAnalysis(id: string): Promise<void> {
   const r = running.get(id)
   if (!r) return
   r.stopped = true
-  const pid = r.proc.pid
-  if (process.platform === 'win32' && pid) {
-    // kill the whole tree (the agent may have python/bash children)
-    spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true })
-  } else {
-    r.proc.kill('SIGTERM')
-  }
+  // the whole tree: the agent may have python/bash children
+  killTree(r.proc)
 }
 
 export async function deleteAnalysis(id: string): Promise<void> {

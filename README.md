@@ -28,6 +28,9 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses **skills** you can vi
   - Antigravity CLI (`agy`, tested with 1.5.15): run `agy` in a terminal once. Settings → Agent picks
     which one new analyses use; each analysis can still pick the other.
 - Python 3 on PATH (the Quicktron skill's `agvlog.py` uses it)
+- [agent-harness](../agent-harness) checked out next to this folder, with `npm install` run in it
+  first: it finds the agent CLIs and asks them for their version, sign-in, usage and models, and
+  Patchbay shares it.
 
 ## Run
 
@@ -191,11 +194,12 @@ chassis family (`robot_type`, e.g. QINGLUAN).
 src/shared/      types + the IPC API contract (window.api), vos.ts time-window helpers
 src/main/        Electron main process
   agent.ts       runs the agent CLI headless, parses stream-json, stores transcripts
+  agents.ts      the agent CLIs through agent-harness: where each is, status, usage, models
   agy.ts         agy command line, permission settings, agy → Claude stream-json conversion
   library.ts     dump discovery, watching, archive extraction, import/copy
   robotTypes.ts  robot types + detection rules
   skills.ts      skills library (files, import/export, install into workspaces)
-  settings.ts    settings + agent CLI detection
+  settings.ts    settings (an empty CLI path means the installed one is found)
   vos.ts         VOS client: login, pinned certificate, robot matching, Error History cache
   ipc.ts         IPC handlers
 src/preload/     exposes window.api

@@ -1,6 +1,7 @@
 import type {
   AgentKind,
   AgentModel,
+  AgentStatus,
   AnalysisEvent,
   AnalysisMeta,
   ClaudeSkillCandidate,
@@ -27,7 +28,7 @@ import type {
   VosRobotLogRequest,
   VosStatus,
   VosTestResult
-} from "./types";
+} from './types'
 
 /** The API exposed to the renderer as `window.api` (see src/preload/index.ts). */
 export interface RlaApi {
@@ -40,14 +41,20 @@ export interface RlaApi {
 
   saveSettings(patch: Partial<Settings>): Promise<Settings>
 
-  /** Finds the agent CLI on PATH or in its usual install folder. */
-  detectCli(agent: AgentKind): Promise<string>
+  /** Where the agent CLI is found when Settings name no path: its installer's folder, else PATH. */
+  agentDetect(agent: AgentKind): Promise<string | null>
 
-  /** Runs `<path> --version`. */
-  testCli(path: string): Promise<{ ok: boolean; output: string }>
+  /** The agent's version, sign-in and plan usage, asked of it now. */
+  agentStatus(agent: AgentKind): Promise<AgentStatus>
 
-  /** Models from `agy models` (cached; refresh runs it again). */
-  agyModels(refresh?: boolean): Promise<{ models: AgentModel[]; error?: string }>
+  /** The status the agent would have at a path typed but not saved yet; empty is the one found. */
+  agentTest(agent: AgentKind, path: string): Promise<AgentStatus>
+
+  /** The agent's models with the efforts each takes (cached for 10 minutes; refresh asks again). */
+  agentModels(
+    agent: AgentKind,
+    refresh?: boolean
+  ): Promise<{ models: AgentModel[]; error?: string }>
 
   pickFolder(title?: string): Promise<string | null>
 

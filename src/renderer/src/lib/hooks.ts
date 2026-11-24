@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { RlaEventChannel } from '../../../shared/api'
 import type {
+  AgentKind,
   AgentModel,
   AnalysisMeta,
   Job,
@@ -71,18 +72,22 @@ export function useSettings(): Settings | null {
   return d
 }
 
-export interface AgyModels {
+export interface AgentModels {
   models: AgentModel[]
   loading: boolean
   error?: string
   refresh: () => void
 }
 
-/** Models from `agy models`, loaded while `enabled` is true (the main process caches them). */
-export function useAgyModels(enabled: boolean): AgyModels {
-  // bumped by refresh(); the result remembers which request it answers
+/**
+ * An agent's models with the efforts each takes, loaded while `enabled` is true (the main process
+ * caches them for 10 minutes; refresh asks the agent again).
+ */
+export function useAgentModels(agent: AgentKind, enabled: boolean): AgentModels {
+  // bumped by refresh(); the result remembers which agent and request it answers
   const [request, setRequest] = useState(0)
   const [result, setResult] = useState<{
+    agent: AgentKind
     request: number
     models: AgentModel[]
     error?: string
@@ -91,21 +96,27 @@ export function useAgyModels(enabled: boolean): AgyModels {
     if (!enabled) return
     let cancelled = false
     api
-      .agyModels(request > 0)
-      .then((r) => !cancelled && setResult({ request, ...r }))
+      .agentModels(agent, request > 0)
+      .then((r) => !cancelled && setResult({ agent, request, ...r }))
       .catch(
         (e) =>
           !cancelled &&
-          setResult({ request, models: [], error: e instanceof Error ? e.message : String(e) })
+          setResult({
+            agent,
+            request,
+            models: [],
+            error: e instanceof Error ? e.message : String(e)
+          })
       )
     return () => {
       cancelled = true
     }
-  }, [enabled, request])
+  }, [agent, enabled, request])
+  const current = result?.agent === agent ? result : null
   return {
-    models: result?.models ?? [],
-    loading: enabled && result?.request !== request,
-    error: result?.error,
+    models: current?.models ?? [],
+    loading: enabled && current?.request !== request,
+    error: current?.error,
     refresh: () => setRequest((n) => n + 1)
   }
 }

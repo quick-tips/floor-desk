@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import {
   CheckCircle2,
   FolderOpen,
   Loader2,
+  Pencil,
   Plus,
   RefreshCw,
   Save,
@@ -12,17 +13,19 @@ import {
   X,
   XCircle
 } from 'lucide-react'
+import { resolveAgyChoice } from '@dawnlit/agent-harness/models'
 import {
   AGENT_LABELS,
   type AgentKind,
+  type AgentStatus,
   type Settings,
   type VosStatus,
   type VosTestResult
 } from '../../../shared/types'
 import { Button, Field } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
-import { api, useAgyModels, useSettings } from '../lib/hooks'
-import { agyEffortsFor, EFFORTS, MODELS, normalizeAgySelection } from '../lib/constants'
+import { api, useAgentModels, useSettings } from '../lib/hooks'
+import { claudeChoices, effortRequired, effortsFor } from '../lib/constants'
 
 export default function SettingsPage(): React.JSX.Element {
   const loaded = useSettings()
@@ -40,10 +43,16 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   const [agyModelsWanted, setAgyModelsWanted] = useState(
     initial.agent === 'agy' || !!initial.agyModel || !!initial.agyEffort
   )
-  const agy = useAgyModels(agyModelsWanted)
-  const agySelection = normalizeAgySelection(agy.models, s.agyModel, s.agyEffort)
-  const agyEfforts = agyEffortsFor(agy.models, agySelection.model)
+  const agy = useAgentModels('agy', agyModelsWanted)
+  const agySelection = resolveAgyChoice(s.agyModel, s.agyEffort, agy.models)
+  const agyEfforts = effortsFor(agy.models, agySelection.model)
   const agyEffortAdjustable = agyEfforts.length > 0
+  const agyLevelRequired = effortRequired(agy.models, agySelection.model)
+  // Claude Code lists its models without running a turn, so they are asked for at once
+  const claude = useAgentModels('claude', true)
+  const claudeModels = claudeChoices(claude.models)
+  const claudeEfforts = effortsFor(claude.models, s.model)
+  const claudeEffortAdjustable = claudeEfforts.length > 0
   const [vosPassword, setVosPassword] = useState('')
   const [vosStatus, setVosStatus] = useState<VosStatus | null>(null)
   const [vosTest, setVosTest] = useState<VosTestResult | null>(null)
@@ -83,6 +92,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
         .filter(Boolean)
     const patch: Settings = {
       ...s,
+      effort: claudeEfforts.includes(s.effort) ? s.effort : '',
       agyModel: agySelection.model,
       agyEffort: agyEffortAdjustable ? agySelection.effort : '',
       allowedTools: (toolsText ?? s.allowedTools.join(', '))
@@ -167,39 +177,64 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
 
         <section className="space-y-4">
           <h2 className="text-sm font-semibold text-gray-800">Claude Code</h2>
-          <CliPathField
+          <AgentPathField
             kind="claude"
             label="Claude Code CLI"
-            hint="Analyses run your installed Claude Code headless (claude -p) with your existing login. Run `claude` once in a terminal to sign in."
+            hint="Analyses run it headless (claude -p) with your existing login: run `claude` once in a terminal to sign in."
             value={s.claudePath}
-            onChange={(v) => set('claudePath', v)}
+            onSaved={(p) => setS((cur) => ({ ...cur, claudePath: p }))}
           />
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Default model">
+            <Field
+              label="Default model"
+              hint={
+                claude.loading
+                  ? 'Loading models from Claude Code…'
+                  : claude.error
+                    ? `Could not list models: ${claude.error}`
+                    : 'The models your Claude login offers.'
+              }
+            >
               <select
                 className={inputCls}
                 value={s.model}
-                onChange={(e) => set('model', e.target.value)}
+                onChange={(e) => {
+                  const nextModel = e.target.value
+                  const nextEfforts = effortsFor(claude.models, nextModel)
+                  setS({
+                    ...s,
+                    model: nextModel,
+                    effort: nextEfforts.includes(s.effort) ? s.effort : ''
+                  })
+                }}
               >
-                {MODELS.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.value ? m.label : "Claude Code's configured model"}
+                <option value="">Claude Code&apos;s configured model</option>
+                {claudeModels.map((m) => (
+                  <option key={m.id} value={m.id} title={m.description}>
+                    {m.label}
                   </option>
                 ))}
-                {s.model && !MODELS.some((m) => m.value === s.model) && (
+                {s.model && !claudeModels.some((m) => m.id === s.model) && (
                   <option value={s.model}>{s.model}</option>
                 )}
               </select>
             </Field>
-            <Field label="Default effort">
+            <Field
+              label="Default effort"
+              hint={!claudeEffortAdjustable ? 'Not adjustable for this model.' : undefined}
+            >
               <select
                 className={inputCls}
-                value={s.effort}
+                value={claudeEfforts.includes(s.effort) ? s.effort : ''}
+                disabled={!claudeEffortAdjustable}
                 onChange={(e) => set('effort', e.target.value)}
               >
-                {EFFORTS.map((x) => (
+                <option value="">
+                  {claudeEffortAdjustable ? 'Claude Code default' : 'Not adjustable'}
+                </option>
+                {claudeEfforts.map((x) => (
                   <option key={x} value={x}>
-                    {x || 'Claude Code default'}
+                    {x}
                   </option>
                 ))}
               </select>
@@ -219,12 +254,12 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
 
         <section className="space-y-4">
           <h2 className="text-sm font-semibold text-gray-800">Antigravity (agy)</h2>
-          <CliPathField
+          <AgentPathField
             kind="agy"
             label="agy CLI"
-            hint="Analyses run the Antigravity CLI headless (agy --print, stream-json) with your existing login. Run `agy` once in a terminal to sign in."
+            hint="Analyses run it headless (agy --print, stream-json) with your existing login: run `agy` once in a terminal to sign in."
             value={s.agyPath}
-            onChange={(v) => set('agyPath', v)}
+            onSaved={(p) => setS((cur) => ({ ...cur, agyPath: p }))}
           />
           <div className="grid grid-cols-2 gap-3">
             <Field
@@ -244,7 +279,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   onFocus={() => setAgyModelsWanted(true)}
                   onChange={(e) => {
                     const nextModel = e.target.value
-                    const nextEfforts = agyEffortsFor(agy.models, nextModel)
+                    const nextEfforts = effortsFor(agy.models, nextModel)
                     setS({
                       ...s,
                       agyModel: nextModel,
@@ -287,7 +322,10 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   setS({ ...s, agyModel: agySelection.model, agyEffort: e.target.value })
                 }
               >
-                <option value="">{agyEffortAdjustable ? 'agy default' : 'Not adjustable'}</option>
+                {/* a model listed by level has no default one: agy refuses it without a level */}
+                {!agyLevelRequired && (
+                  <option value="">{agyEffortAdjustable ? 'agy default' : 'Not adjustable'}</option>
+                )}
                 {agyEfforts.map((x) => (
                   <option key={x} value={x}>
                     {x}
@@ -627,49 +665,273 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   )
 }
 
-function CliPathField({
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+/** The settings that change only the agent's path, saved without the rest of the form. */
+const pathPatch = (kind: AgentKind, path: string): Partial<Settings> =>
+  kind === 'claude' ? { claudePath: path } : { agyPath: path }
+
+/** What to say about the path: set here, found, being looked for, or nowhere. */
+function pathHelp(kind: AgentKind, set: boolean, found: string | null | undefined): string {
+  const name = AGENT_LABELS[kind]
+  if (set) return `Set here. Save it empty to go back to finding ${name} on this computer.`
+  if (found) return `Found on this computer. Edit it only to use another copy of ${name}.`
+  if (found === null)
+    return `${name} was not found where it installs itself, nor on PATH. Edit it to say where it is.`
+  return `Looking for ${name} on this computer…`
+}
+
+/**
+ * Where an agent's CLI is: the path set here, else the one found on this computer, read-only until
+ * Edit. Save stores it at once, apart from the rest of the form. Saved empty, or as the one found, it
+ * is not kept, so the CLI goes on being found wherever it moves. Detect goes back to the one found
+ * (while editing, it types it in); Test checks the agent again, or the path typed before it is saved.
+ */
+function AgentPathField({
   kind,
   label,
   hint,
   value,
-  onChange
+  onSaved
 }: {
   kind: AgentKind
   label: string
   hint: string
+  /** The path set in Settings; empty while it is found. */
   value: string
-  onChange: (v: string) => void
+  onSaved: (path: string) => void
 }): React.JSX.Element {
-  const [test, setTest] = useState<{ ok: boolean; output: string } | null>(null)
+  /** Where it is found when no path is set: undefined while looking, null when nowhere. */
+  const [found, setFound] = useState<string | null | undefined>(undefined)
+  /** What is typed while editing; null while the path is only shown. */
+  const [editing, setEditing] = useState<string | null>(null)
+  /** The last check of the agent at the path saved, kept with the path it was for. */
+  const [checked, setChecked] = useState<{ value: string; status: AgentStatus | null } | null>(null)
+  /** A check asked for with Test or Detect, beyond the one each saved path gets. */
+  const [rechecking, setRechecking] = useState(false)
+  /** What testing a typed path found, kept with the path it was for. */
+  const [tested, setTested] = useState<{ path: string; status: AgentStatus } | null>(null)
+  const [testing, setTesting] = useState(false)
+  /** Why Detect, Test or Save could not do what was asked. */
+  const [note, setNote] = useState<string | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const checks = useRef(0)
+
+  /** The agent's version, sign-in and usage at the path saved; only the latest check is kept. */
+  const fetchStatus = (): Promise<void> => {
+    const mine = ++checks.current
+    const forValue = value
+    return api.agentStatus(kind).then(
+      (s) => {
+        if (checks.current === mine) setChecked({ value: forValue, status: s })
+      },
+      (e) => {
+        if (checks.current !== mine) return
+        setNote(errorText(e))
+        setChecked((c) => ({ value: forValue, status: c?.status ?? null }))
+      }
+    )
+  }
+  const check = (): void => {
+    setRechecking(true)
+    void fetchStatus().finally(() => setRechecking(false))
+  }
+
+  // Looked for and checked on opening, and again once a path is saved.
+  useEffect(() => {
+    void api.agentDetect(kind).then(setFound)
+    void fetchStatus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, value])
+
+  const status = checked?.status ?? null
+  const checking = rechecking || checked?.value !== value
+
+  const shown = value || found || ''
+  const stopEditing = (): void => {
+    setEditing(null)
+    setTested(null)
+  }
+  const store = async (path: string): Promise<void> => {
+    try {
+      const saved = await api.saveSettings(pathPatch(kind, path))
+      onSaved(kind === 'claude' ? saved.claudePath : saved.agyPath)
+      stopEditing()
+    } catch (e) {
+      setNote(`Not saved: ${errorText(e)}`)
+    }
+  }
+  const edit = (): void => {
+    setNote(null)
+    setEditing(shown)
+    input.current?.focus()
+  }
+  const save = (): void => {
+    const path = (editing ?? '').trim()
+    void store(path === found ? '' : path)
+  }
+
+  const detect = async (): Promise<void> => {
+    setNote(null)
+    const path = await api.agentDetect(kind)
+    setFound(path)
+    if (!path) setNote(`Not found where ${AGENT_LABELS[kind]} installs itself, nor on PATH.`)
+    else if (editing !== null) setEditing(path)
+    // saved empty, so it goes on being found; the save checks it again
+    else if (value) void store('')
+    else check()
+  }
+
+  const test = async (): Promise<void> => {
+    setNote(null)
+    if (editing === null) {
+      check()
+      return
+    }
+    const path = editing
+    setTesting(true)
+    try {
+      setTested({ path, status: await api.agentTest(kind, path) })
+    } catch (e) {
+      setNote(errorText(e))
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  // while a typed path is tested, what that found; otherwise the agent as saved
+  const trying = editing !== null && (testing || tested?.path === editing)
+  const shownStatus = trying ? (tested?.path === editing ? tested.status : null) : status
+
   return (
-    <>
-      <Field label={label} hint={hint}>
+    <div className="space-y-2">
+      <Field group label={label} hint={`${pathHelp(kind, value !== '', found)} ${hint}`}>
         <div className="flex gap-2">
           <input
-            className={cx(inputCls, 'font-mono')}
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
+            ref={input}
+            aria-label={label}
+            className={cx(inputCls, 'font-mono', editing === null && 'bg-gray-50 text-gray-700')}
+            value={editing ?? shown}
+            readOnly={editing === null}
+            placeholder={
+              editing !== null
+                ? 'Empty: found automatically'
+                : found === undefined
+                  ? 'Looking…'
+                  : 'Not found'
+            }
+            onChange={(e) => setEditing(e.target.value)}
+            onKeyDown={(e) => {
+              if (editing === null) return
+              if (e.key === 'Enter') save()
+              else if (e.key === 'Escape') stopEditing()
+            }}
           />
           <Button
             icon={<Search size={14} />}
-            onClick={async () => onChange(await api.detectCli(kind))}
+            title={`Look again where ${AGENT_LABELS[kind]} installs itself, and on PATH`}
+            onClick={() => void detect()}
           >
             Detect
           </Button>
-          <Button onClick={async () => setTest(await api.testCli(value))}>Test</Button>
+          <Button
+            title={editing === null ? 'Check it again' : 'Check the path typed, before saving it'}
+            disabled={editing === null ? checking : testing}
+            onClick={() => void test()}
+          >
+            {testing ? 'Testing…' : 'Test'}
+          </Button>
+          {editing === null ? (
+            <Button icon={<Pencil size={14} />} onClick={edit}>
+              Edit
+            </Button>
+          ) : (
+            <Button variant="primary" icon={<Save size={14} />} onClick={save}>
+              Save
+            </Button>
+          )}
         </div>
       </Field>
-      {test && (
-        <div
-          className={cx(
-            'flex items-center gap-2 text-sm',
-            test.ok ? 'text-green-600' : 'text-red-600'
-          )}
-        >
-          {test.ok ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
-          <span className="font-mono text-xs">{test.output}</span>
+      {note && (
+        <div className="flex items-center gap-2 text-xs text-red-600">
+          <XCircle size={14} />
+          {note}
         </div>
       )}
-    </>
+      <AgentStatusLine status={shownStatus} checking={trying ? testing : checking} />
+    </div>
+  )
+}
+
+/** "5:10 PM" today, "Thu 4:00 PM" within the week, "Nov 30" after that. */
+function resetLabel(iso: string): string {
+  const at = new Date(iso)
+  if (Number.isNaN(at.getTime())) return ''
+  const now = new Date()
+  if (at.toDateString() === now.toDateString()) {
+    return at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  }
+  if (at.getTime() - now.getTime() < 6 * 86_400_000) {
+    return at.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+  }
+  return at.toLocaleDateString([], { month: 'short', day: 'numeric' })
+}
+
+/** An agent as its last check found it: version, sign-in, and how much of each plan limit is used. */
+function AgentStatusLine({
+  status,
+  checking
+}: {
+  status: AgentStatus | null
+  checking: boolean
+}): React.JSX.Element {
+  if (!status) {
+    return <div className="text-xs text-gray-500">{checking ? 'Checking…' : 'Not checked.'}</div>
+  }
+  return (
+    <div className="space-y-1.5 text-xs text-gray-600">
+      <div className="flex items-baseline gap-2">
+        <span
+          className={cx(
+            'inline-block h-2 w-2 shrink-0 rounded-full',
+            status.ready ? 'bg-green-500' : 'bg-amber-500'
+          )}
+        />
+        <span>
+          <strong className="font-semibold text-gray-800">
+            {status.version ? `${status.name} ${status.version}` : status.name}
+          </strong>
+          {' — '}
+          {status.detail}
+          {checking && <span className="text-gray-400"> · checking again…</span>}
+        </span>
+      </div>
+      {status.usage.length > 0 && (
+        <div className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto_minmax(0,7rem)] items-center gap-x-3 gap-y-1 pl-4">
+          {status.usage.map((u) => (
+            <Fragment key={u.label}>
+              <span className="truncate">{u.label}</span>
+              <span className="h-1.5 overflow-hidden rounded-full bg-gray-200">
+                <span
+                  className={cx(
+                    'block h-full rounded-full',
+                    u.percentUsed >= 90
+                      ? 'bg-red-500'
+                      : u.percentUsed >= 70
+                        ? 'bg-amber-500'
+                        : 'bg-brand-500'
+                  )}
+                  style={{ width: `${Math.min(100, u.percentUsed)}%` }}
+                />
+              </span>
+              <span className="tabular-nums">{u.percentUsed}% used</span>
+              <span className="truncate text-gray-400">
+                {u.resetsAt ? `resets ${resetLabel(u.resetsAt)}` : ''}
+              </span>
+            </Fragment>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

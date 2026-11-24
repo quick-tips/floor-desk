@@ -11,7 +11,7 @@ export const AGENT_LABELS: Record<AgentKind, string> = {
 export interface Settings {
   /** Agent CLI preselected for new analyses. */
   agent: AgentKind
-  /** Absolute path to the Claude Code CLI executable. */
+  /** The Claude Code CLI executable. Empty finds the one installed (see agent-harness). */
   claudePath: string
   /** Model alias or full id passed to --model. Empty = Claude Code's own default. */
   model: string
@@ -29,7 +29,7 @@ export interface Settings {
   copyOnImport: boolean
   /** Extract archives found in watched folders that have no extracted sibling folder. */
   autoExtractWatched: boolean
-  /** Absolute path to the Antigravity CLI (agy) executable. */
+  /** The Antigravity CLI (agy) executable. Empty finds the one installed. */
   agyPath: string
   /** Model id passed to agy --model (see `agy models`). Empty = agy's configured model. */
   agyModel: string
@@ -392,13 +392,8 @@ export interface NewAnalysisInput {
   effort: string
 }
 
-/** A model (or model family with effort tiers) offered by `agy models`. */
-export interface AgentModel {
-  id: string
-  label: string
-  /** Supported --effort values in low -> max order; empty when effort is not adjustable. */
-  efforts: string[]
-}
+/** A model an agent offers, its effort levels, and an agent's version, sign-in and plan usage. */
+export type { AgentModel, AgentStatus, UsageWindow } from '@dawnlit/agent-harness/models'
 
 /**
  * Raw stream-json event from `claude -p --output-format stream-json`, or an app event.
