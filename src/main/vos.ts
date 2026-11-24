@@ -5,27 +5,41 @@
 //   POST /ops/login                {user, pwd, clientVersion, clientId}          -> {token}
 //   POST /faas/sys/getRobotsInfo   {pageNumber, pageSize, keyword}               -> {success, data: [robot], dataTotal}
 //   POST /faas/faultReport/page    {name, pageNum, pageSize, sorter, robotVin}   -> {success, data: [fault], total}
+//   POST /faas/logback/download    {no, errorId}                                 -> zip (or JSON error)
 // Requests carry the raw token in the Authorization header (no "Bearer").
 
 import { app, safeStorage, session, type Session } from 'electron'
 import { createHash, randomUUID } from 'crypto'
 import { promises as fsp } from 'fs'
-import { join } from 'path'
+import type { FileHandle } from 'fs/promises'
+import { basename, extname, join } from 'path'
 import type {
   Dump,
   Settings,
   VosCertInfo,
   VosConnectionInput,
+  VosDownload,
+  VosErrorLogRequest,
+  VosErrorRange,
+  VosErrorRangeQuery,
   VosErrors,
+  VosEvent,
+  VosEventKind,
+  VosEventPage,
+  VosEventQuery,
   VosFault,
+  VosFleetRobot,
+  VosLogModules,
+  VosLogTarget,
   VosRobot,
+  VosRobotLogRequest,
   VosStatus,
   VosTestResult
 } from '../shared/types'
-import { faultSpan, VOS_MARGIN_HOURS, wallToMs } from '../shared/vos'
+import { errorLogKey, faultSpan, VOS_MARGIN_HOURS, wallToMs } from '../shared/vos'
 import { getDump, onNewDumps, runJob } from './library'
 import { getSettings } from './settings'
-import { broadcast, nowIso, paths, readJson, writeJson } from './util'
+import { broadcast, exists, nowIso, paths, readJson, writeJson } from './util'
 
 const PAGE_SIZE = 100
 /** Stop paging after this many rows (newest first) even if the range start wasn't reached. */
@@ -35,6 +49,8 @@ const LATEST_ROWS = 200
 /** Auto-fetch only dumps collected within this many days (VOS keeps limited history). */
 const AUTO_FETCH_MAX_AGE_DAYS = 30
 const TIMEOUT_MS = 20000
+/** An error-log download fails after this long without receiving anything (VOS may zip first). */
+const DOWNLOAD_STALL_MS = 120000
 
 type Rec = Record<string, unknown>
 
@@ -112,34 +128,62 @@ function sessionFor(fingerprint: string): Session {
   return ses
 }
 
-async function post(c: Conn, path: string, body: unknown, token?: string): Promise<unknown> {
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    'Content-Type': 'application/json; charset=utf-8',
-    'Accept-Language': 'en-US'
-  }
+/**
+ * POST a JSON body (or GET with `body` as the query string); resolves once the headers arrived with
+ * a 2xx status.
+ */
+async function request(
+  c: Conn,
+  path: string,
+  body: unknown,
+  token: string | undefined,
+  signal: AbortSignal,
+  waitMs: number,
+  method: 'GET' | 'POST' = 'POST'
+): Promise<Response> {
+  const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': 'en-US' }
+  if (method === 'POST') headers['Content-Type'] = 'application/json; charset=utf-8'
   if (token) headers.Authorization = token
+  let url = `${c.protocol}://${c.server}${path}`
+  if (method === 'GET' && isRec(body)) {
+    const q = new URLSearchParams()
+    for (const [k, v] of Object.entries(body))
+      if (v !== undefined && v !== null) q.set(k, String(v))
+    url += `?${q}`
+  }
   let res: Response
   try {
-    res = await sessionFor(c.fingerprint).fetch(`${c.protocol}://${c.server}${path}`, {
-      method: 'POST',
+    res = await sessionFor(c.fingerprint).fetch(url, {
+      method,
       headers,
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS)
+      body: method === 'POST' ? JSON.stringify(body) : undefined,
+      signal
     })
   } catch (e) {
     const cert = rejected.get(hostOf(c.server))
     if (c.protocol === 'https' && cert && cert.fingerprint !== c.fingerprint) {
       throw new VosCertError({ ...cert, changed: !!c.fingerprint })
     }
-    const timedOut = e instanceof Error && e.name === 'TimeoutError'
+    const timedOut = signal.aborted || (e instanceof Error && e.name === 'TimeoutError')
     throw new Error(
-      `Can't reach VOS at ${c.server}: ${timedOut ? 'no answer in 20 s' : errMsg(e)}. Are you on the site network?`,
+      `Can't reach VOS at ${c.server}: ${timedOut ? `no answer in ${waitMs / 1000} s` : errMsg(e)}. Are you on the site network?`,
       { cause: e }
     )
   }
   if (res.status === 401) throw new VosAuthError('VOS rejected the login token')
   if (!res.ok) throw new Error(`VOS ${path} answered HTTP ${res.status}`)
+  return res
+}
+
+async function post(
+  c: Conn,
+  path: string,
+  body: unknown,
+  token?: string,
+  method: 'GET' | 'POST' = 'POST'
+): Promise<unknown> {
+  const signal = AbortSignal.timeout(TIMEOUT_MS)
+  const res = await request(c, path, body, token, signal, TIMEOUT_MS, method)
   const text = await res.text()
   try {
     return JSON.parse(text)
@@ -276,12 +320,12 @@ async function getToken(c: Conn, force: boolean): Promise<string> {
   return t
 }
 
-/** Authenticated call; logs in again once when the token was rejected. */
-async function call(c: Conn, path: string, body: unknown, ctx?: { token?: string }): Promise<Rec> {
+/** Runs `fn` with a login token; logs in again once when the token was rejected. */
+async function authed<T>(c: Conn, fn: (token: string) => Promise<T>, first?: string): Promise<T> {
   for (let attempt = 0; ; attempt++) {
-    const t = ctx?.token && attempt === 0 ? ctx.token : await getToken(c, attempt > 0)
+    const t = first && attempt === 0 ? first : await getToken(c, attempt > 0)
     try {
-      return unwrap(await post(c, path, body, t), path)
+      return await fn(t)
     } catch (e) {
       if (e instanceof VosAuthError && attempt === 0) continue
       if (e instanceof VosAuthError) {
@@ -292,6 +336,15 @@ async function call(c: Conn, path: string, body: unknown, ctx?: { token?: string
       throw e
     }
   }
+}
+
+function call(
+  c: Conn,
+  path: string,
+  body: unknown,
+  ctx?: { token?: string; method?: 'GET' | 'POST' }
+): Promise<Rec> {
+  return authed(c, async (t) => unwrap(await post(c, path, body, t, ctx?.method), path), ctx?.token)
 }
 
 function rowsOf(b: Rec): unknown[] {
@@ -374,12 +427,22 @@ export async function testConnection(input: VosConnectionInput): Promise<VosTest
 
 // ---------------------------------------------------------------- error history
 
+/** An id field as VOS sent it (the server may expect a number back), or undefined. */
+function idOf(v: unknown): string | number | undefined {
+  return (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.trim())
+    ? v
+    : undefined
+}
+
 function toRobot(r: Rec): VosRobot {
+  const status = Number(r.status)
   return {
     vin: str(r.vin),
     code: str(r.code) || undefined,
     ip: str(r.ip) || undefined,
-    type: str(r.type) || undefined
+    type: str(r.type) || undefined,
+    no: idOf(r.no),
+    status: r.status === null || r.status === '' || !Number.isFinite(status) ? undefined : status
   }
 }
 
@@ -434,7 +497,10 @@ function toFault(r: Rec): VosFault {
     endTime: toWall(r.endTime ?? r.end_time),
     duration: str(r.duration),
     x: str(r.agv_x) || undefined,
-    y: str(r.agv_y) || undefined
+    y: str(r.agv_y) || undefined,
+    // VOS offers the captured error log only on top-level rows; grouped children carry faultId
+    logId: 'faultId' in r ? undefined : idOf(r.id),
+    robotNo: idOf(r.robotNo)
   }
 }
 
@@ -465,6 +531,48 @@ async function fetchFaults(
   const collected = wallToMs(collectedAt)
   const lower = collected === null ? null : collected - (hoursBefore + VOS_MARGIN_HOURS) * 3600e3
   const upper = collected === null ? null : collected + VOS_MARGIN_HOURS * 3600e3
+  return fetchBetween(c, vin, lower, upper)
+}
+
+/**
+ * Pages of /faas/faultReport/page kept briefly for the VOS errors page, so moving its time window
+ * back and forth doesn't page through VOS from the newest error again each time.
+ */
+const pageCache = new Map<string, { at: number; body: Rec }>()
+const PAGE_CACHE_MS = 2 * 60e3
+
+async function faultPage(
+  c: Conn,
+  vin: string,
+  name: string,
+  page: number,
+  cache: boolean
+): Promise<Rec> {
+  const key = `${c.protocol}://${c.server}|${c.user}|${vin}|${name}|${page}`
+  const hit = cache ? pageCache.get(key) : undefined
+  if (hit && Date.now() - hit.at < PAGE_CACHE_MS) return hit.body
+  const body = await call(c, '/faas/faultReport/page', {
+    name,
+    pageNum: page,
+    pageSize: PAGE_SIZE,
+    sorter: [{ column: 'startTime', order: 'desc' }],
+    robotVin: vin
+  })
+  if (cache) {
+    for (const [k, v] of pageCache) if (Date.now() - v.at >= PAGE_CACHE_MS) pageCache.delete(k)
+    pageCache.set(key, { at: Date.now(), body })
+  }
+  return body
+}
+
+/** Faults active at any point between lower and upper (ms, wall time); null bounds = the newest. */
+async function fetchBetween(
+  c: Conn,
+  vin: string,
+  lower: number | null,
+  upper: number | null,
+  opts: { name?: string; cache?: boolean } = {}
+): Promise<FaultPage> {
   const kept: VosFault[] = []
   let total: number | null = null
   let fetched = 0
@@ -472,13 +580,7 @@ async function fetchFaults(
   let firstPage: unknown = null
 
   for (let page = 1; ; page++) {
-    const b = await call(c, '/faas/faultReport/page', {
-      name: '',
-      pageNum: page,
-      pageSize: PAGE_SIZE,
-      sorter: [{ column: 'startTime', order: 'desc' }],
-      robotVin: vin
-    })
+    const b = await faultPage(c, vin, opts.name ?? '', page, !!opts.cache)
     if (page === 1) firstPage = b
     total = totalOf(b) ?? total
     const rows = rowsOf(b)
@@ -568,8 +670,7 @@ async function doFetch(dumpId: string, vin?: string): Promise<VosErrors> {
   const settings = await getSettings()
   const out: VosErrors = { dumpId, fetchedAt: nowIso(), vinOverride, robot: null, faults: [] }
   try {
-    const c = connFromSettings(settings)
-    if (!c) throw new Error('VOS is not set up. Add the server in Settings → VOS.')
+    const c = connOrThrow(settings)
     const robot = vinOverride ? { vin: vinOverride } : await findRobot(c, dump)
     if (!robot) {
       const by = [
@@ -601,6 +702,459 @@ async function doFetch(dumpId: string, vin?: string): Promise<VosErrors> {
   await writeJson(cacheFile(dumpId), out)
   broadcast('vos:changed', dumpId)
   return out
+}
+
+// ---------------------------------------------------------------- VOS errors page: browse & download
+
+function connOrThrow(s: Settings): Conn {
+  const c = connFromSettings(s)
+  if (!c) throw new Error('VOS is not set up. Add the server in Settings → VOS.')
+  return c
+}
+
+/** Robots VOS lists for a search text (IP, robot code or VIN; '' lists the first ones). */
+export async function listRobots(keyword: string): Promise<VosRobot[]> {
+  const c = connOrThrow(await getSettings())
+  const b = await call(c, '/faas/sys/getRobotsInfo', {
+    pageNumber: 1,
+    pageSize: 100,
+    keyword: keyword.trim()
+  })
+  return rowsOf(b)
+    .filter(isRec)
+    .map(toRobot)
+    .filter((r) => r.vin)
+}
+
+/** A robot's errors active at any point in a time window, newest first. */
+export async function getErrorRange(q: VosErrorRangeQuery): Promise<VosErrorRange> {
+  const c = connOrThrow(await getSettings())
+  const from = wallToMs(q.from)
+  const to = wallToMs(q.to)
+  if (from === null || to === null || from >= to) throw new Error('Invalid time window')
+  const name = q.keyword?.trim() ?? ''
+  if (q.fresh) {
+    const prefix = `${c.protocol}://${c.server}|${c.user}|${q.vin}|${name}|`
+    for (const k of pageCache.keys()) if (k.startsWith(prefix)) pageCache.delete(k)
+  }
+  const r = await fetchBetween(c, q.vin, from, to, { name, cache: true })
+  return { faults: r.faults, total: r.total, truncated: r.truncated }
+}
+
+const safeFileName = (s: string): string =>
+  [...s]
+    .map((ch) => (ch.charCodeAt(0) < 32 || '<>:"/\\|?*'.includes(ch) ? '_' : ch))
+    .join('')
+    .replace(/[. ]+$/, '')
+    .trim()
+
+/** File name from a Content-Disposition header, made safe for Windows; '' when there is none. */
+function dispositionName(cd: string | null): string {
+  if (!cd) return ''
+  const m =
+    /filename\*\s*=\s*(?:[\w-]+'[^']*')?("?)([^";]+)\1/i.exec(cd) ??
+    /filename\s*=\s*("?)([^";]+)\1/i.exec(cd)
+  if (!m) return ''
+  let name = m[2].trim()
+  try {
+    name = decodeURIComponent(name)
+  } catch {
+    // keep it as sent
+  }
+  return safeFileName(basename(name.replace(/\\/g, '/')))
+}
+
+/** Creates `<dir>/<name>.part` (or "<name> (n)" when taken) exclusively, for the download. */
+async function createUnique(
+  dir: string,
+  name: string
+): Promise<{ file: string; part: string; fh: FileHandle }> {
+  const ext = extname(name)
+  const stem = name.slice(0, name.length - ext.length)
+  for (let i = 0; ; i++) {
+    const file = join(dir, i ? `${stem} (${i})${ext}` : name)
+    if (await exists(file)) continue
+    try {
+      return { file, part: `${file}.part`, fh: await fsp.open(`${file}.part`, 'wx') }
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+    }
+  }
+}
+
+const downloads = new Map<string, Promise<VosDownload>>()
+
+/**
+ * Downloads the error log VOS captured for a fault (the Robot Logs app's "Download log") into the
+ * Downloads folder. Progress is broadcast as 'vos:download' (key, bytes, total bytes or 0).
+ */
+export function downloadErrorLog(req: VosErrorLogRequest): Promise<VosDownload> {
+  const key = errorLogKey(req.robot.vin, req.fault)
+  const running = downloads.get(key)
+  if (running) return running
+  const p = doDownload(req, key).finally(() => downloads.delete(key))
+  downloads.set(key, p)
+  return p
+}
+
+async function doDownload({ robot, fault }: VosErrorLogRequest, key: string): Promise<VosDownload> {
+  if (fault.logId === undefined) {
+    throw new Error('No error log id for this row. Refresh the list, then try again.')
+  }
+  const c = connOrThrow(await getSettings())
+  let no = robot.no ?? fault.robotNo
+  if (no === undefined) {
+    const b = await call(c, '/faas/sys/getRobotsInfo', {
+      pageNumber: 1,
+      pageSize: 50,
+      keyword: robot.vin
+    })
+    no = rowsOf(b)
+      .filter(isRec)
+      .map(toRobot)
+      .find((r) => r.vin === robot.vin)?.no
+  }
+  if (no === undefined) {
+    throw new Error(`VOS gave no robot number for VIN ${robot.vin}, which the download needs`)
+  }
+  const when = (fault.startTime ?? '').slice(0, 19).replace(/[: ]/g, '-')
+  const fallback = safeFileName(`${robot.code || robot.vin}_${fault.code || 'error'}_${when}.zip`)
+  return saveFile(
+    c,
+    '/faas/logback/download',
+    { no, errorId: fault.logId },
+    fallback,
+    'error log',
+    key
+  )
+}
+
+/**
+ * POSTs to an endpoint that answers with a file (or a JSON error) and streams it into the Downloads
+ * folder under the server's file name (else `fallback`). With `key`, progress is broadcast as
+ * 'vos:download' (key, bytes, total bytes or 0).
+ */
+async function saveFile(
+  c: Conn,
+  path: string,
+  body: unknown,
+  fallback: string,
+  what: string,
+  key?: string,
+  stallMs = DOWNLOAD_STALL_MS
+): Promise<VosDownload> {
+  return authed(c, async (token) => {
+    const ctrl = new AbortController()
+    let timer: NodeJS.Timeout | undefined
+    const arm = (): void => {
+      clearTimeout(timer)
+      timer = setTimeout(() => ctrl.abort(), stallMs)
+    }
+    arm()
+    try {
+      const res = await request(c, path, body, token, ctrl.signal, stallMs)
+      const type = res.headers.get('content-type') ?? ''
+      const stream = res.body
+      if (/json/i.test(type) || !stream) {
+        // VOS answers errors (e.g. the log was already cleaned up) as JSON
+        let answer: unknown = null
+        try {
+          answer = JSON.parse(await res.text())
+        } catch {
+          // not JSON: unwrap reports an unexpected answer
+        }
+        unwrap(answer, `VOS ${what}`)
+        throw new Error('VOS answered without a file')
+      }
+      let name = dispositionName(res.headers.get('content-disposition')) || fallback
+      if (!extname(name) && /zip/i.test(type)) name += '.zip'
+      const dir = app.getPath('downloads')
+      await fsp.mkdir(dir, { recursive: true })
+      const { file, part, fh } = await createUnique(dir, name)
+      const total = Number(res.headers.get('content-length')) || 0
+      let got = 0
+      let sentAt = 0
+      try {
+        const reader = stream.getReader()
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          arm()
+          await fh.write(value)
+          got += value.length
+          if (key && Date.now() - sentAt > 250) {
+            sentAt = Date.now()
+            broadcast('vos:download', key, got, total)
+          }
+        }
+        await fh.close()
+        if (got === 0) throw new Error('VOS sent an empty file')
+      } catch (e) {
+        await fh.close().catch(() => undefined)
+        await fsp.rm(part, { force: true })
+        if (!ctrl.signal.aborted) throw e
+        throw new Error(`VOS stopped sending the ${what} (nothing for ${stallMs / 1000} s)`, {
+          cause: e
+        })
+      }
+      await fsp.rename(part, file)
+      return { file, bytes: got }
+    } finally {
+      clearTimeout(timer)
+    }
+  })
+}
+
+// ---------------------------------------------------------------- robot logs around a time
+// The Robot Logs app's "Download": the robot's own logs (program, basic info, system) between two
+// times, collected from the robot through its agent.
+//   GET  /faas/log/getLogModules  ?no=<robot no>  -> {success, data: [module]}  (two formats, below)
+//   POST /faas/log/downLog        {nos: [no], startTime, midTime, endTime, dirPath: [module value],
+//                                  modules: [{module_name, sub_module_name: [...]}], fromTz} -> zip
+
+/** Collecting logs from the robot can take a while before VOS sends the first byte. */
+const ROBOT_LOGS_STALL_MS = 10 * 60e3
+const MODULE_GROUPS: Record<number, string> = {
+  0: 'Program logs',
+  1: 'Robot basic info',
+  2: 'System logs'
+}
+
+/** The robot's VOS number (which the log endpoints take), from its VOS number or IP. */
+async function robotNo(c: Conn, r: VosLogTarget): Promise<string | number> {
+  if (r.no !== undefined && r.no !== '') return r.no
+  if (!r.ip) throw new Error('Neither a robot number nor an IP to find the robot in VOS')
+  const b = await call(c, '/faas/sys/getRobotsInfo', { pageNumber: 1, pageSize: 50, keyword: r.ip })
+  const no = rowsOf(b)
+    .filter(isRec)
+    .map(toRobot)
+    .find((x) => x.ip === r.ip)?.no
+  if (no === undefined) throw new Error(`No robot with IP ${r.ip} in VOS's robot list`)
+  return no
+}
+
+/** The log modules a robot offers, grouped as VOS shows them. */
+export async function getLogModules(target: VosLogTarget): Promise<VosLogModules> {
+  const c = connOrThrow(await getSettings())
+  const no = await robotNo(c, target)
+  const b = await call(c, '/faas/log/getLogModules', { no }, { method: 'GET' })
+  const rows = rowsOf(b).filter(isRec)
+  const groups = new Map<number, VosLogModules['groups'][number]>()
+  const add = (type: unknown, item: VosLogModules['groups'][number]['items'][number]): void => {
+    const t = Number.isFinite(Number(type)) && type !== null && type !== '' ? Number(type) : -1
+    const g = groups.get(t) ?? { label: MODULE_GROUPS[t] ?? 'Other', items: [] }
+    g.items.push(item)
+    groups.set(t, g)
+  }
+  for (const r of rows) {
+    if (Array.isArray(r.sub_module_name)) {
+      // older agents: modules with sub-modules; value "<module>$$<sub-module>"
+      const subs = r.sub_module_name.filter(isRec)
+      const type = subs[0]?.moduleType
+      for (const sub of subs) {
+        const name = str(sub.submodule_name)
+        add(type, {
+          value: `${str(r.module_name)}$$${name}`,
+          label: `${str(r.module_name)}: ${name}`,
+          image: str(sub.file_type) === 'image'
+        })
+      }
+    } else {
+      // newer agents: one row per module; value = its directory
+      const value = str(r.dirPath)
+      if (!value) continue
+      add(r.moduleType, {
+        value,
+        label: str(r.moduleName) || value,
+        image: str(r.fileType) === 'image'
+      })
+    }
+  }
+  const order = [0, 1, 2, -1]
+  return {
+    no,
+    groups: [...groups.entries()]
+      .sort((a, b) => ((order.indexOf(a[0]) + 10) % 10) - ((order.indexOf(b[0]) + 10) % 10))
+      .map(([, g]) => g)
+  }
+}
+
+const pad2 = (n: number): string => String(n).padStart(2, '0')
+/** wallToMs scale -> "YYYY-MM-DD HH:mm:ss". */
+const wallText = (ms: number): string => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
+
+/**
+ * The robot's logs from `minutes` before to `minutes` after `at`, saved into the Downloads folder
+ * (as the Robot Logs app's Download). Progress is broadcast as 'vos:download' with `req.key`.
+ */
+export async function downloadRobotLogs(req: VosRobotLogRequest): Promise<VosDownload> {
+  const c = connOrThrow(await getSettings())
+  const mid = wallToMs(req.at)
+  if (mid === null) throw new Error(`Not a time: ${req.at}`)
+  const minutes = Math.min(15, Math.max(1, Math.round(req.minutes)))
+  if (!req.modules.length) throw new Error('Choose at least one module')
+  const no = await robotNo(c, req)
+  // as the Robot Logs app: "<module>$$<sub>" values grouped by module (directory values as they are)
+  const byModule = new Map<string, (string | undefined)[]>()
+  for (const v of req.modules) {
+    const [mod, sub] = v.split('$$')
+    byModule.set(mod, [...(byModule.get(mod) ?? []), sub])
+  }
+  const body = {
+    nos: [no],
+    startTime: wallText(mid - minutes * 60e3),
+    midTime: wallText(mid),
+    endTime: wallText(mid + minutes * 60e3),
+    dirPath: req.modules,
+    modules: [...byModule].map(([module_name, sub_module_name]) => ({
+      module_name,
+      sub_module_name
+    })),
+    fromTz: Intl.DateTimeFormat().resolvedOptions().timeZone
+  }
+  const d = new Date(mid)
+  const stamp = `${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}_${pad2(d.getUTCHours())}${pad2(d.getUTCMinutes())}${pad2(d.getUTCSeconds())}`
+  const fallback = safeFileName(`${req.label}_${stamp}_±${minutes}min.zip`)
+  return saveFile(
+    c,
+    '/faas/log/downLog',
+    body,
+    fallback,
+    'robot logs',
+    req.key,
+    ROBOT_LOGS_STALL_MS
+  )
+}
+
+// ---------------------------------------------------------------- event trace (all robots)
+// The VOS Statistical Report app's "Event Trace": faults, VOS operations and hardware events
+// (e-stop, safety bumper, buttons...) of many robots on one timeline.
+//   POST /faas/sys/allip               -> {success, data: [{ip, code, type, subType}]}
+//   POST /faas/nreport/event-trace     {startTime, endTime (epoch ms), agvs: [ip] ([] = all),
+//                                       eventSource?, behavior?, pageNumber, pageSize}
+//                                      -> {success, data: [event], total, statistics}
+//   POST /faas/event-timeline/export   the same filters without paging -> xlsx
+
+const EVENT_PAGE_SIZE = 50
+
+/** Every robot VOS knows, with IP and categories (for the event trace filters). */
+export async function listFleetRobots(): Promise<VosFleetRobot[]> {
+  const c = connOrThrow(await getSettings())
+  const b = await call(c, '/faas/sys/allip', undefined)
+  return rowsOf(b)
+    .filter(isRec)
+    .map((r) => ({
+      ip: str(r.ip),
+      code: str(r.code) || undefined,
+      type: str(r.type) || undefined,
+      subType: str(r.subType ?? r.sub_type) || undefined
+    }))
+    .filter((r) => r.ip)
+}
+
+/** The first non-empty value, as text. */
+function firstStr(...vals: unknown[]): string {
+  for (const v of vals) {
+    const s = str(v)
+    if (s) return s
+  }
+  return ''
+}
+
+/** Seconds, milliseconds or a date string -> epoch ms (0 when unknown). */
+function epochOf(v: unknown): number {
+  if (v === null || v === undefined || v === '') return 0
+  const n = Number(v)
+  if (Number.isFinite(n)) return n > 0 && n < 1e12 ? n * 1000 : n
+  const t = Date.parse(str(v))
+  return Number.isNaN(t) ? 0 : t
+}
+
+/** One event, normalized the way the VOS Event Trace does it. */
+function toEvent(r: Rec): VosEvent {
+  const raw = firstStr(r.type, r.eventType).toUpperCase()
+  const id = firstStr(r.id, r.eventId) || `${str(r.time)}-${str(r.robotIp)}`
+  const kind: VosEventKind =
+    raw === 'FAULT'
+      ? id.endsWith(':end')
+        ? 'faultEnd'
+        : 'fault'
+      : raw === 'FAULT_START'
+        ? 'fault'
+        : raw === 'FAULT_RECOVERY'
+          ? 'faultEnd'
+          : raw === 'BUTTON' || raw === 'HARDWARE'
+            ? 'hardware'
+            : 'operation'
+  const content = firstStr(r.content, r.description, r.eventContent, r.action) || '-'
+  const coord = isRec(r.coordinate) ? r.coordinate : null
+  return {
+    id,
+    kind,
+    time: epochOf(r.time ?? r.eventTime ?? r.timestamp),
+    content,
+    behavior:
+      firstStr(r.action, r.behavior, r.operation, r.actionDescription) ||
+      (kind === 'hardware' ? content : ''),
+    robotCode: firstStr(r.robotCode, r.robot_code) || undefined,
+    robotIp: firstStr(r.robotIp, r.robot_ip, r.agvIp, r.agv_ip),
+    robotType: firstStr(r.robotType, r.robot_type) || undefined,
+    robotSubType: firstStr(r.robotSubType, r.robot_sub_type) || undefined,
+    operator: firstStr(r.operator, r.trigger, r.operatorName) || undefined,
+    result: str(r.result) || undefined,
+    x: coord ? str(coord.x) || undefined : undefined,
+    y: coord ? str(coord.y) || undefined : undefined,
+    duration: str(r.duration) || undefined,
+    count: Number(r.aggregateCount) > 1 ? Number(r.aggregateCount) : 1
+  }
+}
+
+function eventFilters(q: VosEventQuery): Rec {
+  return {
+    startTime: q.from,
+    endTime: q.to,
+    agvs: q.ips,
+    eventSource: q.source || undefined,
+    behavior: q.behavior?.trim() || undefined
+  }
+}
+
+/** One page (50 events) of the event trace, in VOS's order. */
+export async function getEvents(q: VosEventQuery): Promise<VosEventPage> {
+  const c = connOrThrow(await getSettings())
+  const page = Math.max(1, Math.floor(q.page) || 1)
+  const b = await call(c, '/faas/nreport/event-trace', {
+    ...eventFilters(q),
+    pageNumber: page,
+    pageSize: EVENT_PAGE_SIZE
+  })
+  const events = rowsOf(b).filter(isRec).map(toEvent)
+  const st = isRec(b.statistics) ? b.statistics : null
+  const num = (v: unknown): number | null =>
+    v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v)
+  return {
+    events,
+    page: num(b.pageNumber) ?? page,
+    pageSize: num(b.pageSize) ?? EVENT_PAGE_SIZE,
+    total: num(b.total ?? b.totalCount ?? st?.total_count) ?? events.length,
+    faults: st ? num(st.fault_count) : null,
+    others: st ? (num(st.operation_count) ?? 0) + (num(st.hardware_count) ?? 0) : null
+  }
+}
+
+/** The event trace as VOS exports it (xlsx), saved into the Downloads folder. */
+export async function exportEvents(q: VosEventQuery): Promise<VosDownload> {
+  const c = connOrThrow(await getSettings())
+  const d = new Date()
+  const p2 = (n: number): string => String(n).padStart(2, '0')
+  const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`
+  return saveFile(
+    c,
+    '/faas/event-timeline/export',
+    eventFilters(q),
+    `Event Trace_${stamp}.xlsx`,
+    'event export'
+  )
 }
 
 // ---------------------------------------------------------------- auto-fetch for new dumps

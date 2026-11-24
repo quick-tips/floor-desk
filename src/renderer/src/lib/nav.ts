@@ -1,8 +1,9 @@
 import { createContext, useContext } from 'react'
-import type { RobotType } from '../../../shared/types'
+import type { RobotType, VosRobot } from '../../../shared/types'
 
 export type Route =
   | { page: 'logs'; dumpId?: string }
+  | { page: 'vos'; robot?: VosRobot; at?: string }
   | { page: 'analyses'; analysisId?: string }
   | { page: 'skills'; skillId?: string }
   | { page: 'robots'; typeId?: string; prefill?: Partial<RobotType> }

@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   FileJson,
+  History,
   Loader2,
   Play,
   RefreshCw,
   Settings as SettingsIcon
 } from 'lucide-react'
-import type { Dump, VosErrors, VosFault } from '../../../shared/types'
+import type { Dump, VosErrors, VosFault, VosRobot } from '../../../shared/types'
 import {
   faultStateLabel,
   faultWindow,
@@ -18,6 +19,7 @@ import {
   wallToMs
 } from '../../../shared/vos'
 import { Button } from './ui'
+import ErrorLogButton from './ErrorLogButton'
 import { cx, inputCls } from '../lib/cls'
 import { api, useSettings } from '../lib/hooks'
 import { timeAgo } from '../lib/format'
@@ -164,6 +166,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
   }
 
   const notMatched = !!data?.error && !data.robot
+  const robot = data?.robot ?? null
 
   return (
     <section>
@@ -197,6 +200,16 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
             }}
           >
             {editVin ? 'cancel' : 'change'}
+          </button>
+          <span className="flex-1" />
+          <button
+            className="inline-flex items-center gap-1 text-sky-400 hover:underline"
+            title="This robot's Error History on a timeline, marked at this dump's collection time"
+            onClick={() =>
+              go({ page: 'vos', robot: data.robot ?? undefined, at: dump.collectedAt })
+            }
+          >
+            <History size={11} /> Timeline
           </button>
         </div>
       )}
@@ -246,7 +259,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
         </form>
       )}
 
-      {data?.robot && (
+      {data && robot && (
         <>
           {win && (
             <div className="mb-1.5 flex gap-1">
@@ -290,6 +303,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
                   {i === markerAt && <CollectedMarker time={dump.collectedAt} />}
                   <FaultRow
                     f={f}
+                    robot={robot}
                     day={day}
                     picked={picked.has(faultKey(f))}
                     onToggle={() => toggle(f)}
@@ -373,11 +387,13 @@ function CollectedMarker({ time }: { time?: string }): React.JSX.Element {
 
 function FaultRow({
   f,
+  robot,
   day,
   picked,
   onToggle
 }: {
   f: VosFault
+  robot: VosRobot
   day?: string
   picked: boolean
   onToggle: () => void
@@ -413,6 +429,7 @@ function FaultRow({
               {state}
             </span>
           )}
+          <ErrorLogButton robot={robot} fault={f} compact />
         </div>
         {(f.desc || f.duration) && (
           <div className="flex gap-2 text-[11px] text-slate-500">

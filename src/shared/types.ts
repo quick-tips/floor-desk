@@ -59,6 +59,10 @@ export interface VosRobot {
   code?: string
   ip?: string
   type?: string
+  /** VOS's robot number; error-log downloads are addressed by it. Kept as VOS sends it. */
+  no?: string | number
+  /** 0 offline, 1 online, 2 under repair. */
+  status?: number
 }
 
 /** One row of the VOS "Error History" (/faas/faultReport/page). */
@@ -74,6 +78,133 @@ export interface VosFault {
   duration: string
   x?: string
   y?: string
+  /**
+   * Row id of a top-level fault: VOS captures an error log one minute after it, downloadable with
+   * /faas/logback/download. Missing on grouped child rows (VOS offers no download there) and in
+   * caches fetched before this field existed.
+   */
+  logId?: string | number
+  robotNo?: string | number
+}
+
+/** A robot's errors in a time window, for the VOS errors page. */
+export interface VosErrorRange {
+  /** Errors active at any point in the window, newest first. */
+  faults: VosFault[]
+  /** Top-level rows VOS has for this robot and search, over all time. */
+  total: number | null
+  /** Stopped paging (too many newer errors) before reaching the window's start. */
+  truncated: boolean
+}
+
+export interface VosErrorRangeQuery {
+  vin: string
+  /** Wall time "YYYY-MM-DD HH:mm:ss", as VOS shows error times. */
+  from: string
+  to: string
+  /** Text for VOS's own Error History search (sent as `name`). */
+  keyword?: string
+  /** Skip the app's 2-minute page cache. */
+  fresh?: boolean
+}
+
+/** A robot as /faas/sys/allip lists it (event trace filters). */
+export interface VosFleetRobot {
+  ip: string
+  code?: string
+  /** Primary / secondary category, e.g. QINGLUAN / QL. */
+  type?: string
+  subType?: string
+}
+
+export type VosEventKind = 'fault' | 'faultEnd' | 'operation' | 'hardware'
+
+/** One node of the VOS event trace (Statistical Report → Event Trace). */
+export interface VosEvent {
+  id: string
+  kind: VosEventKind
+  /** Epoch ms. */
+  time: number
+  /** Fault description, operation details (sometimes JSON) or the hardware action. */
+  content: string
+  /** Fault code, operation name or hardware action key (e.g. edgeTouched). */
+  behavior: string
+  robotCode?: string
+  robotIp: string
+  robotType?: string
+  robotSubType?: string
+  operator?: string
+  result?: string
+  /** Position in mm (faults). */
+  x?: string
+  y?: string
+  duration?: string
+  /** Repeats of the same operation merged into this node. */
+  count: number
+}
+
+export interface VosEventQuery {
+  /** Epoch ms. */
+  from: number
+  to: number
+  /** Robot IPs; [] = all robots. */
+  ips: string[]
+  source?: 'FAULT' | 'OPERATION' | 'HARDWARE'
+  /** Fault code / operation / hardware action text, as VOS's filter box. */
+  behavior?: string
+  page: number
+}
+
+export interface VosEventPage {
+  events: VosEvent[]
+  page: number
+  pageSize: number
+  /** Events matching the filters, all pages. */
+  total: number
+  /** Fault / other event counts over all pages (when VOS reports them). */
+  faults: number | null
+  others: number | null
+}
+
+/** A robot for the log endpoints: its VOS number, or its IP to look the number up. */
+export interface VosLogTarget {
+  no?: string | number
+  ip?: string
+}
+
+/** The log modules a robot offers (/faas/log/getLogModules), grouped as VOS shows them. */
+export interface VosLogModules {
+  /** The robot's VOS number the modules were read for. */
+  no: string | number
+  groups: {
+    /** Program logs, Robot basic info, System logs (or Other). */
+    label: string
+    items: { value: string; label: string; image: boolean }[]
+  }[]
+}
+
+/** Download the robot's own logs around a time (Robot Logs → Download). */
+export interface VosRobotLogRequest extends VosLogTarget {
+  /** Robot code or IP, for the file name. */
+  label: string
+  /** Wall time "YYYY-MM-DD HH:mm:ss" the range is centered on. */
+  at: string
+  /** Minutes before and after `at` (1–15). */
+  minutes: number
+  /** Module values from VosLogModules. */
+  modules: string[]
+  /** Progress events ('vos:download') carry this key. */
+  key: string
+}
+
+export interface VosErrorLogRequest {
+  robot: VosRobot
+  fault: VosFault
+}
+
+export interface VosDownload {
+  file: string
+  bytes: number
 }
 
 /** Cached VOS error history for one dump (data/vos-errors/<dumpId>.json). */

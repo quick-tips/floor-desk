@@ -94,16 +94,50 @@ The same steps, with agy's conventions:
 ## VOS (Vehicle Operation Suit)
 
 The app reads the same server the VOS desktop app uses (Settings → VOS; **Detect** copies the server
-and user from the installed VOS app, never its password). It only reads:
+and user from the installed VOS app, never its password). It never changes anything in VOS; it
+calls:
 
 | Call                          | Used for                                                       |
 |-------------------------------|----------------------------------------------------------------|
 | `POST /ops/login`             | log in with your VOS user; the token is kept in memory         |
 | `POST /faas/sys/getRobotsInfo`| find the dump's robot by IP (then by robot code) → its VIN     |
 | `POST /faas/faultReport/page` | the robot's Error History, newest first, paged                 |
+| `POST /faas/logback/download` | an error's captured error log (zip), when you click **Error log** |
+| `POST /faas/sys/allip`        | all robots with IP and categories (event trace filters)        |
+| `POST /faas/nreport/event-trace` | the event trace: faults, VOS operations, hardware events, 50 a page |
+| `POST /faas/event-timeline/export` | the event trace as xlsx, when you click **Export**         |
+| `GET /faas/log/getLogModules` | the log modules a robot offers (**Download logs**)             |
+| `POST /faas/log/downLog`      | the robot's logs around a time (zip), when you click **Download** |
 
 - The robot is matched by the IP in the dump folder name, then by `robot_code`. If neither matches,
   enter the VIN in the dump panel.
+- **VOS errors → All robots** (the default) is VOS's Statistical Report → Event Trace: faults
+  (started / recovered) on the left, VOS operations and hardware events (e-stop, safety bumper,
+  START / RESET buttons, lock, CE mode) on the right, oldest first, more loading as you scroll.
+  Filter by window (1 h – 14 d), robot category, one robot, event type and code / action text;
+  **Export** saves VOS's xlsx export to Downloads. **Robot timeline →** on an event opens that
+  robot's timeline with the event's time marked.
+- Pick a robot to see its Error History on a timeline (**Events** shows its event trace for the
+  same window): one lane per error code
+  (in order of first occurrence), a bar from each error's start to its end (red: still active), and
+  how many errors started per interval on top. Pick a window of 1 h – 7 d and move it with ◀ ▶ or
+  the end-time field; hover for details, click a bar for its error log. **List** shows the same
+  errors as a table. VOS can't filter by time, so the app pages back from the newest error to the
+  window's start (up to 5,000 errors) and keeps those pages for 2 minutes; **Refresh** reloads.
+- **Timeline** in a dump's VOS panel opens that robot's timeline around the dump, with its
+  collection time marked.
+- **Error log** (on the VOS errors page and on each row of the dump panel) downloads the log VOS
+  captured one minute after the error (program log, original images, system log, basic info) into
+  your Downloads folder, the same as **Download log** in VOS's Robot Logs app. VOS keeps these while
+  its disk has room. **Add to library** extracts the zip into the log library, so it shows up under
+  Log dumps if it contains robot logs. Errors fetched before this feature have no error-log id:
+  **Refresh** the dump panel to get the buttons.
+- **Download logs** on a *Fault started* event (All robots and a robot's **Events**) downloads the
+  robot's own logs around the fault, the same as **Download** in VOS's Robot Logs app: pick the
+  time (default: the fault's start), 1 – 15 min before and after (default 15) and the modules
+  (program logs, robot basic info, system logs; all by default, image modules marked). VOS collects
+  the logs from the robot first, so the robot must be online and the download can take minutes to
+  start; the zip is saved to Downloads.
 - Errors from *hours before collection* (setting, default 2 h) until 10 min after are "around the
   collection": listed first and added to the agent's system prompt. The app caches ±24 h more
   around that, in case the VOS clock is in another time zone.

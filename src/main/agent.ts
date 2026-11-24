@@ -11,7 +11,7 @@ import {
   type RobotType,
   type Settings
 } from '../shared/types'
-import { AGY_RULE_FILE_LIMIT, AgyConverter, agyArgs, agyInput, agySessionSettings } from './agy'
+import { AGY_RULE_FILE_LIMIT, agyArgs, AgyConverter, agyInput, agySessionSettings } from './agy'
 import { getDump } from './library'
 import { effectiveTypeId, getRobotTypes } from './robotTypes'
 import { getSettings } from './settings'

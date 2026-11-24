@@ -1,0 +1,154 @@
+import { useSyncExternalStore } from 'react'
+import { AlertTriangle, Check, Download, FolderInput, FolderOpen, Loader2 } from 'lucide-react'
+import type { VosFault, VosRobot } from '../../../shared/types'
+import { errorLogKey } from '../../../shared/vos'
+import { api } from '../lib/hooks'
+import { formatBytes } from '../lib/format'
+import { cx } from '../lib/cls'
+
+// Error-log downloads, shared by the VOS errors page and the dump panel. Kept at module level so a
+// download keeps its state while you switch pages (not across restarts: the file stays in Downloads).
+
+type DownloadState =
+  | { status: 'running'; got: number; total: number }
+  | { status: 'done'; file: string; bytes: number; added?: boolean }
+  | { status: 'error'; error: string }
+
+const states = new Map<string, DownloadState>()
+const listeners = new Set<() => void>()
+
+function set(key: string, s: DownloadState): void {
+  states.set(key, s)
+  listeners.forEach((l) => l())
+}
+
+api.on('vos:download', (key, got, total) => {
+  const s = states.get(key as string)
+  if (s?.status === 'running')
+    set(key as string, { ...s, got: got as number, total: total as number })
+})
+
+function subscribe(l: () => void): () => void {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
+const ipcError = (e: unknown): string =>
+  (e instanceof Error ? e.message : String(e)).replace(
+    /^Error invoking remote method '[^']+': (Error: )?/,
+    ''
+  )
+
+async function start(robot: VosRobot, fault: VosFault): Promise<void> {
+  const key = errorLogKey(robot.vin, fault)
+  if (states.get(key)?.status === 'running') return
+  set(key, { status: 'running', got: 0, total: 0 })
+  try {
+    set(key, { status: 'done', ...(await api.vosDownloadErrorLog({ robot, fault })) })
+  } catch (e) {
+    set(key, { status: 'error', error: ipcError(e) })
+  }
+}
+
+const TIP =
+  'Download the error log VOS captured one minute after this error (program log, original images, ' +
+  'system log, basic info) to your Downloads folder. VOS keeps these while its disk has room.'
+
+/**
+ * "Error log" download for one fault: idle → progress → Show / Add to library. Renders nothing for
+ * rows VOS has no error log for. `compact` shows icons only (dump panel).
+ */
+export default function ErrorLogButton({
+  robot,
+  fault,
+  compact
+}: {
+  robot: VosRobot
+  fault: VosFault
+  compact?: boolean
+}): React.JSX.Element | null {
+  const key = errorLogKey(robot.vin, fault)
+  const s = useSyncExternalStore(subscribe, () => states.get(key))
+  if (fault.logId === undefined) return null
+
+  // inside the dump panel's <label> rows: don't let a click toggle the row's checkbox
+  const act =
+    (fn: () => void) =>
+    (e: React.MouseEvent): void => {
+      e.preventDefault()
+      e.stopPropagation()
+      fn()
+    }
+  const btn = 'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] whitespace-nowrap'
+
+  if (s?.status === 'running') {
+    const pct = s.total ? Math.min(99, Math.floor((s.got / s.total) * 100)) : null
+    return (
+      <span className={cx(btn, 'text-slate-400')} title="Downloading the error log from VOS">
+        <Loader2 size={12} className="animate-spin" />
+        {pct !== null ? `${pct}%` : s.got ? formatBytes(s.got) : compact ? '' : 'Starting…'}
+      </span>
+    )
+  }
+
+  if (s?.status === 'done') {
+    return (
+      <span className="inline-flex items-center gap-0.5">
+        <span
+          className={cx(btn, 'px-0.5 text-emerald-400')}
+          title={`Saved ${s.file} (${formatBytes(s.bytes)})`}
+        >
+          <Check size={12} />
+        </span>
+        <button
+          className={cx(btn, 'text-sky-400 hover:bg-slate-800')}
+          title={`Show ${s.file} in its folder`}
+          onClick={act(() => void api.showItem(s.file))}
+        >
+          <FolderOpen size={12} />
+          {!compact && 'Show'}
+        </button>
+        <button
+          className={cx(btn, 'text-sky-400 hover:bg-slate-800 disabled:text-slate-500')}
+          disabled={s.added}
+          title={
+            s.added
+              ? 'Being extracted into the log library: it shows up under Log dumps if it contains robot logs'
+              : 'Extract it into the log library to analyze it (shows up under Log dumps if it contains robot logs)'
+          }
+          onClick={act(() => {
+            set(key, { ...s, added: true })
+            void api.importPaths([s.file])
+          })}
+        >
+          <FolderInput size={12} />
+          {!compact && (s.added ? 'Added' : 'Add to library')}
+        </button>
+      </span>
+    )
+  }
+
+  const failed = s?.status === 'error'
+  const button = (
+    <button
+      className={cx(
+        btn,
+        failed ? 'text-rose-300 hover:bg-rose-950/50' : 'text-sky-400 hover:bg-slate-800'
+      )}
+      title={failed ? `${s.error}\n\nClick to try again.` : TIP}
+      onClick={act(() => void start(robot, fault))}
+    >
+      {failed ? <AlertTriangle size={12} /> : <Download size={12} />}
+      {!compact && (failed ? 'Retry' : 'Error log')}
+    </button>
+  )
+  if (!failed || compact) return button
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1">
+      {button}
+      <span className="max-w-56 truncate text-[11px] text-rose-300/80 selectable" title={s.error}>
+        {s.error}
+      </span>
+    </span>
+  )
+}

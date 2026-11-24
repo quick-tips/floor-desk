@@ -1,5 +1,12 @@
 import { useMemo, useState } from 'react'
-import { Bot, FolderTree, ScrollText, Settings as SettingsIcon, Sparkles } from 'lucide-react'
+import {
+  Bot,
+  FolderTree,
+  History,
+  ScrollText,
+  Settings as SettingsIcon,
+  Sparkles
+} from 'lucide-react'
 import { PromptProvider } from './components/ui'
 import { cx } from './lib/cls'
 import { AnalysisPrefill, NavCtx, Route } from './lib/nav'
@@ -11,9 +18,11 @@ import SkillsPage from './pages/SkillsPage'
 import RobotTypesPage from './pages/RobotTypesPage'
 import SettingsPage from './pages/SettingsPage'
 import NewAnalysisModal from './pages/NewAnalysisModal'
+import VosErrorsPage from './pages/VosErrorsPage'
 
 const NAV: { page: Route['page']; label: string; icon: React.ReactNode }[] = [
   { page: 'logs', label: 'Log dumps', icon: <FolderTree size={18} /> },
+  { page: 'vos', label: 'VOS errors', icon: <History size={18} /> },
   { page: 'analyses', label: 'Analyses', icon: <ScrollText size={18} /> },
   { page: 'skills', label: 'Skills', icon: <Sparkles size={18} /> },
   { page: 'robots', label: 'Robot types', icon: <Bot size={18} /> },
@@ -90,6 +99,13 @@ function App(): React.JSX.Element {
           </aside>
           <main className="min-w-0 flex-1">
             {route.page === 'logs' && <LogsPage dumpId={route.dumpId} />}
+            {route.page === 'vos' && (
+              <VosErrorsPage
+                key={`${route.robot?.vin ?? ''}|${route.at ?? ''}`}
+                robot={route.robot}
+                at={route.at}
+              />
+            )}
             {route.page === 'analyses' && <AnalysesPage analysisId={route.analysisId} />}
             {route.page === 'skills' && <SkillsPage skillId={route.skillId} />}
             {route.page === 'robots' && (

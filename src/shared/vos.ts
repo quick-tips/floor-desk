@@ -5,7 +5,7 @@
 // converters below treat a wall time as if it were UTC, so differences come out right without
 // involving this machine's time zone.
 
-import type { VosFault } from './types'
+import type { VosFault } from "./types";
 
 /** Minutes after the collection time still counted as "around the collection". */
 export const VOS_AFTER_MINUTES = 10
@@ -27,6 +27,33 @@ export function wallToMs(s?: string | null): number | null {
     +(m[6] ?? 0),
     +(m[7] ?? '0').padEnd(3, '0')
   )
+}
+
+/** This machine's local clock reading of a Date, in wallToMs's scale. */
+export function wallMsOf(d: Date): number {
+  return Date.UTC(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate(),
+    d.getHours(),
+    d.getMinutes(),
+    d.getSeconds(),
+    d.getMilliseconds()
+  )
+}
+
+/** Inverse of wallMsOf: a wall time (this machine's local clock) -> epoch ms. */
+export function epochOfWall(ms: number): number {
+  const d = new Date(ms)
+  return new Date(
+    d.getUTCFullYear(),
+    d.getUTCMonth(),
+    d.getUTCDate(),
+    d.getUTCHours(),
+    d.getUTCMinutes(),
+    d.getUTCSeconds(),
+    d.getUTCMilliseconds()
+  ).getTime()
 }
 
 /** Milliseconds from wallToMs -> "YYYY-MM-DD HH:mm:ss". */
@@ -59,6 +86,11 @@ export function faultsInWindow(faults: VosFault[], w: FaultWindow): VosFault[] {
     const span = faultSpan(f)
     return span !== null && span[0] <= w.to && span[1] >= w.from
   })
+}
+
+/** Identifies one error-log download (progress events and the renderer's download list). */
+export function errorLogKey(vin: string, f: VosFault): string {
+  return `${vin}|${f.logId ?? ''}`
 }
 
 export function faultStateLabel(state: number | null): string {

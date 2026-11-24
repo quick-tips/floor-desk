@@ -1,7 +1,17 @@
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { promises as fsp } from 'fs'
 import { join } from 'path'
-import type { AgentKind, RobotType, Settings, VosConnectionInput } from '../shared/types'
+import type {
+  AgentKind,
+  RobotType,
+  Settings,
+  VosConnectionInput,
+  VosErrorLogRequest,
+  VosErrorRangeQuery,
+  VosEventQuery,
+  VosLogTarget,
+  VosRobotLogRequest
+} from '../shared/types'
 import * as agent from './agent'
 import * as library from './library'
 import * as robotTypes from './robotTypes'
@@ -97,6 +107,14 @@ export function registerIpc(): void {
     const err = await shell.openPath(vos.rawResponseFile(dumpId))
     if (err) throw new Error(err)
   })
+  h('vos:robots', (_e, keyword: string) => vos.listRobots(keyword))
+  h('vos:errorRange', (_e, q: VosErrorRangeQuery) => vos.getErrorRange(q))
+  h('vos:downloadErrorLog', (_e, req: VosErrorLogRequest) => vos.downloadErrorLog(req))
+  h('vos:fleetRobots', () => vos.listFleetRobots())
+  h('vos:events', (_e, q: VosEventQuery) => vos.getEvents(q))
+  h('vos:exportEvents', (_e, q: VosEventQuery) => vos.exportEvents(q))
+  h('vos:logModules', (_e, t: VosLogTarget) => vos.getLogModules(t))
+  h('vos:downloadRobotLogs', (_e, req: VosRobotLogRequest) => vos.downloadRobotLogs(req))
 
   // ---- robot types
   h('robotTypes:get', () => robotTypes.getRobotTypes())
