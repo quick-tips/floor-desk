@@ -9,6 +9,8 @@ files:
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  # Claude Code's instructions for this repo, a developer's own among them: not part of the app.
+  - '!{CLAUDE.md,CLAUDE.local.md,.claude/**}'
   # The Agent SDK's platform packages each hold a copy of Claude Code (~370 MB): the app asks the
   # Claude Code installed on the machine, so none is shipped.
   - '!node_modules/@anthropic-ai/claude-agent-sdk-*{,/**}'

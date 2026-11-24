@@ -1,4 +1,4 @@
-import type { AgentModel } from '../../../shared/types'
+import type { AgentModel } from "../../../shared/types";
 
 /** The levels `--effort` takes, lowest first: what is offered before an agent has listed its models. */
 export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']

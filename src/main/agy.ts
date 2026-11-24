@@ -9,9 +9,9 @@
 // The converter below turns these into the Claude Code stream-json shapes the app already stores
 // and renders (system/init, assistant text + tool_use, user tool_result, result, stream_event).
 
-import { randomUUID } from 'crypto'
-import { realpathSync } from 'fs'
-import type { AnalysisEvent } from '../shared/types'
+import { randomUUID } from "crypto";
+import { realpathSync } from "fs";
+import type { AnalysisEvent } from "../shared/types";
 
 /** agy reads its rules from AGENTS.md; it truncates a rule file above this size. */
 export const AGY_RULE_FILE_LIMIT = 24_000
