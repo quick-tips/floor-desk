@@ -47,11 +47,11 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
 
   return (
     <div className="flex h-full">
-      <section className="flex w-80 shrink-0 flex-col border-r border-slate-800">
-        <header className="space-y-2 border-b border-slate-800 p-3">
+      <section className="flex w-80 shrink-0 flex-col border-r border-gray-200">
+        <header className="space-y-2 border-b border-gray-200 p-3">
           <h1 className="text-lg font-semibold">Analyses</h1>
           <div className="relative">
-            <Search size={14} className="absolute left-2.5 top-2.5 text-slate-500" />
+            <Search size={14} className="absolute left-2.5 top-2.5 text-gray-500" />
             <input
               className={cx(inputCls, 'pl-8')}
               placeholder="Search…"
@@ -62,9 +62,12 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {filtered.length === 0 && (
-            <p className="p-4 text-sm text-slate-500">
+            <p className="p-4 text-sm text-gray-500">
               No analyses yet. Open a dump on the{' '}
-              <button className="text-sky-400 hover:underline" onClick={() => go({ page: 'logs' })}>
+              <button
+                className="text-brand-600 hover:underline"
+                onClick={() => go({ page: 'logs' })}
+              >
                 Log dumps
               </button>{' '}
               page and click <b>New analysis</b>.
@@ -75,16 +78,16 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
               key={a.id}
               onClick={() => go({ page: 'analyses', analysisId: a.id })}
               className={cx(
-                'block w-full border-b border-slate-800/70 px-3 py-2.5 text-left',
-                a.id === analysisId ? 'bg-sky-950/40' : 'hover:bg-slate-900'
+                'block w-full border-b border-gray-200 px-3 py-2.5 text-left',
+                a.id === analysisId ? 'bg-brand-50' : 'hover:bg-gray-100'
               )}
             >
               <div className="flex items-center gap-2">
                 <StatusDot status={a.status} />
-                <span className="flex-1 truncate text-sm text-slate-100">{a.title}</span>
-                {a.hasReport && <FileText size={13} className="text-emerald-400" />}
+                <span className="flex-1 truncate text-sm text-gray-800">{a.title}</span>
+                {a.hasReport && <FileText size={13} className="text-green-600" />}
               </div>
-              <div className="mt-0.5 flex gap-2 pl-4 text-xs text-slate-500">
+              <div className="mt-0.5 flex gap-2 pl-4 text-xs text-gray-500">
                 <span className="truncate font-mono">{a.dumpName}</span>
                 <span className="ml-auto shrink-0">{timeAgo(a.createdAt)}</span>
               </div>
@@ -186,13 +189,13 @@ function AnalysisView({ meta }: { meta: AnalysisMeta }): React.JSX.Element {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="border-b border-slate-800 px-5 py-3">
+      <header className="border-b border-gray-200 px-5 py-3">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <h2 className="truncate text-lg font-semibold">{meta.title}</h2>
               <button
-                className="text-slate-500 hover:text-slate-200"
+                className="text-gray-500 hover:text-gray-800"
                 title="Rename"
                 onClick={async () => {
                   const t = await prompt('Rename analysis', {
@@ -205,10 +208,10 @@ function AnalysisView({ meta }: { meta: AnalysisMeta }): React.JSX.Element {
                 <Pencil size={14} />
               </button>
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-600">
               <StatusBadge status={meta.status} />
               <button
-                className="font-mono text-sky-400 hover:underline"
+                className="font-mono text-brand-600 hover:underline"
                 onClick={() => go({ page: 'logs', dumpId: meta.dumpId })}
               >
                 {meta.dumpName}
@@ -275,16 +278,16 @@ function AnalysisView({ meta }: { meta: AnalysisMeta }): React.JSX.Element {
             icon={<FileText size={14} />}
           >
             Report{' '}
-            {report !== null && <span className="ml-1 h-1.5 w-1.5 rounded-full bg-emerald-400" />}
+            {report !== null && <span className="ml-1 h-1.5 w-1.5 rounded-full bg-green-500" />}
           </TabButton>
           <div className="flex-1" />
           {meta.agent === 'agy' ? (
-            <div className="self-center text-xs text-slate-500" title="agy does not report a cost">
+            <div className="self-center text-xs text-gray-500" title="agy does not report a cost">
               {meta.turns} turns · {formatDuration(meta.durationMs)}
             </div>
           ) : (
             <div
-              className="self-center text-xs text-slate-500"
+              className="self-center text-xs text-gray-500"
               title="Cost as reported by Claude Code (API-equivalent when on a subscription plan)"
             >
               {meta.turns} turns · {formatDuration(meta.durationMs)} · {formatCost(meta.costUsd)}
@@ -313,14 +316,14 @@ function AnalysisView({ meta }: { meta: AnalysisMeta }): React.JSX.Element {
                 </div>
               )}
               {running && (
-                <div className="flex items-center gap-2 text-sm text-slate-400">
-                  <Loader2 size={14} className="animate-spin text-sky-400" />
+                <div className="flex items-center gap-2 text-sm text-gray-600">
+                  <Loader2 size={14} className="animate-spin text-brand-600" />
                   {liveTool ? `Calling ${liveTool}…` : liveText ? 'Writing…' : 'Working…'}
                 </div>
               )}
             </div>
           </div>
-          <div className="border-t border-slate-800 px-5 py-3">
+          <div className="border-t border-gray-200 px-5 py-3">
             <div className="mx-auto flex max-w-4xl gap-2">
               <textarea
                 className={cx(inputCls, 'h-16 resize-none')}
@@ -350,7 +353,7 @@ function AnalysisView({ meta }: { meta: AnalysisMeta }): React.JSX.Element {
               </Button>
             </div>
             {sendError && (
-              <p className="mx-auto mt-1 max-w-4xl text-xs text-rose-300">{sendError}</p>
+              <p className="mx-auto mt-1 max-w-4xl text-xs text-red-600">{sendError}</p>
             )}
           </div>
         </>
@@ -399,7 +402,7 @@ function TabButton({
       onClick={onClick}
       className={cx(
         'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm',
-        active ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
+        active ? 'bg-brand-50 text-brand-600' : 'text-gray-600 hover:text-gray-800'
       )}
     >
       {icon}
@@ -410,10 +413,10 @@ function TabButton({
 
 function StatusBadge({ status }: { status: AnalysisMeta['status'] }): React.JSX.Element {
   const map = {
-    running: ['#38bdf8', 'Running'],
-    done: ['#34d399', 'Done'],
-    error: ['#fb7185', 'Error'],
-    stopped: ['#fbbf24', 'Stopped']
+    running: ['#1677ff', 'Running'],
+    done: ['#52c41a', 'Done'],
+    error: ['#ff4d4f', 'Error'],
+    stopped: ['#faad14', 'Stopped']
   } as const
   const [color, label] = map[status]
   return <Badge color={color}>{label}</Badge>
@@ -423,16 +426,16 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
   switch (item.kind) {
     case 'user':
       return (
-        <div className="rounded-lg border border-sky-900/60 bg-sky-950/30 px-4 py-3">
-          <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-sky-400">
+        <div className="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3">
+          <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-brand-600">
             You
           </div>
-          <div className="selectable whitespace-pre-wrap text-sm text-slate-100">{item.text}</div>
+          <div className="selectable whitespace-pre-wrap text-sm text-gray-800">{item.text}</div>
         </div>
       )
     case 'text':
       return (
-        <div className={cx(item.nested && 'ml-6 border-l border-slate-800 pl-3 opacity-80')}>
+        <div className={cx(item.nested && 'ml-6 border-l border-gray-200 pl-3 opacity-80')}>
           <Markdown text={item.text} />
         </div>
       )
@@ -440,19 +443,19 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
       return <ToolRow item={item} />
     case 'skill-loaded':
       return (
-        <details className="text-xs text-slate-500">
+        <details className="text-xs text-gray-500">
           <summary className="flex cursor-pointer items-center gap-1.5">
-            <Sparkles size={12} className="text-sky-400" />
+            <Sparkles size={12} className="text-brand-600" />
             Skill instructions loaded
           </summary>
-          <pre className="selectable mt-1 max-h-72 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-2">
+          <pre className="selectable mt-1 max-h-72 overflow-auto whitespace-pre-wrap rounded bg-gray-50 p-2">
             {item.text}
           </pre>
         </details>
       )
     case 'init':
       return (
-        <div className="text-xs text-slate-500">
+        <div className="text-xs text-gray-500">
           Session started · {item.model}
           {item.skills.length > 0 && (
             <>
@@ -468,7 +471,7 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
         <div
           className={cx(
             'flex items-center gap-2 text-xs',
-            item.isError ? 'text-rose-300' : 'text-slate-500'
+            item.isError ? 'text-red-600' : 'text-gray-500'
           )}
         >
           {item.isError && <AlertTriangle size={13} />}
@@ -481,7 +484,7 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
       )
     case 'error':
       return (
-        <div className="selectable flex gap-2 rounded-md border border-rose-900 bg-rose-950/40 px-3 py-2 text-sm text-rose-200">
+        <div className="selectable flex gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           <AlertTriangle size={15} className="mt-0.5 shrink-0" />
           <pre className="whitespace-pre-wrap font-sans">{item.text}</pre>
         </div>
@@ -534,7 +537,7 @@ function ToolRow({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> }):
     <div
       className={cx(
         'rounded-md border text-sm',
-        isErr ? 'border-rose-900/70' : 'border-slate-800',
+        isErr ? 'border-red-200' : 'border-gray-200',
         item.nested && 'ml-6'
       )}
     >
@@ -544,22 +547,22 @@ function ToolRow({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> }):
       >
         <ChevronRight
           size={13}
-          className={cx('shrink-0 text-slate-500 transition-transform', open && 'rotate-90')}
+          className={cx('shrink-0 text-gray-500 transition-transform', open && 'rotate-90')}
         />
-        <span className={cx('shrink-0', isErr ? 'text-rose-400' : 'text-sky-400')}>
+        <span className={cx('shrink-0', isErr ? 'text-red-500' : 'text-brand-600')}>
           {toolIcon(item.name)}
         </span>
-        <span className="shrink-0 font-medium text-slate-200">{item.name}</span>
-        <span className="min-w-0 flex-1 truncate font-mono text-xs text-slate-400">
+        <span className="shrink-0 font-medium text-gray-800">{item.name}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-xs text-gray-600">
           {toolSummary(item.name, item.input)}
         </span>
-        {pending && <Loader2 size={13} className="shrink-0 animate-spin text-slate-500" />}
+        {pending && <Loader2 size={13} className="shrink-0 animate-spin text-gray-500" />}
         {hasImages && <Badge>{item.result!.images.length} image(s)</Badge>}
       </button>
       {hasImages && !open && <ImageStrip result={item.result!} />}
       {open && (
-        <div className="space-y-2 border-t border-slate-800 px-3 py-2">
-          <pre className="selectable max-h-60 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-2 font-mono text-xs text-slate-300">
+        <div className="space-y-2 border-t border-gray-200 px-3 py-2">
+          <pre className="selectable max-h-60 overflow-auto whitespace-pre-wrap rounded bg-gray-50 p-2 font-mono text-xs text-gray-700">
             {JSON.stringify(item.input, null, 2)}
           </pre>
           {item.result && <ResultBody result={item.result} />}
@@ -576,7 +579,7 @@ function ImageStrip({ result }: { result: ToolResult }): React.JSX.Element {
         <img
           key={i}
           src={`data:${img.mediaType};base64,${img.data}`}
-          className="max-h-48 rounded border border-slate-800"
+          className="max-h-48 rounded border border-gray-200"
         />
       ))}
     </div>
@@ -592,14 +595,14 @@ function ResultBody({ result }: { result: ToolResult }): React.JSX.Element {
       {result.text && (
         <pre
           className={cx(
-            'selectable max-h-96 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-2 font-mono text-xs',
-            result.isError ? 'text-rose-300' : 'text-slate-400'
+            'selectable max-h-96 overflow-auto whitespace-pre-wrap rounded bg-gray-50 p-2 font-mono text-xs',
+            result.isError ? 'text-red-600' : 'text-gray-600'
           )}
         >
           {text}
           {!full && result.text.length > LIMIT && (
             <button
-              className="mt-1 block text-sky-400 hover:underline"
+              className="mt-1 block text-brand-600 hover:underline"
               onClick={() => setFull(true)}
             >
               Show all ({result.text.length.toLocaleString()} chars)

@@ -33,7 +33,7 @@ export function CodeEditor({
     <CodeMirror
       value={value}
       onChange={onChange}
-      theme="dark"
+      theme="light"
       height="100%"
       className="h-full"
       readOnly={readOnly}

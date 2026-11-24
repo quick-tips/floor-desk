@@ -9,8 +9,8 @@ import { cx } from '../lib/cls'
 
 export const COLOR_CLEARED = '#3987e5'
 export const COLOR_ACTIVE = '#e66767'
-export const COLOR_DENSITY = '#64748b'
-const SURFACE = '#020617' // slate-950, the page behind the chart: the 2px ring around marks
+export const COLOR_DENSITY = '#a3a3a3'
+const SURFACE = '#ffffff' // the page behind the chart: the 2px ring around marks
 
 const LABEL_W = 176
 const AXIS_H = 30
@@ -207,27 +207,27 @@ export default function ErrorTimeline({
       }}
     >
       {/* time axis */}
-      <div className="sticky top-0 z-20 flex bg-slate-950" style={{ height: AXIS_H }}>
+      <div className="sticky top-0 z-20 flex bg-white" style={{ height: AXIS_H }}>
         <div
-          className="flex shrink-0 items-end px-3 pb-1 text-[11px] text-slate-500"
+          className="flex shrink-0 items-end px-3 pb-1 text-[11px] text-gray-500"
           style={{ width: LABEL_W }}
         >
           {lanes.length} error code{lanes.length === 1 ? '' : 's'}
         </div>
-        <div ref={plotRef} className="relative mr-4 flex-1 border-b border-slate-700 tabular-nums">
+        <div ref={plotRef} className="relative mr-4 flex-1 border-b border-gray-300 tabular-nums">
           {ticks.map((k) => (
             <div
               key={k.t}
-              className="absolute bottom-1 -translate-x-1/2 whitespace-nowrap text-center text-[10px] leading-tight text-slate-500"
+              className="absolute bottom-1 -translate-x-1/2 whitespace-nowrap text-center text-[10px] leading-tight text-gray-500"
               style={{ left: x(k.t) }}
             >
-              {k.day && <div className="text-slate-400">{k.day}</div>}
+              {k.day && <div className="text-gray-600">{k.day}</div>}
               {k.label}
             </div>
           ))}
           {hoverT !== null && (
             <div
-              className="absolute bottom-0.5 z-10 -translate-x-1/2 whitespace-nowrap rounded bg-slate-200 px-1 text-[10px] font-medium text-slate-900"
+              className="absolute bottom-0.5 z-10 -translate-x-1/2 whitespace-nowrap rounded bg-gray-800 px-1 text-[10px] font-medium text-white"
               style={{ left: hoverX ?? 0 }}
             >
               {msToWall(hoverT).slice(span > DAY ? 5 : 11, 19)}
@@ -246,21 +246,21 @@ export default function ErrorTimeline({
           {ticks.map((k) => (
             <div
               key={k.t}
-              className="absolute inset-y-0 w-px bg-slate-800/70"
+              className="absolute inset-y-0 w-px bg-gray-100"
               style={{ left: x(k.t) }}
             />
           ))}
         </div>
 
         {/* errors started per bucket */}
-        <div className="relative flex border-b border-slate-800" style={{ height: DENSITY_H }}>
+        <div className="relative flex border-b border-gray-200" style={{ height: DENSITY_H }}>
           <div
             className="flex shrink-0 flex-col justify-center px-3 text-[11px] leading-tight"
             style={{ width: LABEL_W }}
           >
-            <span className="text-slate-300">Errors started</span>
+            <span className="text-gray-700">Errors started</span>
             {buckets.step > 0 && (
-              <span className="text-slate-500">
+              <span className="text-gray-500">
                 per {durationText(buckets.step).replace(/ 0 (s|min|h)$/, '')}
               </span>
             )}
@@ -291,7 +291,7 @@ export default function ErrorTimeline({
               )
             })}
             {buckets.max > 0 && (
-              <span className="absolute right-0 top-0.5 text-[10px] text-slate-500 tabular-nums">
+              <span className="absolute right-0 top-0.5 text-[10px] text-gray-500 tabular-nums">
                 max {buckets.max}
               </span>
             )}
@@ -302,7 +302,7 @@ export default function ErrorTimeline({
         {lanes.map((l) => (
           <div
             key={l.code}
-            className="relative flex border-b border-slate-900"
+            className="relative flex border-b border-gray-100"
             style={{ height: LANE_H }}
           >
             <div
@@ -310,8 +310,8 @@ export default function ErrorTimeline({
               style={{ width: LABEL_W }}
               title={`${l.code}${l.desc ? `\n${l.desc}` : ''}`}
             >
-              <span className="truncate font-mono text-slate-200">{l.code}</span>
-              <span className="shrink-0 text-[11px] text-slate-500 tabular-nums">
+              <span className="truncate font-mono text-gray-800">{l.code}</span>
+              <span className="shrink-0 text-[11px] text-gray-500 tabular-nums">
                 ×{l.items.length}
               </span>
             </div>
@@ -346,7 +346,7 @@ export default function ErrorTimeline({
                         dot ? 'rounded-full' : 'rounded-[4px]',
                         !dot && p.start < from && 'rounded-l-none',
                         !dot && p.end > to && 'rounded-r-none',
-                        isSel && 'outline-2 outline-offset-2 outline-slate-100'
+                        isSel && 'outline-2 outline-offset-2 outline-gray-800'
                       )}
                       style={{
                         left: pad,
@@ -371,20 +371,23 @@ export default function ErrorTimeline({
           aria-hidden
         >
           {marker && marker.at >= from && marker.at <= to && (
-            <div className="absolute inset-y-0 w-0.5 bg-sky-400" style={{ left: x(marker.at) - 1 }}>
-              <span className="absolute -top-px left-1 whitespace-nowrap rounded bg-sky-950 px-1 text-[10px] text-sky-200">
+            <div
+              className="absolute inset-y-0 w-0.5 bg-brand-500"
+              style={{ left: x(marker.at) - 1 }}
+            >
+              <span className="absolute -top-px left-1 whitespace-nowrap rounded bg-brand-50 px-1 text-[10px] text-brand-700">
                 {marker.label}
               </span>
             </div>
           )}
           {hoverX !== null && (
-            <div className="absolute inset-y-0 w-px bg-slate-300/60" style={{ left: hoverX }} />
+            <div className="absolute inset-y-0 w-px bg-gray-500/50" style={{ left: hoverX }} />
           )}
         </div>
       </div>
 
       {placedCount === 0 && (
-        <p className="px-3 py-4 text-sm text-slate-500">No errors with a start time here.</p>
+        <p className="px-3 py-4 text-sm text-gray-500">No errors with a start time here.</p>
       )}
 
       {tip && (
@@ -410,17 +413,17 @@ function Tooltip({
   return (
     <div
       className={cx(
-        'pointer-events-none absolute z-30 rounded-md border border-slate-700 bg-slate-900/95 px-2.5 py-2 text-xs shadow-xl',
+        'pointer-events-none absolute z-30 rounded-md border border-gray-300 bg-white px-2.5 py-2 text-xs shadow-xl',
         up && '-translate-y-full'
       )}
       style={{ left, top: up ? tip.y - 14 : tip.y + 14, width: W }}
     >
       {tip.kind === 'bucket' ? (
         <>
-          <div className="font-semibold text-slate-100 tabular-nums">
+          <div className="font-semibold text-gray-800 tabular-nums">
             {tip.count} error{tip.count === 1 ? '' : 's'} started
           </div>
-          <div className="text-slate-400 tabular-nums">
+          <div className="text-gray-600 tabular-nums">
             {msToWall(tip.from).slice(5, 16)} – {msToWall(tip.to).slice(11, 16)}
           </div>
         </>
@@ -436,10 +439,10 @@ function FaultTip({ p }: { p: Placed }): React.JSX.Element {
   const state = faultStateLabel(f.state)
   return (
     <>
-      <div className="font-semibold text-slate-100 tabular-nums">
+      <div className="font-semibold text-gray-800 tabular-nums">
         {when(f.startTime)} → {p.active ? 'still active' : when(f.endTime, f.startTime)}
       </div>
-      <div className="text-slate-400">
+      <div className="text-gray-600">
         {f.duration || durationText(p.end - p.start)}
         {p.active && ' so far'}
       </div>
@@ -448,22 +451,22 @@ function FaultTip({ p }: { p: Placed }): React.JSX.Element {
           className="h-0.5 w-3 shrink-0 rounded"
           style={{ background: p.active ? COLOR_ACTIVE : COLOR_CLEARED }}
         />
-        <span className="font-mono text-slate-200">{f.code || '(no code)'}</span>
+        <span className="font-mono text-gray-800">{f.code || '(no code)'}</span>
         {f.level && (
-          <span className="rounded bg-slate-800 px-1 text-[10px] text-slate-300">
+          <span className="rounded bg-gray-100 px-1 text-[10px] text-gray-700">
             {/^\d+$/.test(f.level) ? `L${f.level}` : f.level}
           </span>
         )}
         {state && (
-          <span className="flex items-center gap-1 text-slate-400">
+          <span className="flex items-center gap-1 text-gray-600">
             {p.active && <AlertTriangle size={11} />}
             {state}
           </span>
         )}
       </div>
-      {f.desc && <div className="mt-1 text-slate-300">{f.desc}</div>}
-      {f.x && f.y && <div className="mt-0.5 text-slate-500">at {`${f.x}, ${f.y}`}</div>}
-      <div className="mt-1.5 text-[11px] text-slate-500">
+      {f.desc && <div className="mt-1 text-gray-700">{f.desc}</div>}
+      {f.x && f.y && <div className="mt-0.5 text-gray-500">at {`${f.x}, ${f.y}`}</div>}
+      <div className="mt-1.5 text-[11px] text-gray-500">
         Click for details{f.logId !== undefined ? ' and the error log' : ''}.
       </div>
     </>
@@ -473,7 +476,7 @@ function FaultTip({ p }: { p: Placed }): React.JSX.Element {
 /** Legend for the timeline's marks; `marker` names the marked time (e.g. "dump collected"). */
 export function TimelineLegend({ marker }: { marker?: string }): React.JSX.Element {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-600">
       <span className="flex items-center gap-1.5">
         <span className="h-2.5 w-4 rounded-[3px]" style={{ background: COLOR_CLEARED }} />
         Error (start → end)
@@ -489,7 +492,7 @@ export function TimelineLegend({ marker }: { marker?: string }): React.JSX.Eleme
       </span>
       {marker && (
         <span className="flex items-center gap-1.5">
-          <span className="h-3 w-0.5 bg-sky-400" />
+          <span className="h-3 w-0.5 bg-brand-500" />
           {marker[0].toUpperCase() + marker.slice(1)}
         </span>
       )}

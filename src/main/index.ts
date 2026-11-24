@@ -21,7 +21,7 @@ function createWindow(): void {
     minHeight: 640,
     show: false,
     title: 'Robot Log Analyzer',
-    backgroundColor: '#0b1120',
+    backgroundColor: '#ffffff',
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {

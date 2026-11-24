@@ -29,8 +29,6 @@ export interface Settings {
   copyOnImport: boolean
   /** Extract archives found in watched folders that have no extracted sibling folder. */
   autoExtractWatched: boolean
-  /** Optional --max-budget-usd per turn. */
-  maxBudgetUsd: number | null
   /** Absolute path to the Antigravity CLI (agy) executable. */
   agyPath: string
   /** Model id passed to agy --model (see `agy models`). Empty = agy's configured model. */

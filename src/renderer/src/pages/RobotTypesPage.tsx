@@ -61,8 +61,8 @@ export default function RobotTypesPage({
 
   return (
     <div className="flex h-full">
-      <section className="flex w-72 shrink-0 flex-col border-r border-slate-800">
-        <header className="space-y-2 border-b border-slate-800 p-3">
+      <section className="flex w-72 shrink-0 flex-col border-r border-gray-200">
+        <header className="space-y-2 border-b border-gray-200 p-3">
           <h1 className="text-lg font-semibold">Robot types</h1>
           <Button
             size="sm"
@@ -79,34 +79,34 @@ export default function RobotTypesPage({
               key={t.id}
               onClick={() => go({ page: 'robots', typeId: t.id })}
               className={cx(
-                'block w-full border-b border-slate-800/70 px-3 py-2.5 text-left',
-                selected?.id === t.id && typeId !== 'new' ? 'bg-sky-950/40' : 'hover:bg-slate-900'
+                'block w-full border-b border-gray-200 px-3 py-2.5 text-left',
+                selected?.id === t.id && typeId !== 'new' ? 'bg-brand-50' : 'hover:bg-gray-100'
               )}
             >
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-full" style={{ background: t.color }} />
-                <span className="flex-1 truncate text-sm text-slate-100">{t.name}</span>
-                <span className="text-xs text-slate-500">
+                <span className="flex-1 truncate text-sm text-gray-800">{t.name}</span>
+                <span className="text-xs text-gray-500">
                   {counts.get(t.id) ?? 0} dump{counts.get(t.id) === 1 ? '' : 's'}
                 </span>
               </div>
-              <div className="mt-0.5 pl-4.5 text-xs text-slate-500">
+              <div className="mt-0.5 pl-4.5 text-xs text-gray-500">
                 {t.skills.length} skill{t.skills.length === 1 ? '' : 's'} · {t.rules.length} rule
                 {t.rules.length === 1 ? '' : 's'}
               </div>
             </button>
           ))}
           {newModels.length > 0 && (
-            <div className="space-y-2 border-b border-slate-800 bg-amber-950/20 p-3">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-amber-300">
+            <div className="space-y-2 border-b border-gray-200 bg-amber-50 p-3">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-amber-700">
                 <ScanSearch size={13} />
                 New models found in your dumps
               </div>
               {newModels.map((m) => (
                 <div key={m.model} className="flex items-center gap-2 text-xs">
                   <span className="flex-1 truncate">
-                    <span className="font-mono text-slate-100">{m.model}</span>
-                    <span className="text-slate-500">
+                    <span className="font-mono text-gray-800">{m.model}</span>
+                    <span className="text-gray-500">
                       {' '}
                       · {m.dumps.length} dump{m.dumps.length === 1 ? '' : 's'}
                       {m.family ? ` · ${m.family}` : ''}
@@ -129,7 +129,7 @@ export default function RobotTypesPage({
             </div>
           )}
           {noParams > 0 && (
-            <div className="p-3 text-xs text-amber-300/80">
+            <div className="p-3 text-xs text-amber-700">
               {noParams} dump{noParams === 1 ? ' has' : 's have'} no params-v9.json. Set their type
               on the Log dumps page or add a &quot;dump folder path&quot; rule.
             </div>
@@ -232,7 +232,7 @@ function TypeEditor({
           value={t.name}
           onChange={(e) => set('name', e.target.value)}
         />
-        <span className="text-sm text-emerald-400">{msg}</span>
+        <span className="text-sm text-green-600">{msg}</span>
         <Button
           variant="primary"
           icon={<Save size={15} />}
@@ -281,7 +281,7 @@ function TypeEditor({
 
       <section className="space-y-2">
         <h3 className="text-sm font-semibold">Detection rules</h3>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-gray-500">
           A dump gets this type when <b>any</b> rule matches (case-insensitive regular expression).
           Values come from the dump&apos;s params-v9.json. You can always override the type per
           dump.
@@ -318,7 +318,7 @@ function TypeEditor({
               }
             />
             <button
-              className="text-slate-500 hover:text-rose-300"
+              className="text-gray-500 hover:text-red-600"
               onClick={() =>
                 set(
                   'rules',
@@ -337,10 +337,10 @@ function TypeEditor({
         >
           Add rule
         </Button>
-        <div className="text-xs text-slate-400">
+        <div className="text-xs text-gray-600">
           Matches {matches.length} of {lib.dumps.length} dumps in the library
           {matches.length > 0 && (
-            <span className="text-slate-500">
+            <span className="text-gray-500">
               {' '}
               (
               {matches
@@ -352,7 +352,7 @@ function TypeEditor({
           )}
         </div>
         {knownValues.length > 0 && (
-          <div className="text-xs text-slate-500">
+          <div className="text-xs text-gray-500">
             Robot types seen in your dumps:{' '}
             {knownValues.map((v) => (
               <Badge key={v} className="mr-1 font-mono">
@@ -365,12 +365,12 @@ function TypeEditor({
 
       <section className="space-y-2">
         <h3 className="text-sm font-semibold">Skills for this robot type</h3>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-gray-500">
           Pre-selected when you start an analysis of this robot type (you can still change them per
           analysis).
         </p>
         {skills.length === 0 && (
-          <p className="text-sm text-slate-500">No skills in the library yet.</p>
+          <p className="text-sm text-gray-500">No skills in the library yet.</p>
         )}
         <div className="grid grid-cols-2 gap-1.5">
           {skills.map((s) => (
@@ -379,8 +379,8 @@ function TypeEditor({
               className={cx(
                 'flex cursor-pointer gap-2 rounded-md border p-2',
                 t.skills.includes(s.id)
-                  ? 'border-sky-700 bg-sky-950/40'
-                  : 'border-slate-800 hover:border-slate-700'
+                  ? 'border-brand-300 bg-brand-50'
+                  : 'border-gray-200 hover:border-gray-300'
               )}
             >
               <input
@@ -396,10 +396,10 @@ function TypeEditor({
               />
               <span className="min-w-0">
                 <span className="flex items-center gap-1 text-sm">
-                  <Sparkles size={12} className="text-sky-400" />
+                  <Sparkles size={12} className="text-brand-600" />
                   {s.id}
                 </span>
-                <span className="line-clamp-2 text-xs text-slate-500">{s.description}</span>
+                <span className="line-clamp-2 text-xs text-gray-500">{s.description}</span>
               </span>
             </label>
           ))}
@@ -408,7 +408,7 @@ function TypeEditor({
 
       <section className="space-y-2">
         <h3 className="text-sm font-semibold">Notes for the agent</h3>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-gray-500">
           Site or robot knowledge added to the agent&apos;s instructions for every analysis of this
           type — e.g. time zone of the site, known quirks, who to escalate to.
         </p>

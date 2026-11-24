@@ -123,7 +123,7 @@ export default function NewAnalysisModal({
   if (!dump) {
     return (
       <Modal title="New analysis" onClose={onClose}>
-        <p className="text-sm text-slate-400">Loading dump…</p>
+        <p className="text-sm text-gray-600">Loading dump…</p>
       </Modal>
     )
   }
@@ -161,14 +161,14 @@ export default function NewAnalysisModal({
     <Modal
       title={
         <span>
-          New analysis · <span className="font-mono text-sm text-slate-300">{dump.name}</span>
+          New analysis · <span className="font-mono text-sm text-gray-700">{dump.name}</span>
         </span>
       }
       onClose={onClose}
       width="max-w-3xl"
       footer={
         <>
-          {error && <span className="mr-auto self-center text-sm text-rose-300">{error}</span>}
+          {error && <span className="mr-auto self-center text-sm text-red-600">{error}</span>}
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
@@ -184,7 +184,7 @@ export default function NewAnalysisModal({
       }
     >
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
           {type ? (
             <Badge color={type.color}>{type.name}</Badge>
           ) : (
@@ -205,8 +205,8 @@ export default function NewAnalysisModal({
               className={cx(
                 'rounded-full border px-3 py-1 text-xs',
                 template === t.id
-                  ? 'border-sky-500 bg-sky-950 text-sky-200'
-                  : 'border-slate-700 text-slate-400 hover:text-slate-200'
+                  ? 'border-brand-500 bg-brand-50 text-brand-700'
+                  : 'border-gray-300 text-gray-600 hover:text-gray-800'
               )}
             >
               {t.label}
@@ -258,11 +258,11 @@ export default function NewAnalysisModal({
         </Field>
 
         <div>
-          <div className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-400">
+          <div className="mb-1 text-xs font-medium uppercase tracking-wide text-gray-600">
             Skills given to the agent
           </div>
           {skills.length === 0 ? (
-            <p className="text-sm text-amber-300/80">
+            <p className="text-sm text-amber-700">
               No skills in the library yet. Add one on the Skills page, or run without skills.
             </p>
           ) : (
@@ -273,8 +273,8 @@ export default function NewAnalysisModal({
                   className={cx(
                     'flex cursor-pointer gap-2 rounded-md border p-2',
                     chosen.includes(s.id)
-                      ? 'border-sky-700 bg-sky-950/40'
-                      : 'border-slate-800 hover:border-slate-700'
+                      ? 'border-brand-300 bg-brand-50'
+                      : 'border-gray-200 hover:border-gray-300'
                   )}
                 >
                   <input
@@ -288,14 +288,14 @@ export default function NewAnalysisModal({
                     }
                   />
                   <span className="min-w-0">
-                    <span className="flex items-center gap-1 text-sm text-slate-100">
-                      <Sparkles size={12} className="text-sky-400" />
+                    <span className="flex items-center gap-1 text-sm text-gray-800">
+                      <Sparkles size={12} className="text-brand-600" />
                       {s.id}
                       {type?.skills.includes(s.id) && (
-                        <span className="text-[10px] text-slate-500">(robot type)</span>
+                        <span className="text-[10px] text-gray-500">(robot type)</span>
                       )}
                     </span>
-                    <span className="line-clamp-2 text-xs text-slate-500">{s.description}</span>
+                    <span className="line-clamp-2 text-xs text-gray-500">{s.description}</span>
                   </span>
                 </label>
               ))}
@@ -374,20 +374,20 @@ export default function NewAnalysisModal({
           className="text-sm"
           onToggle={(e) => setPreviewOpen((e.target as HTMLDetailsElement).open)}
         >
-          <summary className="cursor-pointer text-xs text-slate-400">
+          <summary className="cursor-pointer text-xs text-gray-600">
             Show what the agent will receive
           </summary>
           <div className="mt-2 space-y-2">
-            <div className="text-xs text-slate-500">Message:</div>
-            <pre className="selectable whitespace-pre-wrap rounded-md bg-slate-950 p-2 text-xs text-slate-300">
+            <div className="text-xs text-gray-500">Message:</div>
+            <pre className="selectable whitespace-pre-wrap rounded-md bg-gray-50 p-2 text-xs text-gray-700">
               {prompt}
             </pre>
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-gray-500">
               {agent === 'agy'
                 ? 'Written to AGENTS.md in the workspace (agy loads it as an always-on rule):'
                 : 'Appended to the system prompt:'}
             </div>
-            <pre className="selectable max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-slate-950 p-2 text-xs text-slate-400">
+            <pre className="selectable max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-gray-50 p-2 text-xs text-gray-600">
               {preview ?? 'Loading…'}
             </pre>
           </div>

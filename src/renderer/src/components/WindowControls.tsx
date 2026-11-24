@@ -29,14 +29,14 @@ export function WindowControls({
   const spanLabel = spans.find(([, s]) => s === span)?.[0] ?? ''
   return (
     <>
-      <div className="flex rounded-md border border-slate-700 p-0.5" role="group">
+      <div className="flex rounded-md border border-gray-300 p-0.5" role="group">
         {spans.map(([label, s]) => (
           <button
             key={label}
             onClick={() => onSpan(s)}
             className={cx(
               'rounded px-2 py-0.5 text-xs tabular-nums',
-              span === s ? 'bg-sky-900 text-sky-100' : 'text-slate-400 hover:text-slate-200'
+              span === s ? 'bg-brand-500 text-white' : 'text-gray-600 hover:text-gray-800'
             )}
           >
             {label}
@@ -54,7 +54,7 @@ export function WindowControls({
         />
         <input
           type="datetime-local"
-          className={cx(inputBase, 'py-1 text-xs [color-scheme:dark]')}
+          className={cx(inputBase, 'py-1 text-xs')}
           title="End of the window"
           value={msToWall(end).slice(0, 16).replace(' ', 'T')}
           onChange={(e) => {

@@ -2,9 +2,45 @@
 
 @plugin '@tailwindcss/typography';
 
+/*
+ * Light theme matching VOS (Vehicle Operation Suit), which is built on Ant Design:
+ * white surfaces on a light gray canvas, a navy app chrome and orange as the accent.
+ */
 @theme {
   --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+
+  /* VOS orange (buttons, active tabs, links). Use 600+ for small text on white. */
+  --color-brand-50: #fef5ed;
+  --color-brand-100: #fce7d6;
+  --color-brand-200: #f9cda8;
+  --color-brand-300: #f5b075;
+  --color-brand-400: #f18f3d;
+  --color-brand-500: #ec6c00;
+  --color-brand-600: #b95500;
+  --color-brand-700: #a04900;
+  --color-brand-800: #7b3800;
+  --color-brand-900: #5a2900;
+
+  /* VOS title bar navy, used for the sidebar */
+  --color-chrome: #252f3e;
+
+  /* Ant Design neutrals with VOS's cool-tinted canvas and table header */
+  --color-gray-50: #f8f9fa;
+  --color-gray-100: #f4f6fa;
+  --color-gray-200: #ebedf0;
+  --color-gray-300: #d9d9d9;
+  --color-gray-400: #bfbfbf;
+  --color-gray-500: #737373;
+  --color-gray-600: #595959;
+  --color-gray-700: #434343;
+  --color-gray-800: #262626;
+  --color-gray-900: #1f1f1f;
+  --color-gray-950: #141414;
+}
+
+:root {
+  color-scheme: light;
 }
 
 html,
@@ -15,8 +51,8 @@ body,
 
 body {
   margin: 0;
-  background: #0b1120;
-  color: #e2e8f0;
+  background: #ffffff;
+  color: #262626;
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   user-select: none;
@@ -36,14 +72,14 @@ textarea,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #d9d9d9;
   border-radius: 8px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: #475569;
+  background-color: #bfbfbf;
 }
 
 ::-webkit-scrollbar-track {
@@ -60,8 +96,9 @@ textarea,
 }
 
 .prose pre {
-  background: #0f172a;
-  border: 1px solid #1e293b;
+  background: #f8f9fa;
+  color: #262626;
+  border: 1px solid #ebedf0;
 }
 
 .prose table {

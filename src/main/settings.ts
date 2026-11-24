@@ -84,7 +84,6 @@ function defaults(): Settings {
     watchFolders: [],
     copyOnImport: true,
     autoExtractWatched: true,
-    maxBudgetUsd: null,
     agyPath: detectCli('agy'),
     agyModel: '',
     agyEffort: '',

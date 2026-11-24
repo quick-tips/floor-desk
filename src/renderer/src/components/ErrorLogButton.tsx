@@ -84,7 +84,7 @@ export default function ErrorLogButton({
   if (s?.status === 'running') {
     const pct = s.total ? Math.min(99, Math.floor((s.got / s.total) * 100)) : null
     return (
-      <span className={cx(btn, 'text-slate-400')} title="Downloading the error log from VOS">
+      <span className={cx(btn, 'text-gray-600')} title="Downloading the error log from VOS">
         <Loader2 size={12} className="animate-spin" />
         {pct !== null ? `${pct}%` : s.got ? formatBytes(s.got) : compact ? '' : 'Starting…'}
       </span>
@@ -95,13 +95,13 @@ export default function ErrorLogButton({
     return (
       <span className="inline-flex items-center gap-0.5">
         <span
-          className={cx(btn, 'px-0.5 text-emerald-400')}
+          className={cx(btn, 'px-0.5 text-green-600')}
           title={`Saved ${s.file} (${formatBytes(s.bytes)})`}
         >
           <Check size={12} />
         </span>
         <button
-          className={cx(btn, 'text-sky-400 hover:bg-slate-800')}
+          className={cx(btn, 'text-brand-600 hover:bg-gray-100')}
           title={`Show ${s.file} in its folder`}
           onClick={act(() => void api.showItem(s.file))}
         >
@@ -109,7 +109,7 @@ export default function ErrorLogButton({
           {!compact && 'Show'}
         </button>
         <button
-          className={cx(btn, 'text-sky-400 hover:bg-slate-800 disabled:text-slate-500')}
+          className={cx(btn, 'text-brand-600 hover:bg-gray-100 disabled:text-gray-500')}
           disabled={s.added}
           title={
             s.added
@@ -133,7 +133,7 @@ export default function ErrorLogButton({
     <button
       className={cx(
         btn,
-        failed ? 'text-rose-300 hover:bg-rose-950/50' : 'text-sky-400 hover:bg-slate-800'
+        failed ? 'text-red-600 hover:bg-red-50' : 'text-brand-600 hover:bg-gray-100'
       )}
       title={failed ? `${s.error}\n\nClick to try again.` : TIP}
       onClick={act(() => void start(robot, fault))}
@@ -146,7 +146,7 @@ export default function ErrorLogButton({
   return (
     <span className="inline-flex min-w-0 items-center gap-1">
       {button}
-      <span className="max-w-56 truncate text-[11px] text-rose-300/80 selectable" title={s.error}>
+      <span className="max-w-56 truncate text-[11px] text-red-600 selectable" title={s.error}>
         {s.error}
       </span>
     </span>

@@ -111,7 +111,7 @@ export default function RobotLogsDialog({
       footer={
         <>
           {progress?.state === 'busy' && (
-            <span className="mr-auto flex items-center gap-1.5 text-xs text-slate-400">
+            <span className="mr-auto flex items-center gap-1.5 text-xs text-gray-600">
               <Loader2 size={12} className="animate-spin" />
               {progress.got
                 ? `${formatBytes(progress.got)}${progress.total ? ` of ${formatBytes(progress.total)}` : ''}`
@@ -120,14 +120,14 @@ export default function RobotLogsDialog({
           )}
           {progress?.state === 'done' && (
             <button
-              className="mr-auto flex items-center gap-1 text-xs text-sky-400 hover:underline"
+              className="mr-auto flex items-center gap-1 text-xs text-brand-600 hover:underline"
               onClick={() => void api.showItem(progress.file)}
             >
               <FolderOpen size={12} /> Saved ({formatBytes(progress.bytes)}) — show
             </button>
           )}
           {progress?.state === 'error' && (
-            <span className="mr-auto flex max-w-md items-center gap-1 truncate text-xs text-rose-300 selectable">
+            <span className="mr-auto flex max-w-md items-center gap-1 truncate text-xs text-red-600 selectable">
               <AlertTriangle size={12} className="shrink-0" />
               {progress.error}
             </span>
@@ -148,14 +148,14 @@ export default function RobotLogsDialog({
     >
       <div className="space-y-4 text-sm">
         <label className="block space-y-1">
-          <span className="block text-xs font-medium uppercase tracking-wide text-slate-400">
+          <span className="block text-xs font-medium uppercase tracking-wide text-gray-600">
             Time
           </span>
           <input
             type="datetime-local"
             step={1}
             disabled={busy}
-            className={cx(inputBase, 'w-64 [color-scheme:dark]')}
+            className={cx(inputBase, 'w-64')}
             value={time.replace(' ', 'T')}
             onChange={(e) => {
               const v = e.target.value.replace('T', ' ')
@@ -164,7 +164,7 @@ export default function RobotLogsDialog({
           />
         </label>
         <div className="space-y-1">
-          <span className="block text-xs font-medium uppercase tracking-wide text-slate-400">
+          <span className="block text-xs font-medium uppercase tracking-wide text-gray-600">
             Before and after: {minutes} min
           </span>
           <input
@@ -173,44 +173,44 @@ export default function RobotLogsDialog({
             max={15}
             value={minutes}
             disabled={busy}
-            className="w-full accent-sky-500"
+            className="w-full accent-brand-500"
             onChange={(e) => setMinutes(Number(e.target.value))}
           />
           {mid !== null && (
-            <span className="block text-xs text-slate-400 tabular-nums">
+            <span className="block text-xs text-gray-600 tabular-nums">
               {msToWall(mid - minutes * 60e3)} – {msToWall(mid + minutes * 60e3)}
             </span>
           )}
         </div>
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="flex-1 text-xs font-medium uppercase tracking-wide text-slate-400">
+            <span className="flex-1 text-xs font-medium uppercase tracking-wide text-gray-600">
               Modules {mods && `(${picked.size} of ${all.length})`}
             </span>
-            <button className="text-xs text-sky-400" onClick={() => toggle(all, true)}>
+            <button className="text-xs text-brand-600" onClick={() => toggle(all, true)}>
               All
             </button>
-            <button className="text-xs text-sky-400" onClick={() => toggle(all, false)}>
+            <button className="text-xs text-brand-600" onClick={() => toggle(all, false)}>
               None
             </button>
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-gray-500">
             VOS always adds the robot&apos;s parameters and version info.
           </p>
-          {modsError && <p className="text-xs text-rose-300 selectable">{modsError}</p>}
+          {modsError && <p className="text-xs text-red-600 selectable">{modsError}</p>}
           {!mods && !modsError && (
-            <p className="flex items-center gap-1.5 text-xs text-slate-500">
+            <p className="flex items-center gap-1.5 text-xs text-gray-500">
               <Loader2 size={12} className="animate-spin" /> Loading the robot&apos;s modules…
             </p>
           )}
           {mods && (
-            <div className="max-h-72 space-y-2 overflow-y-auto rounded-md border border-slate-800 p-2">
+            <div className="max-h-72 space-y-2 overflow-y-auto rounded-md border border-gray-200 p-2">
               {mods.groups.map((g) => {
                 const values = g.items.map((i) => i.value)
                 const n = values.filter((v) => picked.has(v)).length
                 return (
                   <div key={g.label}>
-                    <label className="flex items-center gap-2 text-xs font-medium text-slate-200">
+                    <label className="flex items-center gap-2 text-xs font-medium text-gray-800">
                       <input
                         type="checkbox"
                         checked={n === values.length}
@@ -225,7 +225,7 @@ export default function RobotLogsDialog({
                       {g.items.map((i) => (
                         <label
                           key={i.value}
-                          className="flex min-w-0 items-center gap-1.5 text-xs text-slate-300"
+                          className="flex min-w-0 items-center gap-1.5 text-xs text-gray-700"
                           title={i.value}
                         >
                           <input
@@ -234,7 +234,7 @@ export default function RobotLogsDialog({
                             onChange={(e) => toggle([i.value], e.target.checked)}
                           />
                           <span className="truncate">{i.label}</span>
-                          {i.image && <Image size={11} className="shrink-0 text-amber-400" />}
+                          {i.image && <Image size={11} className="shrink-0 text-amber-600" />}
                         </label>
                       ))}
                     </div>

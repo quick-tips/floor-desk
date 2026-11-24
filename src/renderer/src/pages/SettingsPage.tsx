@@ -26,7 +26,7 @@ import { agyEffortsFor, EFFORTS, MODELS, normalizeAgySelection } from '../lib/co
 
 export default function SettingsPage(): React.JSX.Element {
   const loaded = useSettings()
-  if (!loaded) return <div className="p-6 text-sm text-slate-500">Loading…</div>
+  if (!loaded) return <div className="p-6 text-sm text-gray-500">Loading…</div>
   return <SettingsForm initial={loaded} />
 }
 
@@ -116,14 +116,14 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
       <div className="mx-auto max-w-3xl space-y-8 p-6">
         <div className="flex items-center gap-3">
           <h1 className="flex-1 text-lg font-semibold">Settings</h1>
-          <span className="text-sm text-emerald-400">{msg}</span>
+          <span className="text-sm text-green-600">{msg}</span>
           <Button variant="primary" icon={<Save size={15} />} onClick={save}>
             Save
           </Button>
         </div>
 
         <section className="space-y-4">
-          <h2 className="text-sm font-semibold text-slate-200">Agent</h2>
+          <h2 className="text-sm font-semibold text-gray-800">Agent</h2>
           <Field
             group
             label="Run new analyses with"
@@ -141,8 +141,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   className={cx(
                     'rounded-full border px-3 py-1 text-xs',
                     s.agent === k
-                      ? 'border-sky-500 bg-sky-950 text-sky-200'
-                      : 'border-slate-700 text-slate-400 hover:text-slate-200'
+                      ? 'border-brand-500 bg-brand-50 text-brand-700'
+                      : 'border-gray-300 text-gray-600 hover:text-gray-800'
                   )}
                 >
                   {AGENT_LABELS[k]}
@@ -166,7 +166,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
         </section>
 
         <section className="space-y-4">
-          <h2 className="text-sm font-semibold text-slate-200">Claude Code</h2>
+          <h2 className="text-sm font-semibold text-gray-800">Claude Code</h2>
           <CliPathField
             kind="claude"
             label="Claude Code CLI"
@@ -215,25 +215,10 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               onChange={(e) => setToolsText(e.target.value)}
             />
           </Field>
-          <Field
-            label="Max spend per turn (USD)"
-            hint="Optional --max-budget-usd cap. Leave empty for no cap."
-          >
-            <input
-              className={cx(inputBase, 'w-40 shrink-0')}
-              type="number"
-              min={0}
-              step={0.5}
-              value={s.maxBudgetUsd ?? ''}
-              onChange={(e) =>
-                set('maxBudgetUsd', e.target.value === '' ? null : Number(e.target.value))
-              }
-            />
-          </Field>
         </section>
 
         <section className="space-y-4">
-          <h2 className="text-sm font-semibold text-slate-200">Antigravity (agy)</h2>
+          <h2 className="text-sm font-semibold text-gray-800">Antigravity (agy)</h2>
           <CliPathField
             kind="agy"
             label="agy CLI"
@@ -333,14 +318,14 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               />
             </Field>
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-gray-500">
             Unlike Claude Code, agy also loads your global customizations (~/.gemini/config: skills,
             rules, MCP servers) next to the skills copied into the workspace. agy reports no cost.
           </p>
         </section>
 
         <section className="space-y-4">
-          <h2 className="text-sm font-semibold text-slate-200">Log library</h2>
+          <h2 className="text-sm font-semibold text-gray-800">Log library</h2>
           <Field
             label="Watched folders"
             hint="Indexed in place and watched for new dumps. Archives without an extracted folder next to them are extracted into the library."
@@ -348,7 +333,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
             <div className="space-y-1.5">
               {s.watchFolders.map((w, i) => (
                 <div key={w} className="flex items-center gap-2">
-                  <span className="flex-1 truncate rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 font-mono text-xs">
+                  <span className="flex-1 truncate rounded-md border border-gray-200 bg-white px-2.5 py-1.5 font-mono text-xs">
                     {w}
                   </span>
                   <Button
@@ -416,7 +401,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
             />
             <span>
               Copy dump folders into the library when added by drag &amp; drop / browse
-              <span className="block text-xs text-slate-500">
+              <span className="block text-xs text-gray-500">
                 Off: the folder is indexed where it is (no extra disk space).
               </span>
             </span>
@@ -430,7 +415,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
             />
             <span>
               Auto-extract archives (.tar.gz, .7z, .zip) found in watched folders
-              <span className="block text-xs text-slate-500">
+              <span className="block text-xs text-gray-500">
                 Uses Windows&apos; built-in tar; no 7-Zip needed.
               </span>
             </span>
@@ -439,8 +424,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
 
         <section className="space-y-4">
           <div>
-            <h2 className="text-sm font-semibold text-slate-200">VOS (Vehicle Operation Suit)</h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <h2 className="text-sm font-semibold text-gray-800">VOS (Vehicle Operation Suit)</h2>
+            <p className="mt-0.5 text-xs text-gray-500">
               Reads each robot&apos;s Error History from the VOS server, shows it next to the dump
               and gives the errors around the collection time to the agent. Read-only: nothing is
               changed in VOS.
@@ -503,7 +488,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                     A password is saved (encrypted with your Windows login).{' '}
                     <button
                       type="button"
-                      className="text-sky-400 hover:underline"
+                      className="text-brand-600 hover:underline"
                       onClick={async () => {
                         await api.vosSetPassword('')
                         setVosStatus(await api.vosStatus())
@@ -536,13 +521,13 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               Test connection
             </Button>
             {s.vosCertFingerprint && (
-              <span className="flex min-w-0 items-center gap-1.5 text-xs text-slate-400">
-                <ShieldCheck size={13} className="shrink-0 text-emerald-400" />
+              <span className="flex min-w-0 items-center gap-1.5 text-xs text-gray-600">
+                <ShieldCheck size={13} className="shrink-0 text-green-600" />
                 <span className="truncate" title={s.vosCertFingerprint}>
                   Trusted certificate {s.vosCertFingerprint.slice(0, 24)}…
                 </span>
                 <button
-                  className="shrink-0 text-sky-400 hover:underline"
+                  className="shrink-0 text-brand-600 hover:underline"
                   onClick={() => set('vosCertFingerprint', '')}
                 >
                   Forget
@@ -554,7 +539,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
             <div
               className={cx(
                 'flex items-start gap-2 text-sm',
-                vosTest.ok ? 'text-emerald-400' : 'text-rose-300'
+                vosTest.ok ? 'text-green-600' : 'text-red-600'
               )}
             >
               {vosTest.ok ? (
@@ -565,28 +550,28 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               <span>
                 {vosTest.message}
                 {vosTest.ok && (
-                  <span className="text-slate-400"> Click Save to keep these settings.</span>
+                  <span className="text-gray-600"> Click Save to keep these settings.</span>
                 )}
               </span>
             </div>
           )}
           {vosTest && !vosTest.ok && vosTest.untrustedCert && (
-            <div className="space-y-2 rounded-md border border-amber-800/60 bg-amber-950/20 p-3 text-sm">
-              <div className="flex items-center gap-2 font-medium text-amber-200">
+            <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm">
+              <div className="flex items-center gap-2 font-medium text-amber-800">
                 <ShieldAlert size={15} />
                 {vosTest.untrustedCert.changed ? 'Certificate changed' : 'Untrusted certificate'}
               </div>
               <dl className="grid grid-cols-[90px_1fr] gap-x-3 gap-y-0.5 text-xs selectable">
-                <dt className="text-slate-500">Subject</dt>
+                <dt className="text-gray-500">Subject</dt>
                 <dd className="break-all">{vosTest.untrustedCert.subject || '—'}</dd>
-                <dt className="text-slate-500">Issuer</dt>
+                <dt className="text-gray-500">Issuer</dt>
                 <dd className="break-all">{vosTest.untrustedCert.issuer || '—'}</dd>
-                <dt className="text-slate-500">Expires</dt>
+                <dt className="text-gray-500">Expires</dt>
                 <dd>{vosTest.untrustedCert.validTo}</dd>
-                <dt className="text-slate-500">Fingerprint</dt>
+                <dt className="text-gray-500">Fingerprint</dt>
                 <dd className="break-all font-mono">{vosTest.untrustedCert.fingerprint}</dd>
               </dl>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-gray-600">
                 VOS servers usually use a self-signed certificate. Trust it only if this is your VOS
                 server: the app will then accept exactly this certificate for VOS and nothing else.
               </p>
@@ -612,7 +597,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
             />
             <span>
               Fetch VOS errors automatically
-              <span className="block text-xs text-slate-500">
+              <span className="block text-xs text-gray-500">
                 For new dumps (collected in the last 30 days), and when you open a dump whose errors
                 were never fetched. Off: use Fetch in the dump panel.
               </span>
@@ -678,7 +663,7 @@ function CliPathField({
         <div
           className={cx(
             'flex items-center gap-2 text-sm',
-            test.ok ? 'text-emerald-400' : 'text-rose-300'
+            test.ok ? 'text-green-600' : 'text-red-600'
           )}
         >
           {test.ok ? <CheckCircle2 size={15} /> : <XCircle size={15} />}

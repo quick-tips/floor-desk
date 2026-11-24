@@ -335,8 +335,6 @@ function claudeLaunch(meta: AnalysisMeta, text: string, settings: Settings): Lau
   const effort = meta.effort || settings.effort
   if (model) args.push('--model', model)
   if (effort) args.push('--effort', effort)
-  if (settings.maxBudgetUsd && settings.maxBudgetUsd > 0)
-    args.push('--max-budget-usd', String(settings.maxBudgetUsd))
   if (meta.sessionId) args.push('--resume', meta.sessionId)
   return { exe: settings.claudePath, args, input: text, convert: (raw) => [raw as AnalysisEvent] }
 }

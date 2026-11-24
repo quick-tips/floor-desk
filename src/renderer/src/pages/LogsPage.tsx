@@ -89,10 +89,10 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
       onDrop={onDrop}
     >
       <section className="flex min-w-0 flex-1 flex-col">
-        <header className="flex flex-wrap items-center gap-2 border-b border-slate-800 px-4 py-3">
+        <header className="flex flex-wrap items-center gap-2 border-b border-gray-200 px-4 py-3">
           <h1 className="mr-2 text-lg font-semibold">Log dumps</h1>
           <div className="relative w-64">
-            <Search size={14} className="absolute left-2.5 top-2.5 text-slate-500" />
+            <Search size={14} className="absolute left-2.5 top-2.5 text-gray-500" />
             <input
               className={cx(inputCls, 'pl-8')}
               placeholder="Search IP, robot code, notes…"
@@ -141,22 +141,22 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
         </header>
 
         {visibleJobs.length > 0 && (
-          <div className="space-y-1 border-b border-slate-800 bg-slate-900/50 px-4 py-2">
+          <div className="space-y-1 border-b border-gray-200 bg-gray-50 px-4 py-2">
             {visibleJobs.map((j) => (
               <div key={j.id} className="flex items-center gap-2 text-xs">
                 {j.status === 'running' && (
-                  <Loader2 size={13} className="animate-spin text-amber-400" />
+                  <Loader2 size={13} className="animate-spin text-amber-600" />
                 )}
-                {j.status === 'done' && <CheckCircle2 size={13} className="text-emerald-400" />}
-                {j.status === 'error' && <XCircle size={13} className="text-rose-400" />}
-                <span className="text-slate-300">{j.label}</span>
-                {j.error && <span className="truncate text-rose-300">— {j.error}</span>}
-                <span className="text-slate-500">{timeAgo(j.startedAt)}</span>
+                {j.status === 'done' && <CheckCircle2 size={13} className="text-green-600" />}
+                {j.status === 'error' && <XCircle size={13} className="text-red-500" />}
+                <span className="text-gray-700">{j.label}</span>
+                {j.error && <span className="truncate text-red-600">— {j.error}</span>}
+                <span className="text-gray-500">{timeAgo(j.startedAt)}</span>
               </div>
             ))}
             {jobs.some((j) => j.status !== 'running') && (
               <button
-                className="text-xs text-slate-500 hover:text-slate-300"
+                className="text-xs text-gray-500 hover:text-gray-700"
                 onClick={() => api.clearFinishedJobs()}
               >
                 Clear finished
@@ -176,7 +176,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
             </Empty>
           ) : (
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-slate-950 text-left text-xs uppercase tracking-wide text-slate-500">
+              <thead className="sticky top-0 bg-gray-100 text-left text-xs uppercase tracking-wide text-gray-500">
                 <tr>
                   <th className="px-4 py-2 font-medium">Dump</th>
                   <th className="px-2 py-2 font-medium">Robot type</th>
@@ -193,19 +193,19 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                       key={d.id}
                       onClick={() => go({ page: 'logs', dumpId: d.id })}
                       className={cx(
-                        'cursor-pointer border-t border-slate-800/70',
-                        d.id === dumpId ? 'bg-sky-950/40' : 'hover:bg-slate-900'
+                        'cursor-pointer border-t border-gray-200',
+                        d.id === dumpId ? 'bg-brand-50' : 'hover:bg-gray-100'
                       )}
                     >
                       <td className="px-4 py-2">
                         <div className="flex items-center gap-2">
-                          <span className="text-slate-500" title={SOURCE_LABEL[d.source]}>
+                          <span className="text-gray-500" title={SOURCE_LABEL[d.source]}>
                             {SOURCE_ICON[d.source]}
                           </span>
-                          <span className="font-mono text-[13px] text-slate-100">{d.name}</span>
+                          <span className="font-mono text-[13px] text-gray-800">{d.name}</span>
                         </div>
                         {d.notes && (
-                          <div className="truncate pl-5 text-xs text-slate-500">{d.notes}</div>
+                          <div className="truncate pl-5 text-xs text-gray-500">{d.notes}</div>
                         )}
                       </td>
                       <td className="px-2 py-2">
@@ -218,11 +218,11 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                           <Badge>Unassigned</Badge>
                         )}
                       </td>
-                      <td className="px-2 py-2 font-mono text-xs text-slate-400">
+                      <td className="px-2 py-2 font-mono text-xs text-gray-600">
                         {d.robot.robotCode ?? '—'}
                       </td>
-                      <td className="px-2 py-2 text-slate-300">{formatCollected(d.collectedAt)}</td>
-                      <td className="px-2 py-2 pr-4 text-right text-slate-400">
+                      <td className="px-2 py-2 text-gray-700">{formatCollected(d.collectedAt)}</td>
+                      <td className="px-2 py-2 pr-4 text-right text-gray-600">
                         {analysisCount.get(d.id) ?? ''}
                       </td>
                     </tr>
@@ -232,13 +232,13 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
             </table>
           )}
         </div>
-        <footer className="border-t border-slate-800 px-4 py-1.5 text-xs text-slate-500">
+        <footer className="border-t border-gray-200 px-4 py-1.5 text-xs text-gray-500">
           {filtered.length} of {lib.dumps.length} dumps
           {lib.hiddenCount > 0 && (
             <>
               {' · '}
               {lib.hiddenCount} hidden{' '}
-              <button className="text-sky-400 hover:underline" onClick={() => api.unhideAll()}>
+              <button className="text-brand-600 hover:underline" onClick={() => api.unhideAll()}>
                 show again
               </button>
             </>
@@ -250,8 +250,8 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
       {selected && <DumpDetail key={selected.id} dump={selected} types={types} />}
 
       {dragging && (
-        <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-xl border-2 border-dashed border-sky-500 bg-sky-950/70">
-          <div className="flex flex-col items-center gap-2 text-sky-200">
+        <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-xl border-2 border-dashed border-brand-500 bg-brand-50">
+          <div className="flex flex-col items-center gap-2 text-brand-700">
             <Upload size={36} />
             <div className="font-medium">Drop dump folders or archives to import</div>
           </div>
@@ -279,11 +279,11 @@ function DumpDetail({ dump, types }: { dump: Dump; types: RobotType[] }): React.
   ].filter((k) => dump.versions[k])
 
   return (
-    <aside className="flex w-[400px] shrink-0 flex-col border-l border-slate-800 bg-slate-950">
-      <div className="border-b border-slate-800 p-4">
-        <div className="font-mono text-sm text-white selectable">{dump.name}</div>
+    <aside className="flex w-[400px] shrink-0 flex-col border-l border-gray-200 bg-gray-50">
+      <div className="border-b border-gray-200 p-4">
+        <div className="font-mono text-sm text-gray-900 selectable">{dump.name}</div>
         <button
-          className="mt-1 block w-full truncate text-left text-xs text-sky-400 hover:underline"
+          className="mt-1 block w-full truncate text-left text-xs text-brand-600 hover:underline"
           title={dump.path}
           onClick={() => api.openPath(dump.path)}
         >
@@ -321,7 +321,7 @@ function DumpDetail({ dump, types }: { dump: Dump; types: RobotType[] }): React.
       </div>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 text-sm">
         <section className="space-y-1.5">
-          <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500">Robot type</h3>
+          <h3 className="text-xs font-medium uppercase tracking-wide text-gray-500">Robot type</h3>
           <select
             className={inputCls}
             value={dump.overrideTypeId ?? ''}
@@ -336,7 +336,7 @@ function DumpDetail({ dump, types }: { dump: Dump; types: RobotType[] }): React.
           </select>
           {!detected && !dump.overrideTypeId && (
             <div className="space-y-1.5">
-              <p className="text-xs text-amber-300/80">
+              <p className="text-xs text-amber-700">
                 No robot type matches
                 {model ? (
                   <>
@@ -370,27 +370,27 @@ function DumpDetail({ dump, types }: { dump: Dump; types: RobotType[] }): React.
         <VosErrorsPanel dump={dump} />
 
         <section>
-          <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
+          <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-gray-500">
             Details
           </h3>
           <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-1 text-[13px] selectable">
-            <dt className="text-slate-500">IP</dt>
+            <dt className="text-gray-500">IP</dt>
             <dd className="font-mono">{dump.ip ?? '—'}</dd>
-            <dt className="text-slate-500">Collected</dt>
+            <dt className="text-gray-500">Collected</dt>
             <dd>{formatCollected(dump.collectedAt)}</dd>
-            <dt className="text-slate-500">Robot code</dt>
+            <dt className="text-gray-500">Robot code</dt>
             <dd className="font-mono">{r.robotCode ?? '—'}</dd>
-            <dt className="text-slate-500">Type name</dt>
+            <dt className="text-gray-500">Type name</dt>
             <dd>
               {[r.robotTypeName, r.robotType, r.robotTypeCode].filter(Boolean).join(' · ') || '—'}
             </dd>
-            <dt className="text-slate-500">AGV model</dt>
+            <dt className="text-gray-500">AGV model</dt>
             <dd>{r.agvModel ?? '—'}</dd>
-            <dt className="text-slate-500">Source</dt>
+            <dt className="text-gray-500">Source</dt>
             <dd>{SOURCE_LABEL[dump.source]}</dd>
             {dump.archivePath && (
               <>
-                <dt className="text-slate-500">Archive</dt>
+                <dt className="text-gray-500">Archive</dt>
                 <dd className="truncate font-mono text-xs" title={dump.archivePath}>
                   {dump.archivePath}
                 </dd>
@@ -398,20 +398,20 @@ function DumpDetail({ dump, types }: { dump: Dump; types: RobotType[] }): React.
             )}
             {mainVersions.map((k) => (
               <div key={k} className="contents">
-                <dt className="truncate text-slate-500">{k}</dt>
+                <dt className="truncate text-gray-500">{k}</dt>
                 <dd className="truncate font-mono text-xs">{dump.versions[k]}</dd>
               </div>
             ))}
           </dl>
           {Object.keys(dump.versions).length > mainVersions.length && (
             <details className="mt-2 text-xs">
-              <summary className="cursor-pointer text-slate-400">
+              <summary className="cursor-pointer text-gray-600">
                 All {Object.keys(dump.versions).length} component versions
               </summary>
               <dl className="mt-1 grid grid-cols-[150px_1fr] gap-x-3 gap-y-0.5 selectable">
                 {Object.entries(dump.versions).map(([k, v]) => (
                   <div key={k} className="contents">
-                    <dt className="truncate text-slate-500">{k}</dt>
+                    <dt className="truncate text-gray-500">{k}</dt>
                     <dd className="truncate font-mono">{v}</dd>
                   </div>
                 ))}
@@ -422,7 +422,7 @@ function DumpDetail({ dump, types }: { dump: Dump; types: RobotType[] }): React.
 
         {dump.modules.length > 0 && (
           <section>
-            <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
+            <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-gray-500">
               Log modules
             </h3>
             <div className="flex flex-wrap gap-1">
@@ -434,7 +434,7 @@ function DumpDetail({ dump, types }: { dump: Dump; types: RobotType[] }): React.
         )}
 
         <section>
-          <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
+          <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-gray-500">
             Notes
           </h3>
           <textarea
@@ -447,20 +447,20 @@ function DumpDetail({ dump, types }: { dump: Dump; types: RobotType[] }): React.
         </section>
 
         <section>
-          <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
+          <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-gray-500">
             Analyses ({forDump.length})
           </h3>
-          {forDump.length === 0 && <p className="text-xs text-slate-500">None yet.</p>}
+          {forDump.length === 0 && <p className="text-xs text-gray-500">None yet.</p>}
           <div className="space-y-1">
             {forDump.map((a) => (
               <button
                 key={a.id}
                 onClick={() => go({ page: 'analyses', analysisId: a.id })}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-slate-900"
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-gray-100"
               >
                 <StatusDot status={a.status} />
                 <span className="flex-1 truncate">{a.title}</span>
-                <span className="text-xs text-slate-500">{timeAgo(a.createdAt)}</span>
+                <span className="text-xs text-gray-500">{timeAgo(a.createdAt)}</span>
               </button>
             ))}
           </div>
@@ -475,10 +475,10 @@ export function StatusDot({ status }: { status: string }): React.JSX.Element {
     <span
       className={cx(
         'inline-block h-2 w-2 shrink-0 rounded-full',
-        status === 'running' && 'animate-pulse bg-sky-400',
-        status === 'done' && 'bg-emerald-400',
-        status === 'error' && 'bg-rose-400',
-        status === 'stopped' && 'bg-amber-400'
+        status === 'running' && 'animate-pulse bg-brand-500',
+        status === 'done' && 'bg-green-500',
+        status === 'error' && 'bg-red-500',
+        status === 'stopped' && 'bg-amber-500'
       )}
       title={status}
     />

@@ -49,8 +49,8 @@ export default function SkillsPage({ skillId }: { skillId?: string }): React.JSX
 
   return (
     <div className="flex h-full">
-      <section className="flex w-72 shrink-0 flex-col border-r border-slate-800">
-        <header className="space-y-2 border-b border-slate-800 p-3">
+      <section className="flex w-72 shrink-0 flex-col border-r border-gray-200">
+        <header className="space-y-2 border-b border-gray-200 p-3">
           <h1 className="text-lg font-semibold">Skills</h1>
           <div className="flex gap-2">
             <Button
@@ -68,7 +68,7 @@ export default function SkillsPage({ skillId }: { skillId?: string }): React.JSX
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {skills.length === 0 && (
-            <p className="p-4 text-sm text-slate-500">
+            <p className="p-4 text-sm text-gray-500">
               No skills yet. Create one, or import from Claude Code.
             </p>
           )}
@@ -79,18 +79,18 @@ export default function SkillsPage({ skillId }: { skillId?: string }): React.JSX
                 key={s.id}
                 onClick={() => pick(s.id)}
                 className={cx(
-                  'block w-full border-b border-slate-800/70 px-3 py-2.5 text-left',
-                  selected?.id === s.id ? 'bg-sky-950/40' : 'hover:bg-slate-900'
+                  'block w-full border-b border-gray-200 px-3 py-2.5 text-left',
+                  selected?.id === s.id ? 'bg-brand-50' : 'hover:bg-gray-100'
                 )}
               >
-                <div className="flex items-center gap-1.5 text-sm text-slate-100">
-                  <Sparkles size={13} className="shrink-0 text-sky-400" />
+                <div className="flex items-center gap-1.5 text-sm text-gray-800">
+                  <Sparkles size={13} className="shrink-0 text-brand-600" />
                   <span className="truncate">{s.id}</span>
                   {s.warnings.length > 0 && (
-                    <AlertTriangle size={12} className="shrink-0 text-amber-400" />
+                    <AlertTriangle size={12} className="shrink-0 text-amber-600" />
                   )}
                 </div>
-                <div className="mt-0.5 line-clamp-2 text-xs text-slate-500">
+                <div className="mt-0.5 line-clamp-2 text-xs text-gray-500">
                   {s.description || 'No description'}
                 </div>
                 <div className="mt-1 flex flex-wrap gap-1">
@@ -100,7 +100,7 @@ export default function SkillsPage({ skillId }: { skillId?: string }): React.JSX
                     </Badge>
                   ))}
                   {usedBy.length === 0 && (
-                    <span className="text-[11px] text-slate-600">not assigned to a robot type</span>
+                    <span className="text-[11px] text-gray-400">not assigned to a robot type</span>
                   )}
                 </div>
               </button>
@@ -230,15 +230,15 @@ function SkillEditor({
         }
       }}
     >
-      <header className="border-b border-slate-800 px-5 py-3">
+      <header className="border-b border-gray-200 px-5 py-3">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="flex items-center gap-2 text-lg font-semibold">
-              <Sparkles size={16} className="text-sky-400" />
+              <Sparkles size={16} className="text-brand-600" />
               {skill.id}
             </h2>
-            <p className="mt-0.5 line-clamp-2 text-xs text-slate-400">{skill.description}</p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1 text-xs text-slate-500">
+            <p className="mt-0.5 line-clamp-2 text-xs text-gray-600">{skill.description}</p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1 text-xs text-gray-500">
               Used by:
               {usedBy.length ? (
                 usedBy.map((t) => (
@@ -248,7 +248,7 @@ function SkillEditor({
                 ))
               ) : (
                 <button
-                  className="text-sky-400 hover:underline"
+                  className="text-brand-600 hover:underline"
                   onClick={() => go({ page: 'robots' })}
                 >
                   assign to a robot type
@@ -338,7 +338,7 @@ function SkillEditor({
         {skill.warnings.length > 0 && (
           <div className="mt-2 space-y-0.5">
             {skill.warnings.map((w) => (
-              <div key={w} className="flex items-center gap-1.5 text-xs text-amber-300/90">
+              <div key={w} className="flex items-center gap-1.5 text-xs text-amber-700">
                 <AlertTriangle size={12} />
                 {w}
               </div>
@@ -349,9 +349,9 @@ function SkillEditor({
 
       <div className="flex min-h-0 flex-1">
         {/* file tree */}
-        <div className="flex w-60 shrink-0 flex-col border-r border-slate-800 bg-slate-950/50">
-          <div className="flex items-center gap-1 border-b border-slate-800 px-2 py-1.5">
-            <span className="flex-1 text-xs font-medium uppercase tracking-wide text-slate-500">
+        <div className="flex w-60 shrink-0 flex-col border-r border-gray-200 bg-gray-50">
+          <div className="flex items-center gap-1 border-b border-gray-200 px-2 py-1.5">
+            <span className="flex-1 text-xs font-medium uppercase tracking-wide text-gray-500">
               Files
             </span>
             <IconBtn
@@ -435,8 +435,8 @@ function SkillEditor({
                   onClick={() => switchTo(f.path)}
                   className={cx(
                     'flex w-full items-center gap-1.5 py-1 pr-2 text-left text-[13px]',
-                    f.isDir ? 'cursor-default text-slate-500' : 'text-slate-300 hover:bg-slate-900',
-                    f.path === openPath && 'bg-slate-800 text-white'
+                    f.isDir ? 'cursor-default text-gray-500' : 'text-gray-700 hover:bg-gray-100',
+                    f.path === openPath && 'bg-brand-50 text-brand-700'
                   )}
                   style={{ paddingLeft: 8 + depth * 14 }}
                   title={f.isDir ? f.path : `${f.path} (${formatBytes(f.size)})`}
@@ -444,7 +444,7 @@ function SkillEditor({
                   {f.isDir ? (
                     <Folder size={13} className="shrink-0" />
                   ) : (
-                    <File size={13} className="shrink-0 text-slate-500" />
+                    <File size={13} className="shrink-0 text-gray-500" />
                   )}
                   <span className="truncate">{name}</span>
                 </button>
@@ -455,12 +455,12 @@ function SkillEditor({
 
         {/* editor */}
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-center gap-2 border-b border-slate-800 px-3 py-1.5">
-            <span className="font-mono text-xs text-slate-300">{openPath}</span>
+          <div className="flex items-center gap-2 border-b border-gray-200 px-3 py-1.5">
+            <span className="font-mono text-xs text-gray-700">{openPath}</span>
             {dirty && (
-              <span className="h-2 w-2 rounded-full bg-amber-400" title="Unsaved changes" />
+              <span className="h-2 w-2 rounded-full bg-amber-500" title="Unsaved changes" />
             )}
-            <span className="flex-1 truncate text-xs text-emerald-400/80">{status}</span>
+            <span className="flex-1 truncate text-xs text-green-600">{status}</span>
             {isMd && (
               <Button
                 size="sm"
@@ -518,7 +518,7 @@ function IconBtn({
     <button
       title={title}
       onClick={onClick}
-      className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+      className="rounded p-1 text-gray-600 hover:bg-gray-100 hover:text-gray-900"
     >
       {children}
     </button>
@@ -556,7 +556,7 @@ function NewSkillModal({
       width="max-w-lg"
       footer={
         <>
-          {error && <span className="mr-auto self-center text-sm text-rose-300">{error}</span>}
+          {error && <span className="mr-auto self-center text-sm text-red-600">{error}</span>}
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
@@ -626,22 +626,22 @@ function ImportSkillsModal({
     <Modal title="Import skills" onClose={onClose} width="max-w-2xl">
       <div className="space-y-4">
         <div>
-          <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-400">
+          <div className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-600">
             From Claude Code (~/.claude/skills)
           </div>
-          {candidates === null && <p className="text-sm text-slate-500">Looking…</p>}
+          {candidates === null && <p className="text-sm text-gray-500">Looking…</p>}
           {candidates?.length === 0 && (
-            <p className="text-sm text-slate-500">No skills found in ~/.claude/skills.</p>
+            <p className="text-sm text-gray-500">No skills found in ~/.claude/skills.</p>
           )}
           <div className="space-y-1.5">
             {candidates?.map((c) => (
               <div
                 key={c.path}
-                className="flex items-center gap-3 rounded-md border border-slate-800 p-2"
+                className="flex items-center gap-3 rounded-md border border-gray-200 p-2"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm text-slate-100">{c.id}</div>
-                  <div className="line-clamp-1 text-xs text-slate-500">{c.description}</div>
+                  <div className="text-sm text-gray-800">{c.id}</div>
+                  <div className="line-clamp-1 text-xs text-gray-500">{c.description}</div>
                 </div>
                 <Button size="sm" onClick={() => doImport(c.path)}>
                   {c.existsInLibrary ? 'Re-import' : 'Import'}
@@ -650,7 +650,7 @@ function ImportSkillsModal({
             ))}
           </div>
         </div>
-        <div className="flex items-center gap-3 border-t border-slate-800 pt-4">
+        <div className="flex items-center gap-3 border-t border-gray-200 pt-4">
           <Button
             icon={<FolderOpen size={15} />}
             onClick={async () => {
@@ -660,7 +660,7 @@ function ImportSkillsModal({
           >
             Browse for a skill folder…
           </Button>
-          <span className="text-sm text-emerald-400/90">{msg}</span>
+          <span className="text-sm text-green-600">{msg}</span>
         </div>
       </div>
     </Modal>

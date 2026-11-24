@@ -3,6 +3,7 @@ import {
   Bot,
   FolderTree,
   History,
+  ScanSearch,
   ScrollText,
   Settings as SettingsIcon,
   Sparkles
@@ -53,12 +54,14 @@ function App(): React.JSX.Element {
     <NavCtx.Provider value={nav}>
       <PromptProvider>
         <div className="flex h-full">
-          <aside className="flex w-52 shrink-0 flex-col border-r border-slate-800 bg-slate-950">
-            <div className="px-4 pb-4 pt-5">
+          <aside className="flex w-52 shrink-0 flex-col bg-chrome">
+            <div className="flex items-center gap-2.5 px-4 pb-4 pt-5">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-500 text-white">
+                <ScanSearch size={17} />
+              </span>
               <div className="text-sm font-semibold tracking-tight text-white">
                 Robot Log Analyzer
               </div>
-              <div className="text-xs text-slate-500">Claude-powered diagnosis</div>
             </div>
             <nav className="flex-1 space-y-0.5 px-2">
               {NAV.map((n) => (
@@ -68,20 +71,20 @@ function App(): React.JSX.Element {
                   className={cx(
                     'flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors',
                     route.page === n.page
-                      ? 'bg-slate-800 text-white'
-                      : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                      ? 'bg-white/10 text-white shadow-[inset_3px_0_0_var(--color-brand-500)] [&>svg]:text-brand-400'
+                      : 'text-white/65 hover:bg-white/5 hover:text-white'
                   )}
                 >
                   {n.icon}
                   <span className="flex-1 text-left">{n.label}</span>
                   {n.page === 'analyses' && runningCount > 0 && (
-                    <span className="rounded-full bg-sky-600 px-1.5 text-[11px] font-semibold text-white">
+                    <span className="rounded-full bg-brand-500 px-1.5 text-[11px] font-semibold text-white">
                       {runningCount}
                     </span>
                   )}
                   {n.page === 'robots' && newModels > 0 && (
                     <span
-                      className="rounded-full bg-amber-500 px-1.5 text-[11px] font-semibold text-slate-950"
+                      className="rounded-full bg-amber-400 px-1.5 text-[11px] font-semibold text-gray-950"
                       title="Robot models in your dumps that no robot type matches"
                     >
                       {newModels} new

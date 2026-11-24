@@ -14,7 +14,7 @@ import type { VosDownload, VosEvent, VosEventKind, VosEventPage } from '../../..
 import { msToWall, wallMsOf } from '../../../shared/vos'
 import { Button } from './ui'
 import RobotLogsDialog from './RobotLogsDialog'
-import { cx, inputBase, inputCls } from '../lib/cls'
+import { cx, inputBase, inputCls, tagStyle } from '../lib/cls'
 import { api } from '../lib/hooks'
 import { formatBytes } from '../lib/format'
 
@@ -251,7 +251,7 @@ export default function EventTrace({
             setBehavior(text.trim())
           }}
         >
-          <Search size={14} className="absolute left-2.5 top-2 text-slate-500" />
+          <Search size={14} className="absolute left-2.5 top-2 text-gray-500" />
           <input
             className={cx(inputCls, 'py-1 pl-8 text-xs')}
             placeholder={`${placeholder} (Enter)`}
@@ -262,7 +262,7 @@ export default function EventTrace({
             }}
           />
         </form>
-        <span className="flex items-center gap-1.5 text-[11px] text-slate-500 tabular-nums">
+        <span className="flex items-center gap-1.5 text-[11px] text-gray-500 tabular-nums">
           {(loading || loadingMore) && <Loader2 size={11} className="animate-spin" />}
           {current && !res.error && (
             <>
@@ -276,7 +276,7 @@ export default function EventTrace({
         <div className="flex-1" />
         {exported?.state === 'done' && (
           <button
-            className="inline-flex items-center gap-1 text-[11px] text-sky-400 hover:underline"
+            className="inline-flex items-center gap-1 text-[11px] text-brand-600 hover:underline"
             title={`Saved ${exported.d.file} (${formatBytes(exported.d.bytes)})`}
             onClick={() => void api.showItem(exported.d.file)}
           >
@@ -284,7 +284,7 @@ export default function EventTrace({
           </button>
         )}
         {exported?.state === 'error' && (
-          <span className="max-w-72 truncate text-[11px] text-rose-300" title={exported.error}>
+          <span className="max-w-72 truncate text-[11px] text-red-600" title={exported.error}>
             {exported.error}
           </span>
         )}
@@ -312,35 +312,35 @@ export default function EventTrace({
         )}
       >
         {ips === null && (
-          <p className="py-4 text-sm text-slate-500">No robot matches these filters.</p>
+          <p className="py-4 text-sm text-gray-500">No robot matches these filters.</p>
         )}
         {res?.error && (
-          <div className="mb-2 flex gap-1.5 rounded-md border border-rose-900/60 bg-rose-950/30 p-2 text-xs text-rose-200 selectable">
+          <div className="mb-2 flex gap-1.5 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-700 selectable">
             <AlertTriangle size={13} className="mt-0.5 shrink-0" />
             {res.error}
           </div>
         )}
         {!res && loading && (
-          <p className="flex items-center gap-1.5 py-4 text-xs text-slate-500">
+          <p className="flex items-center gap-1.5 py-4 text-xs text-gray-500">
             <Loader2 size={12} className="animate-spin" /> Loading events from VOS…
           </p>
         )}
         {current && !res.error && events.length === 0 && (
-          <p className="py-4 text-sm text-slate-500">
+          <p className="py-4 text-sm text-gray-500">
             No events match these filters in this window. Try a longer window or another event type.
           </p>
         )}
 
         {events.length > 0 && (
           <>
-            <div className="sticky top-0 z-10 grid grid-cols-[minmax(0,1fr)_8.5rem_minmax(0,1fr)] gap-x-4 bg-slate-950 py-2 text-center text-[11px] uppercase tracking-wide text-slate-500">
+            <div className="sticky top-0 z-10 grid grid-cols-[minmax(0,1fr)_8.5rem_minmax(0,1fr)] gap-x-4 bg-white py-2 text-center text-[11px] uppercase tracking-wide text-gray-500">
               <span>Faults</span>
               <span>Time</span>
               <span>VOS operations / hardware</span>
             </div>
             <div className="relative">
               <div
-                className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-slate-800"
+                className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-gray-200"
                 aria-hidden
               />
               {rows.map(({ ev, wall, day, newDay }) => {
@@ -350,7 +350,7 @@ export default function EventTrace({
                   <div key={ev.id}>
                     {newDay && (
                       <div className="relative z-[1] my-2 flex justify-center">
-                        <span className="rounded-full border border-slate-700 bg-slate-950 px-2.5 py-0.5 text-[11px] text-slate-400 tabular-nums">
+                        <span className="rounded-full border border-gray-300 bg-white px-2.5 py-0.5 text-[11px] text-gray-600 tabular-nums">
                           {day}
                         </span>
                       </div>
@@ -360,12 +360,12 @@ export default function EventTrace({
                       <div className="relative z-[1] flex flex-col items-center">
                         <span
                           className="mb-1 h-2.5 w-2.5 rounded-full"
-                          style={{ background: k.color, boxShadow: '0 0 0 2px #020617' }}
+                          style={{ background: k.color, boxShadow: '0 0 0 2px #ffffff' }}
                         />
-                        <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-center tabular-nums">
-                          <span className="block text-xs font-semibold text-slate-100">
+                        <span className="rounded-md border border-gray-300 bg-white px-2 py-0.5 text-center tabular-nums">
+                          <span className="block text-xs font-semibold text-gray-800">
                             {wall.slice(11, 19)}
-                            <span className="text-slate-500">
+                            <span className="text-gray-500">
                               .{pad(new Date(ev.time).getMilliseconds(), 3)}
                             </span>
                           </span>
@@ -377,7 +377,7 @@ export default function EventTrace({
                 )
               })}
             </div>
-            <div ref={sentinel} className="flex justify-center py-3 text-[11px] text-slate-500">
+            <div ref={sentinel} className="flex justify-center py-3 text-[11px] text-gray-500">
               {hasMore ? (
                 <Button size="sm" variant="ghost" disabled={loadingMore} onClick={loadMore}>
                   {loadingMore ? 'Loading…' : `Load more (${events.length} of ${total} shown)`}
@@ -416,50 +416,50 @@ function EventCard({
       : ''
   const json = content ? jsonOf(content) : undefined
   return (
-    <article className="rounded-md border border-slate-800 bg-slate-900/70 p-2.5 text-xs">
+    <article className="rounded-md border border-gray-200 bg-white p-2.5 text-xs shadow-sm">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span
           className="flex h-5 w-5 shrink-0 items-center justify-center rounded"
-          style={{ background: `${k.color}26`, color: k.color }}
+          style={tagStyle(k.color)}
         >
           <Icon size={12} />
         </span>
-        <span className="font-medium text-slate-100">{k.label}</span>
+        <span className="font-medium text-gray-800">{k.label}</span>
         {tag && (
-          <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-200 selectable">
+          <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-gray-800 selectable">
             {tag}
-            {ev.count > 1 && <span className="text-slate-400"> × {ev.count}</span>}
+            {ev.count > 1 && <span className="text-gray-600"> × {ev.count}</span>}
           </span>
         )}
         <span className="flex-1" />
         {ev.x && ev.y && (
-          <span className="inline-flex items-center gap-1 text-slate-500 tabular-nums">
+          <span className="inline-flex items-center gap-1 text-gray-500 tabular-nums">
             <MapPin size={11} />
             {ev.x}, {ev.y} mm
           </span>
         )}
-        {ev.duration && <span className="text-slate-500">{ev.duration}</span>}
+        {ev.duration && <span className="text-gray-500">{ev.duration}</span>}
         {ev.kind === 'operation' && ev.operator && (
-          <span className="text-slate-500">by {ev.operator}</span>
+          <span className="text-gray-500">by {ev.operator}</span>
         )}
       </div>
       {content &&
         (json !== undefined ? (
           <details className="mt-1.5">
-            <summary className="cursor-pointer text-[11px] text-slate-400">Details (JSON)</summary>
-            <pre className="mt-1 max-h-60 overflow-auto rounded bg-slate-950/70 p-2 text-[11px] text-slate-300 selectable">
+            <summary className="cursor-pointer text-[11px] text-gray-600">Details (JSON)</summary>
+            <pre className="mt-1 max-h-60 overflow-auto rounded bg-gray-50 p-2 text-[11px] text-gray-700 selectable">
               {JSON.stringify(json, null, 2)}
             </pre>
           </details>
         ) : (
-          <div className="mt-1.5 max-h-24 overflow-y-auto whitespace-pre-wrap break-words rounded bg-slate-950/60 px-2 py-1 text-slate-300 selectable">
+          <div className="mt-1.5 max-h-24 overflow-y-auto whitespace-pre-wrap break-words rounded bg-gray-50 px-2 py-1 text-gray-700 selectable">
             {content}
           </div>
         ))}
       {ev.kind === 'fault' && ev.robotIp && (
         <div className="mt-1.5">
           <button
-            className="inline-flex items-center gap-1 text-[11px] text-sky-400 hover:underline"
+            className="inline-flex items-center gap-1 text-[11px] text-brand-600 hover:underline"
             title="The robot's own logs around this fault (as Robot Logs → Download)"
             onClick={() => setLogsOpen(true)}
           >
@@ -476,15 +476,15 @@ function EventCard({
         </div>
       )}
       {showRobot && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-[11px] text-slate-500">
-          <span className="font-mono text-slate-300">{ev.robotCode || '—'}</span>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-[11px] text-gray-500">
+          <span className="font-mono text-gray-700">{ev.robotCode || '—'}</span>
           {ev.robotIp && <span className="font-mono">{ev.robotIp}</span>}
           {(ev.robotType || ev.robotSubType) && (
             <span>{[ev.robotType, ev.robotSubType].filter(Boolean).join(' / ')}</span>
           )}
           {onOpenRobot && ev.robotIp && (
             <button
-              className="ml-auto text-sky-400 hover:underline"
+              className="ml-auto text-brand-600 hover:underline"
               title="Open this robot's error timeline at this moment"
               onClick={() => onOpenRobot(ev.robotIp, ev.time)}
             >
