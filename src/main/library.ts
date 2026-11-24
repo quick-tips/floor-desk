@@ -1,21 +1,11 @@
-import { spawn } from 'child_process'
-import { createHash } from 'crypto'
-import { FSWatcher, promises as fsp, watch } from 'fs'
-import { basename, dirname, join, relative, sep } from 'path'
-import type { Dump, Job, LibraryState } from '../shared/types'
-import { detectType, getRobotTypes } from './robotTypes'
-import { getSettings } from './settings'
-import {
-  broadcast,
-  debounce,
-  exists,
-  isInside,
-  nowIso,
-  paths,
-  readJson,
-  shortId,
-  writeJson
-} from './util'
+import { spawn } from "child_process";
+import { createHash } from "crypto";
+import { FSWatcher, promises as fsp, watch } from "fs";
+import { basename, dirname, join, relative, sep } from "path";
+import type { Dump, Job, LibraryState } from "../shared/types";
+import { detectType, getRobotTypes } from "./robotTypes";
+import { getSettings } from "./settings";
+import { broadcast, debounce, exists, isInside, nowIso, paths, readJson, shortId, writeJson } from "./util";
 
 /** Files that mark the root folder of a robot log dump. */
 const MARKER_FILES = ['params-v9.json', 'versions-v9.csv', 'uptime.log']

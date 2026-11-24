@@ -22,7 +22,7 @@ import {
 import { Button, Field } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useAgyModels, useSettings } from '../lib/hooks'
-import { EFFORTS, MODELS } from '../lib/constants'
+import { agyEffortsFor, EFFORTS, MODELS, normalizeAgySelection } from '../lib/constants'
 
 export default function SettingsPage(): React.JSX.Element {
   const loaded = useSettings()
@@ -38,9 +38,12 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   const [agyDenyText, setAgyDenyText] = useState<string | null>(null)
   // `agy models` asks the server: list them once agy is the default or the model list is opened
   const [agyModelsWanted, setAgyModelsWanted] = useState(
-    initial.agent === 'agy' || !!initial.agyModel
+    initial.agent === 'agy' || !!initial.agyModel || !!initial.agyEffort
   )
   const agy = useAgyModels(agyModelsWanted)
+  const agySelection = normalizeAgySelection(agy.models, s.agyModel, s.agyEffort)
+  const agyEfforts = agyEffortsFor(agy.models, agySelection.model)
+  const agyEffortAdjustable = agyEfforts.length > 0
   const [vosPassword, setVosPassword] = useState('')
   const [vosStatus, setVosStatus] = useState<VosStatus | null>(null)
   const [vosTest, setVosTest] = useState<VosTestResult | null>(null)
@@ -80,6 +83,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
         .filter(Boolean)
     const patch: Settings = {
       ...s,
+      agyModel: agySelection.model,
+      agyEffort: agyEffortAdjustable ? agySelection.effort : '',
       allowedTools: (toolsText ?? s.allowedTools.join(', '))
         .split(/[,\s]+/)
         .map((x) => x.trim())
@@ -250,9 +255,19 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               <div className="flex gap-2">
                 <select
                   className={inputCls}
-                  value={s.agyModel}
+                  value={agySelection.model}
                   onFocus={() => setAgyModelsWanted(true)}
-                  onChange={(e) => set('agyModel', e.target.value)}
+                  onChange={(e) => {
+                    const nextModel = e.target.value
+                    const nextEfforts = agyEffortsFor(agy.models, nextModel)
+                    setS({
+                      ...s,
+                      agyModel: nextModel,
+                      agyEffort: nextEfforts.includes(agySelection.effort)
+                        ? agySelection.effort
+                        : ''
+                    })
+                  }}
                 >
                   <option value="">agy&apos;s configured model</option>
                   {agy.models.map((m) => (
@@ -260,8 +275,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                       {m.label}
                     </option>
                   ))}
-                  {s.agyModel && !agy.models.some((m) => m.id === s.agyModel) && (
-                    <option value={s.agyModel}>{s.agyModel}</option>
+                  {agySelection.model && !agy.models.some((m) => m.id === agySelection.model) && (
+                    <option value={agySelection.model}>{agySelection.model}</option>
                   )}
                 </select>
                 <Button
@@ -274,15 +289,23 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 />
               </div>
             </Field>
-            <Field label="Default effort">
+            <Field
+              label="Default effort"
+              hint={!agyEffortAdjustable ? 'Not adjustable for this model.' : undefined}
+            >
               <select
                 className={inputCls}
-                value={s.agyEffort}
-                onChange={(e) => set('agyEffort', e.target.value)}
+                value={agyEffortAdjustable ? agySelection.effort : ''}
+                disabled={!agyEffortAdjustable}
+                onFocus={() => setAgyModelsWanted(true)}
+                onChange={(e) =>
+                  setS({ ...s, agyModel: agySelection.model, agyEffort: e.target.value })
+                }
               >
-                {EFFORTS.map((x) => (
+                <option value="">{agyEffortAdjustable ? 'agy default' : 'Not adjustable'}</option>
+                {agyEfforts.map((x) => (
                   <option key={x} value={x}>
-                    {x || 'agy default'}
+                    {x}
                   </option>
                 ))}
               </select>

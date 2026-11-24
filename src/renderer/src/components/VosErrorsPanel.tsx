@@ -10,9 +10,9 @@ import {
 } from 'lucide-react'
 import type { Dump, VosErrors, VosFault, VosRobot } from '../../../shared/types'
 import {
+  faultsInWindow,
   faultStateLabel,
   faultWindow,
-  faultsInWindow,
   msToWall,
   VOS_AFTER_MINUTES,
   VOS_MARGIN_HOURS,

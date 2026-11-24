@@ -26,8 +26,8 @@ import { api, useAnalyses } from '../lib/hooks'
 import { formatCost, formatDuration, timeAgo } from '../lib/format'
 import {
   buildTranscript,
-  ToolResult,
   toolKind,
+  ToolResult,
   toolSummary,
   TranscriptItem
 } from '../lib/transcript'

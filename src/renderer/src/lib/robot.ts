@@ -1,4 +1,4 @@
-import type { Dump, RobotType } from '../../../shared/types'
+import type { Dump, RobotType } from "../../../shared/types";
 
 /** The dump's effective robot type: manual override first, then auto-detection. */
 export function typeOf(d: Dump, types: RobotType[]): RobotType | undefined {

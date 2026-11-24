@@ -5,7 +5,7 @@ import { cx, inputCls } from '../lib/cls'
 import { api, useAgyModels, useLibrary, useRobotTypes, useSettings, useSkills } from '../lib/hooks'
 import { formatCollected } from '../lib/format'
 import { typeOf } from '../lib/robot'
-import { EFFORTS, MODELS } from '../lib/constants'
+import { agyEffortsFor, EFFORTS, MODELS, normalizeAgySelection } from '../lib/constants'
 import type { AnalysisPrefill } from '../lib/nav'
 import { AGENT_LABELS, type AgentKind } from '../../../shared/types'
 
@@ -65,6 +65,16 @@ export default function NewAnalysisModal({
   // until the user picks one, the agent chosen in Settings is used
   const agent: AgentKind = agentChoice ?? settings?.agent ?? 'claude'
   const agy = useAgyModels(agent === 'agy')
+  const savedAgy = normalizeAgySelection(
+    agy.models,
+    settings?.agyModel ?? '',
+    settings?.agyEffort ?? ''
+  )
+  const effectiveAgyModel = model || savedAgy.model
+  const agyEfforts = agyEffortsFor(agy.models, effectiveAgyModel)
+  const effortAdjustable = agent !== 'agy' || agyEfforts.length > 0
+  const effortChoices = agent === 'agy' ? agyEfforts : EFFORTS.filter(Boolean)
+  const effectiveEffort = effortAdjustable && effortChoices.includes(effort) ? effort : ''
   const modelOptions =
     agent === 'agy'
       ? [
@@ -74,11 +84,17 @@ export default function NewAnalysisModal({
       : MODELS
   const defaultModel =
     agent === 'agy'
-      ? settings?.agyModel || "agy's configured model"
-      : settings?.model || "Claude Code's configured model"
+      ? agy.models.find((m) => m.id === savedAgy.model)?.label ||
+        savedAgy.model ||
+        "agy's configured model"
+      : MODELS.find((m) => m.value && m.value === settings?.model)?.label ||
+        settings?.model ||
+        "Claude Code's configured model"
+  const inheritedAgyEffort =
+    savedAgy.effort && agyEfforts.includes(savedAgy.effort) ? savedAgy.effort : ''
   const defaultEffort =
     agent === 'agy'
-      ? settings?.agyEffort || 'agy default'
+      ? inheritedAgyEffort || 'agy default'
       : settings?.effort || 'Claude Code default'
 
   // until the user changes the selection, the robot type's skills are used
@@ -132,7 +148,7 @@ export default function NewAnalysisModal({
         skills: chosen,
         agent,
         model,
-        effort
+        effort: effectiveEffort
       })
       onCreated(meta.id)
     } catch (e) {
@@ -295,6 +311,7 @@ export default function NewAnalysisModal({
               onChange={(e) => {
                 setAgentChoice(e.target.value as AgentKind)
                 setModel('')
+                setEffort('')
               }}
             >
               {(Object.keys(AGENT_LABELS) as AgentKind[]).map((k) => (
@@ -314,7 +331,18 @@ export default function NewAnalysisModal({
                   : `Default: ${defaultModel}`
             }
           >
-            <select className={inputCls} value={model} onChange={(e) => setModel(e.target.value)}>
+            <select
+              className={inputCls}
+              value={model}
+              onChange={(e) => {
+                const nextModel = e.target.value
+                setModel(nextModel)
+                if (agent === 'agy') {
+                  const nextEfforts = agyEffortsFor(agy.models, nextModel || savedAgy.model)
+                  if (effort && !nextEfforts.includes(effort)) setEffort('')
+                }
+              }}
+            >
               {modelOptions.map((m) => (
                 <option key={m.value} value={m.value}>
                   {m.label}
@@ -322,11 +350,20 @@ export default function NewAnalysisModal({
               ))}
             </select>
           </Field>
-          <Field label="Effort" hint={`Default: ${defaultEffort}`}>
-            <select className={inputCls} value={effort} onChange={(e) => setEffort(e.target.value)}>
-              {EFFORTS.map((x) => (
+          <Field
+            label="Effort"
+            hint={effortAdjustable ? `Default: ${defaultEffort}` : 'Not adjustable for this model'}
+          >
+            <select
+              className={inputCls}
+              value={effectiveEffort}
+              disabled={!effortAdjustable}
+              onChange={(e) => setEffort(e.target.value)}
+            >
+              <option value="">{effortAdjustable ? 'Default' : 'Not adjustable'}</option>
+              {effortChoices.map((x) => (
                 <option key={x} value={x}>
-                  {x || 'Default'}
+                  {x}
                 </option>
               ))}
             </select>

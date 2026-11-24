@@ -394,10 +394,12 @@ export interface NewAnalysisInput {
   effort: string
 }
 
-/** A model offered by `agy models`. */
+/** A model (or model family with effort tiers) offered by `agy models`. */
 export interface AgentModel {
   id: string
   label: string
+  /** Supported --effort values in low -> max order; empty when effort is not adjustable. */
+  efforts: string[]
 }
 
 /**

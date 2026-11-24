@@ -11,7 +11,15 @@ import {
   type RobotType,
   type Settings
 } from '../shared/types'
-import { AGY_RULE_FILE_LIMIT, agyArgs, AgyConverter, agyInput, agySessionSettings } from './agy'
+import {
+  AGY_RULE_FILE_LIMIT,
+  agyArgs,
+  AgyConverter,
+  agyInput,
+  agyModels,
+  agySessionSettings,
+  resolveAgyChoice
+} from './agy'
 import { getDump } from './library'
 import { effectiveTypeId, getRobotTypes } from './robotTypes'
 import { getSettings } from './settings'
@@ -339,15 +347,19 @@ async function agyLaunch(meta: AnalysisMeta, text: string, settings: Settings): 
     agySettingsFile(meta.id),
     agySessionSettings(meta.dumpPath, settings.agyAllow, settings.agyDeny)
   )
-  const model = meta.model || settings.agyModel
-  const converter = new AgyConverter(model, meta.skills)
+  const rawModel = meta.model || settings.agyModel
+  const rawEffort = meta.effort || settings.agyEffort
+  if (rawModel && rawEffort) await agyModels(settings.agyPath)
+  const { model, effort } = resolveAgyChoice(rawModel, rawEffort)
+  const hint = [model, effort && `(${effort})`].filter(Boolean).join(' ')
+  const converter = new AgyConverter(hint, meta.skills)
   return {
     exe: settings.agyPath,
     args: agyArgs({
       dumpPath: meta.dumpPath,
       settingsFile: agySettingsFile(meta.id),
       model,
-      effort: meta.effort || settings.agyEffort,
+      effort,
       conversationId: meta.sessionId
     }),
     input: agyInput(text),
