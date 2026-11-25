@@ -26,8 +26,8 @@ import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useSettings } from '../lib/hooks'
 import { formatBytes } from '../lib/format'
 import { useNav } from '../lib/nav'
-import { logsRobotOf, type LogsRobot } from '../lib/robot'
-import { TEMPLATES, type TemplateId } from '../lib/templates'
+import { type LogsRobot, logsRobotOf } from '../lib/robot'
+import { type TemplateId, TEMPLATES } from '../lib/templates'
 
 const ipcError = (e: unknown): string =>
   (e instanceof Error ? e.message : String(e)).replace(

@@ -1,27 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertTriangle, Download, FileText, Languages, Loader2, RefreshCw, Square, Trash2 } from "lucide-react";
 import {
-  AlertTriangle,
-  Download,
-  FileText,
-  Languages,
-  Loader2,
-  RefreshCw,
-  Square,
-  Trash2
-} from 'lucide-react'
-import {
-  REPORT_LANGUAGES,
   type AnalysisMeta,
+  REPORT_LANGUAGES,
   type ReportLanguage,
   type ReportTranslations,
   type TranslationEvent
-} from '../../../shared/types'
-import { Markdown } from './Markdown'
-import { Button, Empty } from './ui'
-import { cx, inputBase } from '../lib/cls'
-import { api } from '../lib/hooks'
-import { usePrompt } from '../lib/prompt'
-import { timeAgo } from '../lib/format'
+} from "../../../shared/types";
+import { Markdown } from "./Markdown";
+import { Button, Empty } from "./ui";
+import { cx, inputBase } from "../lib/cls";
+import { api } from "../lib/hooks";
+import { usePrompt } from "../lib/prompt";
+import { timeAgo } from "../lib/format";
 
 /** The language last picked for reading reports; opened first when an analysis has it. */
 const PREF_KEY = 'rla.reportLanguage'

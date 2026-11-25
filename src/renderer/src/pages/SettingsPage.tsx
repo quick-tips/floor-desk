@@ -16,6 +16,9 @@ import {
   AGENT_LABELS,
   type AgentKind,
   type AgentStatus,
+  DEFAULT_PICKS_SERVER,
+  type PicksSeasonSetting,
+  type PicksTestResult,
   type Settings,
   type VosStatus,
   type VosTestResult
@@ -55,6 +58,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   const [vosStatus, setVosStatus] = useState<VosStatus | null>(null)
   const [vosTest, setVosTest] = useState<VosTestResult | null>(null)
   const [vosTesting, setVosTesting] = useState(false)
+  const [picksTest, setPicksTest] = useState<PicksTestResult | null>(null)
+  const [picksTesting, setPicksTesting] = useState(false)
 
   useEffect(() => {
     void api.vosStatus().then(setVosStatus)
@@ -618,6 +623,99 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                     {refreshLabel(sec)}
                   </option>
                 ))}
+            </select>
+          </Field>
+        </section>
+
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-gray-800">Quicktron Picks</h2>
+            <p className="mt-0.5 text-xs text-gray-500">
+              Live inventory, R4 &amp; Quicktron pick counts, open work by order type, Floor screen
+              and Big TV views from your Quicktron Picks dashboard server.
+            </p>
+          </div>
+          <Field
+            label="Server URL"
+            hint="The HTTP address of the Quicktron Picks server (e.g. http://192.168.54.148:7001). Leave empty to hide."
+          >
+            <div className="flex gap-2">
+              <input
+                className={cx(inputCls, 'font-mono')}
+                placeholder={DEFAULT_PICKS_SERVER}
+                value={s.picksServer}
+                onChange={(e) => {
+                  set('picksServer', e.target.value)
+                  setPicksTest(null)
+                }}
+              />
+              {s.picksServer !== DEFAULT_PICKS_SERVER && (
+                <Button
+                  onClick={() => {
+                    set('picksServer', DEFAULT_PICKS_SERVER)
+                    setPicksTest(null)
+                  }}
+                >
+                  Default
+                </Button>
+              )}
+            </div>
+          </Field>
+          <div className="flex items-center gap-3">
+            <Button
+              disabled={picksTesting || !s.picksServer.trim()}
+              icon={picksTesting ? <Loader2 size={14} className="animate-spin" /> : undefined}
+              onClick={async () => {
+                setPicksTesting(true)
+                setPicksTest(null)
+                try {
+                  setPicksTest(await api.picksTest(s.picksServer))
+                } catch (e) {
+                  setPicksTest({
+                    ok: false,
+                    message: e instanceof Error ? e.message : String(e)
+                  })
+                } finally {
+                  setPicksTesting(false)
+                }
+              }}
+            >
+              Test connection
+            </Button>
+          </div>
+          {picksTest && (
+            <div
+              className={cx(
+                'flex items-start gap-2 text-sm',
+                picksTest.ok ? 'text-green-600' : 'text-red-600'
+              )}
+            >
+              {picksTest.ok ? (
+                <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
+              ) : (
+                <XCircle size={15} className="mt-0.5 shrink-0" />
+              )}
+              <span>
+                {picksTest.message}
+                {picksTest.ok && (
+                  <span className="text-gray-600"> Click Save to keep these settings.</span>
+                )}
+              </span>
+            </div>
+          )}
+          <Field
+            label="Floor & TV seasonal theme"
+            hint="Follows the server's season by default, or forces Classic, Fall, or Christmas on the Floor and Big TV screens."
+          >
+            <select
+              className={cx(inputBase, 'w-56 shrink-0')}
+              value={s.picksSeason}
+              onChange={(e) => set('picksSeason', e.target.value as PicksSeasonSetting)}
+            >
+              <option value="server">Auto (from server)</option>
+              <option value="none">Classic (none)</option>
+              <option value="fall">Fall 🍂</option>
+              <option value="christmas">Christmas 🎄</option>
             </select>
           </Field>
         </section>

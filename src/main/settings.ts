@@ -1,7 +1,7 @@
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { locateAgent } from '@dawnlit/agent-harness'
-import type { AgentKind, Settings } from '../shared/types'
+import { type AgentKind, DEFAULT_PICKS_SERVER, type Settings } from '../shared/types'
 import { paths, readJson, writeJson } from './util'
 
 export const DEFAULT_ALLOWED_TOOLS = [
@@ -57,7 +57,9 @@ function defaults(): Settings {
     vosCertFingerprint: '',
     vosAutoFetch: true,
     vosHoursBefore: 2,
-    vosRefreshSeconds: 60
+    vosRefreshSeconds: 60,
+    picksServer: DEFAULT_PICKS_SERVER,
+    picksSeason: 'server'
   }
 }
 

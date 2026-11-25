@@ -23,6 +23,7 @@ import { getSettings, saveSettings } from './settings'
 import * as skills from './skills'
 import * as translate from './translate'
 import * as vos from './vos'
+import * as picks from './picks'
 
 function win(): BrowserWindow | undefined {
   return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -117,6 +118,10 @@ export function registerIpc(): void {
   h('vos:exportEvents', (_e, q: VosEventQuery) => vos.exportEvents(q))
   h('vos:logModules', (_e, t: VosLogTarget) => vos.getLogModules(t))
   h('vos:downloadRobotLogs', (_e, req: VosRobotLogRequest) => robotLogs.downloadRobotLogs(req))
+
+  // ---- Quicktron Picks
+  h('picks:get', () => picks.getPicks())
+  h('picks:test', (_e, server: string) => picks.testPicks(server))
 
   // ---- robot types
   h('robotTypes:get', () => robotTypes.getRobotTypes())

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
+  BarChart3,
   Bot,
   FolderTree,
   History,
@@ -20,10 +21,12 @@ import RobotTypesPage from './pages/RobotTypesPage'
 import SettingsPage from './pages/SettingsPage'
 import NewAnalysisModal from './pages/NewAnalysisModal'
 import VosErrorsPage from './pages/VosErrorsPage'
+import PicksPage from './pages/PicksPage'
 
 const NAV: { page: Route['page']; label: string; icon: React.ReactNode }[] = [
   { page: 'logs', label: 'Log dumps', icon: <FolderTree size={18} /> },
   { page: 'vos', label: 'VOS errors', icon: <History size={18} /> },
+  { page: 'picks', label: 'Quicktron picks', icon: <BarChart3 size={18} /> },
   { page: 'analyses', label: 'Analyses', icon: <ScrollText size={18} /> },
   { page: 'skills', label: 'Skills', icon: <Sparkles size={18} /> },
   { page: 'robots', label: 'Robot types', icon: <Bot size={18} /> },
@@ -109,6 +112,7 @@ function App(): React.JSX.Element {
                 at={route.at}
               />
             )}
+            {route.page === 'picks' && <PicksPage />}
             {route.page === 'analyses' && <AnalysesPage analysisId={route.analysisId} />}
             {route.page === 'skills' && <SkillsPage skillId={route.skillId} />}
             {route.page === 'robots' && (

@@ -45,6 +45,9 @@ const api: RlaApi = {
   vosLogModules: (target) => inv('vos:logModules', target),
   vosDownloadRobotLogs: (req) => inv('vos:downloadRobotLogs', req),
 
+  picksGet: () => inv('picks:get'),
+  picksTest: (server) => inv('picks:test', server),
+
   getRobotTypes: () => inv('robotTypes:get'),
   saveRobotType: (t) => inv('robotTypes:save', t),
   deleteRobotType: (id) => inv('robotTypes:delete', id),

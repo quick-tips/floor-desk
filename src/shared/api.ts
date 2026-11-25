@@ -8,6 +8,8 @@ import type {
   Job,
   LibraryState,
   NewAnalysisInput,
+  PicksResult,
+  PicksTestResult,
   ReportLanguage,
   ReportTranslations,
   RobotType,
@@ -31,7 +33,7 @@ import type {
   VosRobotLogResult,
   VosStatus,
   VosTestResult
-} from './types'
+} from "./types";
 
 /** The API exposed to the renderer as `window.api` (see src/preload/index.ts). */
 export interface RlaApi {
@@ -133,6 +135,11 @@ export interface RlaApi {
    * report the stages).
    */
   vosDownloadRobotLogs(req: VosRobotLogRequest): Promise<VosRobotLogResult>
+
+  // Quicktron Picks
+  picksGet(): Promise<PicksResult>
+
+  picksTest(server: string): Promise<PicksTestResult>
 
   // robot types
   getRobotTypes(): Promise<RobotType[]>

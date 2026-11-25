@@ -1,13 +1,13 @@
 // Robot logs downloaded from VOS and, on request, analyzed as soon as they arrive: the download,
 // then extraction into the library, the robot's VOS errors (given to the agent) and the analysis.
 
-import type { RobotLogStage, VosRobotLogRequest, VosRobotLogResult } from '../shared/types'
-import { createAnalysis } from './agent'
-import { importArchive } from './library'
-import { effectiveTypeId, getRobotTypes } from './robotTypes'
-import { getSettings } from './settings'
-import { broadcast } from './util'
-import * as vos from './vos'
+import type { RobotLogStage, VosRobotLogRequest, VosRobotLogResult } from "../shared/types";
+import { createAnalysis } from "./agent";
+import { importArchive } from "./library";
+import { effectiveTypeId, getRobotTypes } from "./robotTypes";
+import { getSettings } from "./settings";
+import { broadcast } from "./util";
+import * as vos from "./vos";
 
 /**
  * Downloads the robot's logs around a time into the Downloads folder (see vos.downloadRobotLogs).

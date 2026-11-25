@@ -8,6 +8,10 @@ export const AGENT_LABELS: Record<AgentKind, string> = {
   agy: 'Antigravity (agy)'
 }
 
+export type PicksSeasonSetting = 'server' | 'none' | 'fall' | 'christmas'
+
+export const DEFAULT_PICKS_SERVER = 'http://192.168.54.148:7001'
+
 export interface Settings {
   /** Agent CLI preselected for new analyses. */
   agent: AgentKind
@@ -47,6 +51,10 @@ export interface Settings {
   vosHoursBefore: number
   /** How often the VOS errors page reloads while its window reaches the present, in seconds; 0 = never. */
   vosRefreshSeconds: number
+  /** Quicktron Picks dashboard server URL, e.g. http://192.168.54.148:7001. Empty = not used. */
+  picksServer: string
+  /** Seasonal theme for the Floor & Big TV screens ('server' follows DATA.season). */
+  picksSeason: PicksSeasonSetting
 }
 
 /** A robot as listed by VOS (/faas/sys/getRobotsInfo). */
@@ -486,4 +494,91 @@ export interface LibraryState {
   dumps: Dump[]
   hiddenCount: number
   scanning: boolean
+}
+
+// ---------------------------------------------------------------- Quicktron Picks
+
+export interface PicksInventory {
+  ok?: boolean
+  rows: number
+  shelf: number
+  bin: number
+  shelf_only: number
+  bin_only: number
+  both: number
+}
+
+export interface PicksWorkRow {
+  cat: string
+  orders: number
+  open_orders: number
+  waiting: number
+  working: number
+  complete: number
+  short: number
+  rollback: number
+}
+
+export interface PicksWork {
+  ok: boolean
+  rows: PicksWorkRow[]
+}
+
+export interface PicksCountSrc {
+  src: string
+  r4?: number
+  since?: number
+  checked?: string
+  qt?: number
+}
+
+export interface PicksShift {
+  ended: boolean
+  auto?: boolean
+  at?: string
+  every?: number
+  idle?: number
+  check_from?: string
+}
+
+export interface PicksQtDay {
+  shelf: number[]
+  bin: number[]
+}
+
+/** Payload served by the Quicktron Picks server (/data.json). */
+export interface PicksData {
+  today: string
+  now_hour: number
+  generated: string
+  generated_iso: string
+  reload_minutes: number
+  stale_minutes: number
+  season: string
+  avg_days: number
+  inv: PicksInventory
+  daily: [string, number][]
+  hourly: Record<string, number[]>
+  qt: Record<string, PicksQtDay>
+  work?: PicksWork
+  sleep_fx?: string
+  count_src?: PicksCountSrc
+  shift?: PicksShift
+  page_version?: string
+  build_id?: string
+}
+
+export interface PicksResult {
+  configured: boolean
+  server: string
+  data: PicksData | null
+  fetchedAt: string | null
+  /** True when `data` came from the local cache because the live server could not be reached. */
+  cached: boolean
+  error?: string
+}
+
+export interface PicksTestResult {
+  ok: boolean
+  message: string
 }
