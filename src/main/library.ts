@@ -224,27 +224,102 @@ async function readDumpInfo(
     // optional
   }
   // module folders: directly in root or one level down (<ip>_<ts>/nav_client/...)
-  try {
-    const entries = await fsp.readdir(root, { withFileTypes: true })
-    const direct = entries
-      .filter((e) => e.isDirectory() && MODULE_DIRS.has(e.name))
-      .map((e) => e.name)
-    if (direct.length) out.modules = direct
-    else {
-      for (const e of entries) {
-        if (!e.isDirectory()) continue
-        const sub = await fsp.readdir(join(root, e.name), { withFileTypes: true }).catch(() => [])
-        const mods = sub.filter((s) => s.isDirectory()).map((s) => s.name)
-        if (mods.filter((m) => MODULE_DIRS.has(m)).length >= 2) {
-          out.modules = mods
-          break
-        }
+  const subdirs = (await fsp.readdir(root, { withFileTypes: true }).catch(() => []))
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+  let moduleDir = root
+  const direct = subdirs.filter((n) => MODULE_DIRS.has(n))
+  if (direct.length) out.modules = direct
+  else {
+    for (const name of subdirs) {
+      const sub = await fsp.readdir(join(root, name), { withFileTypes: true }).catch(() => [])
+      const mods = sub.filter((s) => s.isDirectory()).map((s) => s.name)
+      if (mods.filter((m) => MODULE_DIRS.has(m)).length >= 2) {
+        out.modules = mods
+        moduleDir = join(root, name)
+        break
       }
     }
-  } catch {
-    // ignore
   }
+  if (!out.ip) out.ip = await ipInside(root, subdirs, moduleDir)
   return out
+}
+
+const IPV4 = String.raw`\d{1,3}(?:\.\d{1,3}){3}`
+
+/**
+ * The robot's IP from inside a dump whose folder name has none: a folder in it named
+ * <ip>_<yymmddhhmmss> (the module logs), the address of the interface the default route goes out
+ * of (robot basic info), or the robotNo in nav_client's pm2 agent logs (program logs).
+ * Not the inner folder's time: that is when the logs were pulled, not the time they were asked for.
+ */
+async function ipInside(
+  root: string,
+  subdirs: string[],
+  moduleDir: string
+): Promise<string | undefined> {
+  for (const name of subdirs) {
+    const { ip } = parseCollected(name)
+    if (ip) return ip
+  }
+  return (await routedIp(root)) ?? (await pm2RobotNo(join(moduleDir, 'nav_client')))
+}
+
+/** From wifi.log (`route -n` output) and ifconfig.log: the address of the default route's interface. */
+async function routedIp(root: string): Promise<string | undefined> {
+  const [routes, ifconfig] = await Promise.all(
+    ['wifi.log', 'ifconfig.log'].map((f) => fsp.readFile(join(root, f), 'utf8').catch(() => ''))
+  )
+  // Destination Gateway Genmask Flags Metric Ref Use Iface, e.g. "0.0.0.0 172.25.40.1 0.0.0.0 UG 0 0 0 ethUSB0"
+  const iface = routes
+    .split(/\r?\n/)
+    .map((line) => line.trim().split(/\s+/))
+    .find((c) => c.length === 8 && c[0] === '0.0.0.0' && c[3].includes('G'))?.[7]
+  if (!iface) return undefined
+  // one block per interface, from an unindented line: "ethUSB0: flags=…" ("ethUSB0   Link encap:…" in older ifconfig)
+  for (const block of ifconfig.split(/\r?\n(?=\S)/)) {
+    if (/^(\S+?):?\s/.exec(block)?.[1] !== iface) continue
+    return new RegExp(String.raw`\binet (?:addr:)?(${IPV4})`).exec(block)?.[1]
+  }
+  return undefined
+}
+
+/**
+ * The robotNo (the robot's IP) that nav_client's pm2 agent logs with each log upload strategy,
+ * newest log first. Only the first MB of up to three logs is read: it appears within the first
+ * few hundred KB, every few minutes.
+ */
+async function pm2RobotNo(navClient: string): Promise<string | undefined> {
+  const previous = join(navClient, 'pm2_agent_previous')
+  const logs = [
+    join(navClient, 'pm2_agent_latest', 'pm2_agent.log'),
+    ...(await fsp.readdir(previous).catch(() => []))
+      .filter((n) => n.endsWith('.log'))
+      .sort()
+      .reverse()
+      .map((n) => join(previous, n))
+  ]
+  const robotNo = new RegExp(String.raw`"robotNo":"(${IPV4})"`)
+  for (const log of logs.slice(0, 3)) {
+    const ip = robotNo.exec(await readHead(log, 1 << 20))?.[1]
+    if (ip) return ip
+  }
+  return undefined
+}
+
+/** The first `bytes` of a file as text; '' when it can't be read. */
+async function readHead(file: string, bytes: number): Promise<string> {
+  const fh = await fsp.open(file, 'r').catch(() => null)
+  if (!fh) return ''
+  try {
+    const buf = Buffer.alloc(bytes)
+    const { bytesRead } = await fh.read(buf, 0, bytes, 0)
+    return buf.toString('utf8', 0, bytesRead)
+  } catch {
+    return ''
+  } finally {
+    await fh.close()
+  }
 }
 
 function dumpId(p: string): string {
@@ -312,7 +387,8 @@ async function doRescan(): Promise<void> {
       let info: Awaited<ReturnType<typeof readDumpInfo>> | null = null
       if (prev) {
         const st = await fsp.stat(join(dr, 'params-v9.json')).catch(() => null)
-        if (!st || st.mtimeMs !== prev.infoMtime) info = await readDumpInfo(dr)
+        // also while it has no IP: older versions looked for it in the folder name only
+        if (!st || st.mtimeMs !== prev.infoMtime || !prev.ip) info = await readDumpInfo(dr)
       } else {
         info = await readDumpInfo(dr)
         added.push(id)

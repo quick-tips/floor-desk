@@ -112,8 +112,11 @@ calls:
 | `GET /faas/log/getLogModules` | the log modules a robot offers (**Download logs**)             |
 | `POST /faas/log/downLog`      | the robot's logs around a time (zip), when you click **Download** |
 
-- The robot is matched by the IP in the dump folder name, then by `robot_code`. If neither matches,
-  enter the VIN in the dump panel.
+- The robot is matched by the dump's IP, then by `robot_code`. If neither matches, enter the VIN in
+  the dump panel. The IP comes from the dump's folder name (`<ip>_<yymmddhhmmss>`, or a folder above
+  it); when that has none, from the logs folder inside it named that way, the address of the
+  interface with the default route (`wifi.log` holds `route -n`, `ifconfig.log` the interfaces), or
+  the `robotNo` in `nav_client`'s pm2 agent logs.
 - **VOS errors → All robots** (the default) is VOS's Statistical Report → Event Trace: faults
   (started / recovered) on the left, VOS operations and hardware events (e-stop, safety bumper,
   START / RESET buttons, lock, CE mode) on the right, newest first, older events loading as you
