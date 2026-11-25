@@ -3,6 +3,7 @@ import { promises as fsp } from 'fs'
 import { join } from 'path'
 import type {
   AgentKind,
+  ReportLanguage,
   RobotType,
   Settings,
   VosConnectionInput,
@@ -20,6 +21,7 @@ import { locateAgent } from '@dawnlit/agent-harness'
 import { agents } from './agents'
 import { getSettings, saveSettings } from './settings'
 import * as skills from './skills'
+import * as translate from './translate'
 import * as vos from './vos'
 
 function win(): BrowserWindow | undefined {
@@ -177,17 +179,23 @@ export function registerIpc(): void {
   h('analyses:create', (_e, input) => agent.createAnalysis(input))
   h('analyses:send', (_e, id: string, text: string) => agent.sendFollowUp(id, text))
   h('analyses:stop', (_e, id: string) => agent.stopAnalysis(id))
-  h('analyses:delete', (_e, id: string) => agent.deleteAnalysis(id))
+  h('analyses:delete', async (_e, id: string) => {
+    await translate.cancelTranslation(id)
+    await agent.deleteAnalysis(id)
+  })
   h('analyses:rename', (_e, id: string, title: string) => agent.renameAnalysis(id, title))
   h('analyses:report', (_e, id: string) => agent.readReport(id))
-  h('analyses:exportReport', async (_e, id: string) => {
-    const report = await agent.readReport(id)
+  h('analyses:exportReport', async (_e, id: string, lang?: string) => {
+    const report = lang ? await translate.readTranslation(id, lang) : await agent.readReport(id)
     const meta = agent.getMeta(id)
     if (!report || !meta) return null
     const w = win()
     const opts = {
       title: 'Save report',
-      defaultPath: `${meta.dumpName} - ${meta.title}.md`.replace(/[<>:"/\\|?*]/g, '_'),
+      defaultPath: `${meta.dumpName} - ${meta.title}${lang ? ` (${lang})` : ''}.md`.replace(
+        /[<>:"/\\|?*]/g,
+        '_'
+      ),
       filters: [{ name: 'Markdown', extensions: ['md'] }]
     }
     const r = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts)
@@ -202,4 +210,13 @@ export function registerIpc(): void {
   h('analyses:previewPrompt', (_e, dumpId: string, skillIds: string[], kind: AgentKind) =>
     agent.previewSystemPrompt(dumpId, skillIds, kind)
   )
+
+  // ---- report translations
+  h('translations:list', (_e, id: string) => translate.listTranslations(id))
+  h('translations:read', (_e, id: string, lang: string) => translate.readTranslation(id, lang))
+  h('translations:start', (_e, id: string, lang: ReportLanguage) =>
+    translate.startTranslation(id, lang)
+  )
+  h('translations:cancel', (_e, id: string) => translate.cancelTranslation(id))
+  h('translations:delete', (_e, id: string, lang: string) => translate.deleteTranslation(id, lang))
 }

@@ -408,6 +408,57 @@ export interface AnalysisMeta {
   error?: string
 }
 
+/** A language a report can be translated into. */
+export interface ReportLanguage {
+  /** File-name safe id: letters, digits and dashes (e.g. zh-CN; x-… for a language typed in). */
+  code: string
+  /** Shown in the app, in the language itself. */
+  label: string
+  /** English name, as told to the agent. */
+  name: string
+}
+
+export const REPORT_LANGUAGES: ReportLanguage[] = [
+  { code: 'zh-CN', label: '简体中文', name: 'Simplified Chinese' },
+  { code: 'zh-TW', label: '繁體中文', name: 'Traditional Chinese' },
+  { code: 'en', label: 'English', name: 'English' },
+  { code: 'ja', label: '日本語', name: 'Japanese' },
+  { code: 'ko', label: '한국어', name: 'Korean' },
+  { code: 'es', label: 'Español', name: 'Spanish' },
+  { code: 'pt', label: 'Português', name: 'Portuguese' },
+  { code: 'fr', label: 'Français', name: 'French' },
+  { code: 'de', label: 'Deutsch', name: 'German' },
+  { code: 'it', label: 'Italiano', name: 'Italian' },
+  { code: 'ru', label: 'Русский', name: 'Russian' },
+  { code: 'vi', label: 'Tiếng Việt', name: 'Vietnamese' },
+  { code: 'th', label: 'ไทย', name: 'Thai' },
+  { code: 'id', label: 'Bahasa Indonesia', name: 'Indonesian' }
+]
+
+/** A saved translation of an analysis' report.md (analyses/<id>/translations/<code>.md). */
+export interface ReportTranslation extends ReportLanguage {
+  translatedAt: string
+  /** report.md changed after this translation was made. */
+  stale: boolean
+}
+
+export interface ReportTranslations {
+  items: ReportTranslation[]
+  /** The translation in progress, with the text received so far. */
+  running: (ReportLanguage & { text: string }) | null
+}
+
+/** 'analysis:translation' payload (sent with the analysis id). */
+export interface TranslationEvent {
+  lang: string
+  started?: boolean
+  /** The whole text received so far (throttled). */
+  text?: string
+  done?: boolean
+  /** Failed or cancelled. */
+  error?: string
+}
+
 export interface NewAnalysisInput {
   dumpId: string
   title: string

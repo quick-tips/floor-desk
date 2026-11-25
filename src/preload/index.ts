@@ -73,7 +73,12 @@ const api: RlaApi = {
   deleteAnalysis: (id) => inv('analyses:delete', id),
   renameAnalysis: (id, title) => inv('analyses:rename', id, title),
   readReport: (id) => inv('analyses:report', id),
-  exportReport: (id) => inv('analyses:exportReport', id),
+  exportReport: (id, lang) => inv('analyses:exportReport', id, lang),
+  getReportTranslations: (id) => inv('translations:list', id),
+  readReportTranslation: (id, lang) => inv('translations:read', id, lang),
+  translateReport: (id, lang) => inv('translations:start', id, lang),
+  cancelTranslation: (id) => inv('translations:cancel', id),
+  deleteReportTranslation: (id, lang) => inv('translations:delete', id, lang),
   openWorkspace: (id) => inv('analyses:openWorkspace', id),
   previewSystemPrompt: (dumpId, skills, agent) =>
     inv('analyses:previewPrompt', dumpId, skills, agent),

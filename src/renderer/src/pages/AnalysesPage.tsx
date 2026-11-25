@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ChevronRight,
-  Download,
   FileText,
   FolderOpen,
   Loader2,
@@ -19,6 +18,7 @@ import {
 } from 'lucide-react'
 import { AGENT_LABELS, type AnalysisEvent, type AnalysisMeta } from '../../../shared/types'
 import { Markdown } from '../components/Markdown'
+import { ReportPane } from '../components/ReportPane'
 import { Badge, Button, Empty } from '../components/ui'
 import { cx, inputCls } from '../lib/cls'
 import { usePrompt } from '../lib/prompt'
@@ -360,25 +360,7 @@ function AnalysisView({ meta }: { meta: AnalysisMeta }): React.JSX.Element {
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           <div className="mx-auto max-w-4xl">
-            {report === null ? (
-              <Empty icon={<FileText size={36} />} title="No report yet">
-                The agent writes <code>report.md</code> in its workspace when it reaches a
-                conclusion. You can also ask it to in a follow-up.
-              </Empty>
-            ) : (
-              <>
-                <div className="mb-3 flex justify-end gap-2">
-                  <Button
-                    size="sm"
-                    icon={<Download size={13} />}
-                    onClick={() => api.exportReport(meta.id)}
-                  >
-                    Save as…
-                  </Button>
-                </div>
-                <Markdown text={report} className="prose-base" />
-              </>
-            )}
+            <ReportPane meta={meta} report={report} />
           </div>
         </div>
       )}

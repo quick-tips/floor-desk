@@ -11,7 +11,7 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses **skills** you can vi
   Each robot type has its own set of skills and notes for the agent.
 - **Analyses:** pick a dump, describe the problem (or use a template), choose the agent (Claude Code or
   agy), and the agent investigates using that robot type's skills. Tool calls, camera frames it opens, and its reasoning stream live;
-  it writes a `report.md` (Report tab, export to `.md`). Ask follow-ups in the same session.
+  it writes a `report.md` (Report tab: translate into Chinese or other languages, export to `.md`). Ask follow-ups in the same session.
 - **VOS errors:** connect the VOS (Vehicle Operation Suit) server in Settings and each dump shows its
   robot's Error History around the collection time. Errors are fetched automatically for new dumps;
   select some to start an analysis about them. The errors close to the collection are also given to
@@ -187,7 +187,7 @@ calls:
 | `data\vos-credentials.json` | VOS password, encrypted                                                        |
 | `skills\<skill>\`       | Skills library (edited in the Skills page)                                         |
 | `library\`              | Copied / extracted dumps (configurable)                                            |
-| `analyses\<id>\`        | `meta.json`, `events.jsonl`, `system-prompt.md`, `agy-settings.json` (agy), `workspace\` (report.md, scratch) |
+| `analyses\<id>\`        | `meta.json`, `events.jsonl`, `system-prompt.md`, `agy-settings.json` (agy), `translations\`, `workspace\` (report.md, scratch) |
 
 On first launch, the app imports the skills in `~/.claude/skills`. It also creates three robot types
 that share the `quicktron-agv-log-diagnosis` skill:
@@ -222,6 +222,7 @@ src/main/        Electron main process
   robotLogs.ts   robot logs from VOS → library → analysis (Download & analyze)
   skills.ts      skills library (files, import/export, install into workspaces)
   settings.ts    settings (an empty CLI path means the installed one is found)
+  translate.ts   one-shot report translation with the analysis' agent, cached per language
   vos.ts         VOS client: login, pinned certificate, robot matching, Error History cache
   ipc.ts         IPC handlers
 src/preload/     exposes window.api

@@ -33,6 +33,8 @@ const metas = new Map<string, AnalysisMeta>()
 let loaded = false
 
 const dirOf = (id: string): string => join(paths.analyses, id)
+/** An analysis' folder (meta, events, workspace, translations). */
+export const analysisDir = dirOf
 const metaFile = (id: string): string => join(dirOf(id), 'meta.json')
 const eventsFile = (id: string): string => join(dirOf(id), 'events.jsonl')
 const promptFile = (id: string): string => join(dirOf(id), 'system-prompt.md')

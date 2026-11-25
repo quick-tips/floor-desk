@@ -1,0 +1,366 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  Download,
+  FileText,
+  Languages,
+  Loader2,
+  RefreshCw,
+  Square,
+  Trash2
+} from 'lucide-react'
+import {
+  REPORT_LANGUAGES,
+  type AnalysisMeta,
+  type ReportLanguage,
+  type ReportTranslations,
+  type TranslationEvent
+} from '../../../shared/types'
+import { Markdown } from './Markdown'
+import { Button, Empty } from './ui'
+import { cx, inputBase } from '../lib/cls'
+import { api } from '../lib/hooks'
+import { usePrompt } from '../lib/prompt'
+import { timeAgo } from '../lib/format'
+
+/** The language last picked for reading reports; opened first when an analysis has it. */
+const PREF_KEY = 'rla.reportLanguage'
+const OTHER = '__other'
+
+/** Electron prefixes errors thrown in the main process; the user needs only the message. */
+function errText(e: unknown): string {
+  const m = e instanceof Error ? e.message : String(e)
+  return m.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+}
+
+/** A file-name safe code for a language typed in by hand. */
+function customCode(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 30)
+  if (slug) return `x-${slug}`
+  let h = 5381
+  for (const ch of name) h = ((h * 33) ^ ch.codePointAt(0)!) >>> 0
+  return `x-${h.toString(36)}`
+}
+
+const optionText = (l: ReportLanguage): string =>
+  l.label === l.name ? l.label : `${l.label} · ${l.name}`
+
+export function ReportPane({
+  meta,
+  report
+}: {
+  meta: AnalysisMeta
+  report: string | null
+}): React.JSX.Element {
+  const prompt = usePrompt()
+  const [state, setState] = useState<ReportTranslations>({ items: [], running: null })
+  /** '' = the original report.md; otherwise a language code. */
+  const [view, setView] = useState('')
+  const [loaded, setLoaded] = useState<{ code: string; text: string | null } | null>(null)
+  const [live, setLive] = useState('')
+  const [error, setError] = useState('')
+  const prefAppliedFor = useRef('')
+
+  const refresh = useCallback(async (): Promise<void> => {
+    const s = await api.getReportTranslations(meta.id)
+    setState(s)
+    if (s.running) setLive(s.running.text)
+    // a translation that failed or was deleted is no longer there to show
+    setView((v) => (v && !s.items.some((t) => t.code === v) && s.running?.code !== v ? '' : v))
+  }, [meta.id])
+
+  // Load saved translations on open (selecting the preferred language once) and when report.md changes.
+  useEffect(() => {
+    let alive = true
+    void api.getReportTranslations(meta.id).then((s) => {
+      if (!alive) return
+      setState(s)
+      if (s.running) setLive(s.running.text)
+      if (prefAppliedFor.current !== meta.id) {
+        prefAppliedFor.current = meta.id
+        const pref = localStorage.getItem(PREF_KEY)
+        if (pref && (s.items.some((t) => t.code === pref) || s.running?.code === pref)) {
+          setView(pref)
+          return
+        }
+      }
+      setView((v) => (v && !s.items.some((t) => t.code === v) && s.running?.code !== v ? '' : v))
+    })
+    return () => {
+      alive = false
+    }
+  }, [meta.id, report])
+
+  useEffect(
+    () =>
+      api.on('analysis:translation', (id, payload) => {
+        if (id !== meta.id) return
+        const e = payload as TranslationEvent
+        if (e.started) {
+          setError('')
+          setLive('')
+          setView(e.lang)
+          void refresh()
+        }
+        if (e.text !== undefined) setLive(e.text)
+        if (e.done || e.error) void refresh()
+        if (e.error) setError(e.error)
+      }),
+    [meta.id, refresh]
+  )
+
+  const current = state.items.find((t) => t.code === view)
+  const runningHere = !!view && state.running?.code === view
+
+  useEffect(() => {
+    if (!view) return
+    let alive = true
+    const code = view
+    void api.readReportTranslation(meta.id, code).then((text) => alive && setLoaded({ code, text }))
+    return () => {
+      alive = false
+    }
+  }, [meta.id, view, current?.translatedAt])
+
+  const text = loaded?.code === view ? loaded.text : null
+
+  const choose = (code: string): void => {
+    setView(code)
+    if (code) localStorage.setItem(PREF_KEY, code)
+    else localStorage.removeItem(PREF_KEY)
+  }
+
+  const start = async (lang: ReportLanguage): Promise<void> => {
+    setError('')
+    try {
+      await api.translateReport(meta.id, lang)
+      choose(lang.code)
+    } catch (e) {
+      setError(errText(e))
+    }
+  }
+
+  const pickTarget = async (value: string): Promise<void> => {
+    if (!value) return
+    if (value === OTHER) {
+      const name = (
+        await prompt('Translate report', {
+          label: 'Language (in English, e.g. Polish)',
+          okLabel: 'Translate'
+        })
+      )?.trim()
+      if (name) await start({ code: customCode(name), label: name, name })
+      return
+    }
+    const lang = REPORT_LANGUAGES.find((l) => l.code === value)
+    if (!lang) return
+    const have = state.items.find((t) => t.code === value)
+    if (have && !have.stale) choose(value)
+    else await start(lang)
+  }
+
+  if (report === null) {
+    return (
+      <Empty icon={<FileText size={36} />} title="No report yet">
+        The agent writes <code>report.md</code> in its workspace when it reaches a conclusion. You
+        can also ask it to in a follow-up.
+      </Empty>
+    )
+  }
+
+  const busy = !!state.running
+  const viewing = view ? (current ?? state.running) : null
+  const known = new Set(state.items.map((t) => t.code))
+  const hasTabs = state.items.length > 0 || !!state.running
+
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        {hasTabs && (
+          <>
+            <LangPill active={!view} onClick={() => choose('')}>
+              Original
+            </LangPill>
+            {state.items.map((t) => {
+              const spinning = state.running?.code === t.code
+              return (
+                <LangPill
+                  key={t.code}
+                  active={view === t.code}
+                  onClick={() => choose(t.code)}
+                  title={
+                    t.stale
+                      ? `${optionText(t)} — outdated (report changed)`
+                      : `${optionText(t)} — translated ${timeAgo(t.translatedAt)}`
+                  }
+                >
+                  {spinning && <Loader2 size={11} className="animate-spin" />}
+                  {t.label}
+                  {t.stale && !spinning && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                  )}
+                </LangPill>
+              )
+            })}
+            {state.running && !known.has(state.running.code) && (
+              <LangPill
+                active={view === state.running.code}
+                onClick={() => choose(state.running!.code)}
+              >
+                <Loader2 size={11} className="animate-spin" />
+                {state.running.label}
+              </LangPill>
+            )}
+          </>
+        )}
+        <div className="inline-flex items-center gap-1.5">
+          {!hasTabs && <Languages size={15} className="text-gray-500" />}
+          <select
+            aria-label="Translate report to language"
+            className={cx(inputBase, 'py-1 text-xs')}
+            value=""
+            disabled={busy}
+            onChange={(e) => void pickTarget(e.target.value)}
+            title={
+              busy ? 'A translation is running' : 'Translate the report with the analysis agent'
+            }
+          >
+            <option value="">Translate to…</option>
+            {REPORT_LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {optionText(l)}
+                {known.has(l.code) ? ' ✓' : ''}
+              </option>
+            ))}
+            <option value={OTHER}>Other language…</option>
+          </select>
+        </div>
+        <div className="flex-1" />
+        {current && !runningHere && (
+          <>
+            <span className="text-xs text-gray-500">
+              translated {timeAgo(current.translatedAt)}
+            </span>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<RefreshCw size={13} />}
+              disabled={busy}
+              onClick={() => void start(current)}
+              title="Translate the current report again"
+            >
+              Retranslate
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Trash2 size={13} />}
+              title="Delete this translation"
+              onClick={async () => {
+                await api.deleteReportTranslation(meta.id, current.code)
+                choose('')
+                await refresh()
+              }}
+            />
+          </>
+        )}
+        <Button
+          size="sm"
+          icon={<Download size={13} />}
+          disabled={runningHere || (!!view && text === null)}
+          onClick={() => api.exportReport(meta.id, view || undefined)}
+        >
+          Save as…
+        </Button>
+      </div>
+
+      {error && (
+        <div className="selectable mb-3 flex gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {runningHere && (
+        <div className="mb-3 flex items-center gap-2 rounded-md border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-600">
+          <Loader2 size={14} className="animate-spin" />
+          <span className="flex-1">
+            Translating to {viewing?.label}… The {meta.agent === 'agy' ? 'agy' : 'Claude'} agent
+            translates outside the conversation.
+          </span>
+          <Button
+            size="sm"
+            variant="danger"
+            icon={<Square size={12} />}
+            onClick={() => api.cancelTranslation(meta.id)}
+          >
+            Cancel
+          </Button>
+        </div>
+      )}
+
+      {current?.stale && !runningHere && (
+        <div className="mb-3 flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          <AlertTriangle size={14} className="shrink-0" />
+          <span className="flex-1">The report changed after this translation was made.</span>
+          <Button
+            size="sm"
+            icon={<RefreshCw size={12} />}
+            disabled={busy}
+            onClick={() => void start(current)}
+          >
+            Retranslate
+          </Button>
+        </div>
+      )}
+
+      {!view ? (
+        <Markdown text={report} className="prose-base" />
+      ) : runningHere ? (
+        live ? (
+          <Markdown text={live} className="prose-base" />
+        ) : (
+          <p className="text-sm text-gray-500">Waiting for the agent…</p>
+        )
+      ) : text !== null ? (
+        <Markdown text={text} className="prose-base" />
+      ) : (
+        <div className="flex items-center gap-2 text-sm text-gray-500">
+          <Loader2 size={14} className="animate-spin" /> Loading…
+        </div>
+      )}
+    </>
+  )
+}
+
+function LangPill({
+  active,
+  onClick,
+  title,
+  children
+}: {
+  active: boolean
+  onClick: () => void
+  title?: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      className={cx(
+        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors',
+        active
+          ? 'border-brand-500 bg-brand-50 font-medium text-brand-700'
+          : 'border-gray-300 text-gray-600 hover:text-gray-800'
+      )}
+    >
+      {children}
+    </button>
+  )
+}

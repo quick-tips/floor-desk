@@ -9,6 +9,7 @@ import { getRobotTypes } from './robotTypes'
 import { getSettings } from './settings'
 import { firstRunImport } from './skills'
 import { initVos } from './vos'
+import { cancelAll as cancelTranslations } from './translate'
 
 // Optional separate profile (settings, skills, analyses) - handy for testing: RLA_USER_DATA=C:\tmp\rla npm run dev
 if (process.env.RLA_USER_DATA) app.setPath('userData', process.env.RLA_USER_DATA)
@@ -78,7 +79,10 @@ app.whenReady().then(async () => {
   })
 })
 
-app.on('before-quit', () => stopAll())
+app.on('before-quit', () => {
+  stopAll()
+  cancelTranslations()
+})
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {

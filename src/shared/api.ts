@@ -8,6 +8,8 @@ import type {
   Job,
   LibraryState,
   NewAnalysisInput,
+  ReportLanguage,
+  ReportTranslations,
   RobotType,
   Settings,
   SkillFile,
@@ -193,7 +195,23 @@ export interface RlaApi {
 
   readReport(id: string): Promise<string | null>
 
-  exportReport(id: string): Promise<string | null>
+  /** Saves report.md, or its translation into `lang`, where the user picks. */
+  exportReport(id: string, lang?: string): Promise<string | null>
+
+  /** The report's saved translations and the one in progress. */
+  getReportTranslations(id: string): Promise<ReportTranslations>
+
+  readReportTranslation(id: string, lang: string): Promise<string | null>
+
+  /**
+   * Starts translating report.md with the analysis' agent; resolves once started.
+   * 'analysis:translation' events report progress, completion and errors.
+   */
+  translateReport(id: string, lang: ReportLanguage): Promise<void>
+
+  cancelTranslation(id: string): Promise<void>
+
+  deleteReportTranslation(id: string, lang: string): Promise<void>
 
   openWorkspace(id: string): Promise<void>
 
@@ -210,6 +228,7 @@ export type RlaEventChannel =
   | 'skills:changed'
   | 'analyses:changed'
   | 'analysis:event'
+  | 'analysis:translation'
   | 'vos:changed'
   | 'vos:download'
   | 'vos:robotLogs'
