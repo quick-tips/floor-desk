@@ -45,6 +45,8 @@ export interface Settings {
   vosAutoFetch: boolean
   /** Hours of error history before the collection time that count as "around the collection". */
   vosHoursBefore: number
+  /** How often the VOS errors page reloads while its window reaches the present, in seconds; 0 = never. */
+  vosRefreshSeconds: number
 }
 
 /** A robot as listed by VOS (/faas/sys/getRobotsInfo). */

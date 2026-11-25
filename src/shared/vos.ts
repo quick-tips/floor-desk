@@ -88,6 +88,11 @@ export function faultsInWindow(faults: VosFault[], w: FaultWindow): VosFault[] {
   })
 }
 
+/** One error of a robot across refetches, which return new objects (and may add its end time). */
+export function sameFault(f: VosFault): string {
+  return `${f.logId ?? ''}|${f.code}|${f.startTime}`
+}
+
 /** Identifies one error-log download (progress events and the renderer's download list). */
 export function errorLogKey(vin: string, f: VosFault): string {
   return `${vin}|${f.logId ?? ''}`

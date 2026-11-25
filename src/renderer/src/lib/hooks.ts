@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RlaEventChannel } from '../../../shared/api'
 import type {
   AgentKind,
@@ -70,6 +70,35 @@ export function useJobs(): Job[] {
 export function useSettings(): Settings | null {
   const [d] = useIpcData<Settings | null>(api.getSettings, [], null)
   return d
+}
+
+/**
+ * Calls `tick` every `seconds` (0 = never) while the app window is shown. A call that comes due
+ * while the window is minimized or hidden is made as soon as it is shown again.
+ */
+export function useAutoRefresh(seconds: number, tick: () => void): void {
+  const latest = useRef(tick)
+  useEffect(() => {
+    latest.current = tick
+  })
+  useEffect(() => {
+    if (!(seconds > 0)) return
+    let missed = false
+    const id = setInterval(() => {
+      if (document.hidden) missed = true
+      else latest.current()
+    }, seconds * 1000)
+    const onVisibility = (): void => {
+      if (document.hidden || !missed) return
+      missed = false
+      latest.current()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [seconds])
 }
 
 export interface AgentModels {

@@ -602,6 +602,24 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 ))}
             </select>
           </Field>
+          <Field
+            label="Auto refresh"
+            hint="How often the VOS errors page reloads its robot list and errors. A time window that ends now moves on with the time; one you moved into the past stays as it is, and an event list you scrolled down waits until you scroll back to the top."
+          >
+            <select
+              className={cx(inputBase, 'w-40 shrink-0')}
+              value={s.vosRefreshSeconds}
+              onChange={(e) => set('vosRefreshSeconds', Number(e.target.value))}
+            >
+              {[...new Set([0, 30, 60, 120, 300, 600, s.vosRefreshSeconds])]
+                .sort((a, b) => a - b)
+                .map((sec) => (
+                  <option key={sec} value={sec}>
+                    {refreshLabel(sec)}
+                  </option>
+                ))}
+            </select>
+          </Field>
         </section>
       </div>
     </div>
@@ -609,6 +627,13 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
 }
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+/** "Off", "Every 30 seconds", "Every minute", "Every 5 minutes"… */
+function refreshLabel(seconds: number): string {
+  if (!(seconds > 0)) return 'Off'
+  if (seconds === 60) return 'Every minute'
+  return seconds % 60 ? `Every ${seconds} seconds` : `Every ${seconds / 60} minutes`
+}
 
 /** The settings that change only the agent's path, saved without the rest of the form. */
 const pathPatch = (kind: AgentKind, path: string): Partial<Settings> =>

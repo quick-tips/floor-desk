@@ -56,7 +56,8 @@ function defaults(): Settings {
     vosUser: '',
     vosCertFingerprint: '',
     vosAutoFetch: true,
-    vosHoursBefore: 2
+    vosHoursBefore: 2,
+    vosRefreshSeconds: 60
   }
 }
 

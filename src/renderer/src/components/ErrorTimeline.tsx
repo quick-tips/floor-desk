@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import type { VosFault } from '../../../shared/types'
-import { faultSpan, faultStateLabel, msToWall, wallToMs } from '../../../shared/vos'
+import { faultSpan, faultStateLabel, msToWall, sameFault, wallToMs } from '../../../shared/vos'
 import { cx } from '../lib/cls'
 
 // Errors on a time axis: one lane per error code (in order of first occurrence), a bar from each
@@ -44,8 +44,6 @@ const STEPS = [
 function stepFor(span: number, max: number): number {
   return STEPS.find((s) => span / s <= Math.max(1, max)) ?? STEPS[STEPS.length - 1]
 }
-
-const faultKey = (f: VosFault): string => `${f.logId ?? ''}|${f.code}|${f.startTime}`
 
 const hhmm = (ms: number): string => msToWall(ms).slice(11, 16)
 const mmdd = (ms: number): string => msToWall(ms).slice(5, 10)
@@ -118,7 +116,7 @@ export default function ErrorTimeline({
 
   const span = to - from
   // match by content: a refetch (new window) returns new objects for the same errors
-  const selectedKey = selected ? faultKey(selected) : null
+  const selectedKey = selected ? sameFault(selected) : null
   const x = (t: number): number => ((Math.min(Math.max(t, from), to) - from) / span) * w
 
   const { lanes, starts } = useMemo(() => {
@@ -323,7 +321,7 @@ export default function ErrorTimeline({
                 const dot = bw < DOT
                 const pad = 4
                 const color = p.active ? COLOR_ACTIVE : COLOR_CLEARED
-                const isSel = selectedKey !== null && faultKey(p.f) === selectedKey
+                const isSel = selectedKey !== null && sameFault(p.f) === selectedKey
                 return (
                   <button
                     key={i}

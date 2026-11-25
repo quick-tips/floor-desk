@@ -102,6 +102,8 @@ function jsonOf(s: string): unknown {
 
 interface Result {
   key: string
+  /** The auto refresh this answers (see refreshKey). */
+  refresh: number
   /** Pages loaded, newest first: VOS's last page, then the ones before it. */
   pages: VosEventPage[]
   /** Page 1, asked for first to learn the total; shown once paging back reaches it. */
@@ -112,6 +114,9 @@ interface Result {
 /** How many pages VOS has for these filters. */
 const pageCountOf = (p: VosEventPage): number => Math.max(1, Math.ceil(p.total / p.pageSize))
 
+/** Scrolled further down than this, the list counts as being read (auto refresh waits). */
+const BROWSING_PX = 60
+
 /**
  * Events between `from` and `to` (epoch ms) for the robots in `ips` ([] = all robots; null = the
  * filters match no robot). `showRobot` adds each event's robot and a link to its timeline.
@@ -121,15 +126,21 @@ export default function EventTrace({
   from,
   to,
   reloadKey,
+  refreshKey = 0,
   showRobot,
-  onOpenRobot
+  onOpenRobot,
+  onBrowsing
 }: {
   ips: string[] | null
   from: number
   to: number
   reloadKey: number
+  /** Bumped by auto refresh: reloads without dimming the list, which stays if VOS fails. */
+  refreshKey?: number
   showRobot: boolean
   onOpenRobot?: (ip: string, time: number) => void
+  /** Whether the list is scrolled down to older events, so auto refresh should wait. */
+  onBrowsing?: (browsing: boolean) => void
 }): React.JSX.Element {
   const [source, setSource] = useState<Source>('')
   const [text, setText] = useState('')
@@ -152,9 +163,11 @@ export default function EventTrace({
     }),
     [from, to, ips, source, behavior]
   )
-  const key = `${JSON.stringify(base)}|${reloadKey}`
+  const key = `${JSON.stringify(base)}|${reloadKey}|${refreshKey}`
   const current = res?.key === key
   const loading = ips !== null && !current
+  /** An auto refresh is loading: the list on screen stays as it is meanwhile. */
+  const quiet = !!res && res.refresh !== refreshKey
 
   useEffect(() => {
     if (ips === null) return
@@ -162,24 +175,38 @@ export default function EventTrace({
     const load = async (): Promise<Result> => {
       const head = await api.vosEvents({ ...base, page: 1 })
       const count = pageCountOf(head)
-      if (count <= 1) return { key, pages: [head], head, error: '' }
+      if (count <= 1) return { key, refresh: refreshKey, pages: [head], head, error: '' }
       const pages = [await api.vosEvents({ ...base, page: count })]
       // a nearly empty last page would leave the first screen bare: add the page before it
       if (pages[0].events.length < head.pageSize / 2)
         pages.push(count === 2 ? head : await api.vosEvents({ ...base, page: count - 1 }))
-      return { key, pages, head, error: '' }
+      return { key, refresh: refreshKey, pages, head, error: '' }
     }
     load()
       .then((r) => {
         if (live) setRes(r)
       })
       .catch((e) => {
-        if (live) setRes({ key, pages: [], error: ipcError(e) })
+        if (!live) return
+        const error = ipcError(e)
+        // an auto refresh that fails keeps the events shown, under the error
+        setRes((r) =>
+          r && r.refresh !== refreshKey
+            ? { ...r, key, refresh: refreshKey, error }
+            : { key, refresh: refreshKey, pages: [], error }
+        )
       })
     return () => {
       live = false
     }
-  }, [ips, base, key])
+  }, [ips, base, key, refreshKey])
+
+  // a list that is gone is no longer being read
+  const browsingRef = useRef(onBrowsing)
+  useEffect(() => {
+    browsingRef.current = onBrowsing
+  })
+  useEffect(() => () => browsingRef.current?.(false), [])
 
   // the oldest page loaded so far; the one before it is next
   const oldest = current ? res.pages[res.pages.length - 1] : undefined
@@ -333,8 +360,9 @@ export default function EventTrace({
       <div
         className={cx(
           'min-h-0 flex-1 overflow-y-auto px-4 pb-6 transition-opacity',
-          loading && res && 'opacity-60'
+          loading && res && !quiet && 'opacity-60'
         )}
+        onScroll={(e) => onBrowsing?.(e.currentTarget.scrollTop > BROWSING_PX)}
       >
         {ips === null && (
           <p className="py-4 text-sm text-gray-500">No robot matches these filters.</p>

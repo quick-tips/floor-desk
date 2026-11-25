@@ -14,12 +14,19 @@ import {
   X
 } from 'lucide-react'
 import type { VosErrorRange, VosFault, VosFleetRobot, VosRobot } from '../../../shared/types'
-import { epochOfWall, faultStateLabel, msToWall, wallMsOf, wallToMs } from '../../../shared/vos'
+import {
+  epochOfWall,
+  faultStateLabel,
+  msToWall,
+  sameFault,
+  wallMsOf,
+  wallToMs
+} from '../../../shared/vos'
 import ErrorLogButton from '../components/ErrorLogButton'
 import EventTrace from '../components/EventTrace'
 import RobotLogsDialog from '../components/RobotLogsDialog'
 import { WindowControls } from '../components/WindowControls'
-import { HOUR, SPANS } from '../lib/window'
+import { HOUR, SPANS, useWindowEnd } from '../lib/window'
 import ErrorTimeline, {
   COLOR_ACTIVE,
   COLOR_CLEARED,
@@ -27,7 +34,7 @@ import ErrorTimeline, {
 } from '../components/ErrorTimeline'
 import { Button, Empty } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
-import { api, useSettings } from '../lib/hooks'
+import { api, useAutoRefresh, useSettings } from '../lib/hooks'
 import { useNav } from '../lib/nav'
 import { logsRobotOf } from '../lib/robot'
 
@@ -57,7 +64,9 @@ type Selection = { kind: 'fleet' } | { kind: 'robot'; robot: VosRobot; focus?: F
 /**
  * VOS errors: all robots' event trace (faults, VOS operations, hardware events), or one robot's
  * Error History on a timeline with error-log downloads. `robot` + `at`: opened from a dump, whose
- * collection time is marked.
+ * collection time is marked. Every Settings → VOS → Auto refresh, the robot list reloads, and so
+ * does a window that reaches the present (moving on with it), unless its event list is scrolled
+ * down to older events.
  */
 export default function VosErrorsPage({
   robot: initial,
@@ -67,6 +76,7 @@ export default function VosErrorsPage({
   at?: string
 }): React.JSX.Element {
   const settings = useSettings()
+  const refresh = settings?.vosRefreshSeconds ?? 0
   const { go } = useNav()
   const [sel, setSel] = useState<Selection>(() =>
     initial
@@ -115,17 +125,23 @@ export default function VosErrorsPage({
         initialQuery={initial ? initial.code || initial.vin : ''}
         fleet={sel.kind === 'fleet'}
         selected={sel.kind === 'robot' ? sel.robot : null}
+        refresh={refresh}
         onFleet={() => setSel({ kind: 'fleet' })}
         onSelect={(robot) => setSel({ kind: 'robot', robot })}
       />
       <section className="flex min-w-0 flex-1 flex-col">
         {sel.kind === 'fleet' ? (
-          <FleetEvents notice={notice} onOpenRobot={(ip, t) => void openRobotAt(ip, t)} />
+          <FleetEvents
+            notice={notice}
+            refresh={refresh}
+            onOpenRobot={(ip, t) => void openRobotAt(ip, t)}
+          />
         ) : (
           <ErrorHistory
             key={`${sel.robot.vin}|${sel.focus?.at ?? ''}`}
             robot={sel.robot}
             focus={sel.focus}
+            refresh={refresh}
           />
         )}
       </section>
@@ -137,12 +153,15 @@ function RobotPicker({
   initialQuery,
   fleet,
   selected,
+  refresh,
   onFleet,
   onSelect
 }: {
   initialQuery: string
   fleet: boolean
   selected: VosRobot | null
+  /** Auto refresh interval in seconds (0 = off). */
+  refresh: number
   onFleet: () => void
   onSelect: (r: VosRobot) => void
 }): React.JSX.Element {
@@ -152,6 +171,9 @@ function RobotPicker({
   const [busy, setBusy] = useState(false)
   const [reload, setReload] = useState(0)
   const seq = useRef(0)
+
+  // the online / offline dots
+  useAutoRefresh(refresh, () => setReload((x) => x + 1))
 
   useEffect(() => {
     const n = ++seq.current
@@ -276,20 +298,32 @@ const FLEET_SPANS: [string, number][] = [...SPANS, ['14 d', 336 * HOUR]]
 /** All robots' event trace, filtered by robot category or one robot. */
 function FleetEvents({
   notice,
+  refresh,
   onOpenRobot
 }: {
   notice: string
+  /** Auto refresh interval in seconds (0 = off). */
+  refresh: number
   onOpenRobot: (ip: string, time: number) => void
 }): React.JSX.Element {
-  const [now] = useState(() => wallMsOf(new Date()))
+  const [now, setNow] = useState(() => wallMsOf(new Date()))
   const [span, setSpan] = useState(24 * HOUR)
-  const [end, setEnd] = useState(now)
+  const { end, live, setEnd, catchUp } = useWindowEnd(() => wallMsOf(new Date()))
   const [reload, setReload] = useState(0)
+  const [tick, setTick] = useState(0)
+  const browsing = useRef(false)
   const [robots, setRobots] = useState<VosFleetRobot[]>([])
   const [robotsError, setRobotsError] = useState('')
   const [type, setType] = useState('')
   const [subType, setSubType] = useState('')
   const [ip, setIp] = useState('')
+
+  useAutoRefresh(refresh, () => {
+    if (!live || browsing.current) return
+    setNow(wallMsOf(new Date()))
+    catchUp()
+    setTick((x) => x + 1)
+  })
 
   useEffect(() => {
     let live = true
@@ -337,7 +371,9 @@ function FleetEvents({
         <Button
           icon={<RefreshCw size={15} />}
           onClick={() => {
-            setEnd(wallMsOf(new Date()))
+            const t = wallMsOf(new Date())
+            setNow(t)
+            setEnd(t)
             setReload((x) => x + 1)
           }}
         >
@@ -414,8 +450,10 @@ function FleetEvents({
         from={epochOfWall(end - span)}
         to={epochOfWall(end)}
         reloadKey={reload}
+        refreshKey={tick}
         showRobot
         onOpenRobot={onOpenRobot}
+        onBrowsing={(b) => (browsing.current = b)}
       />
     </>
   )
@@ -437,28 +475,51 @@ const VIEWS: [View, string, typeof List][] = [
  * operations and hardware events), or a list of the errors. The window starts around `focus`
  * when given, otherwise the last 24 h.
  */
-function ErrorHistory({ robot, focus }: { robot: VosRobot; focus?: Focus }): React.JSX.Element {
+function ErrorHistory({
+  robot,
+  focus,
+  refresh
+}: {
+  robot: VosRobot
+  focus?: Focus
+  /** Auto refresh interval in seconds (0 = off). */
+  refresh: number
+}): React.JSX.Element {
   const atMs = wallToMs(focus?.at)
   const [now, setNow] = useState(() => wallMsOf(new Date()))
   const [span, setSpan] = useState(atMs !== null ? 6 * HOUR : 24 * HOUR)
-  const [end, setEnd] = useState(() => (atMs !== null ? atMs + 2 * HOUR : wallMsOf(new Date())))
+  const { end, live, setEnd, catchUp } = useWindowEnd(() =>
+    atMs !== null ? atMs + 2 * HOUR : wallMsOf(new Date())
+  )
   const [view, setView] = useState<View>('timeline')
   const [search, setSearch] = useState('')
   const [keyword, setKeyword] = useState('')
   const [data, setData] = useState<VosErrorRange | null>(null)
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
+  const [tick, setTick] = useState(0)
   const [selected, setSelected] = useState<VosFault | null>(null)
   /** The robot's own logs to download: around this time, for these fault codes. */
   const [logs, setLogs] = useState<{ at: string; codes?: string; event?: string } | null>(null)
   const fresh = useRef(false)
+  const browsing = useRef(false)
   const from = end - span
-  const request = `${robot.vin}|${from}|${end}|${keyword}|${reload}`
-  const [answered, setAnswered] = useState('')
-  const busy = answered !== request
+  const request = `${robot.vin}|${from}|${end}|${keyword}|${reload}|${tick}`
+  const [answered, setAnswered] = useState({ request: '', tick: 0 })
+  const busy = answered.request !== request
+  /** An auto refresh is loading: the errors on screen stay as they are meanwhile. */
+  const quiet = answered.tick !== tick
+
+  useAutoRefresh(refresh, () => {
+    // a load still running (VOS can take long to page back) is not started over
+    if (!live || busy || (view === 'events' && browsing.current)) return
+    fresh.current = true
+    catchUp()
+    setTick((x) => x + 1)
+  })
 
   useEffect(() => {
-    let live = true
+    let current = true
     const query = {
       vin: robot.vin,
       from: msToWall(from),
@@ -470,21 +531,23 @@ function ErrorHistory({ robot, focus }: { robot: VosRobot; focus?: Focus }): Rea
     api
       .vosErrorRange(query)
       .then((d) => {
-        if (!live) return
+        if (!current) return
         setData(d)
         setError('')
         setNow(wallMsOf(new Date()))
+        // the selected error as it is now (e.g. recovered meanwhile)
+        setSelected((s) => (s && d.faults.find((f) => sameFault(f) === sameFault(s))) ?? s)
       })
       .catch((e) => {
-        if (live) setError(ipcError(e))
+        if (current) setError(ipcError(e))
       })
       .finally(() => {
-        if (live) setAnswered(request)
+        if (current) setAnswered({ request, tick })
       })
     return () => {
-      live = false
+      current = false
     }
-  }, [robot.vin, from, end, keyword, request])
+  }, [robot.vin, from, end, keyword, request, tick])
 
   const markerShown = atMs !== null && atMs >= from && atMs <= end
 
@@ -527,6 +590,7 @@ function ErrorHistory({ robot, focus }: { robot: VosRobot; focus?: Focus }): Rea
           icon={<RefreshCw size={15} className={view !== 'events' && busy ? 'animate-spin' : ''} />}
           onClick={() => {
             fresh.current = true
+            catchUp()
             setReload((x) => x + 1)
           }}
         >
@@ -577,7 +641,9 @@ function ErrorHistory({ robot, focus }: { robot: VosRobot; focus?: Focus }): Rea
             from={epochOfWall(from)}
             to={epochOfWall(end)}
             reloadKey={reload}
+            refreshKey={tick}
             showRobot={false}
+            onBrowsing={(b) => (browsing.current = b)}
           />
         ) : (
           <p className="p-4 text-sm text-gray-500">
@@ -616,7 +682,7 @@ function ErrorHistory({ robot, focus }: { robot: VosRobot; focus?: Focus }): Rea
           <div
             className={cx(
               'min-h-0 flex-1 overflow-y-auto transition-opacity',
-              busy && data && 'opacity-60'
+              busy && data && !quiet && 'opacity-60'
             )}
           >
             {!data && busy && (

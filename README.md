@@ -128,6 +128,10 @@ calls:
   window's start (up to 5,000 errors) and keeps those pages for 2 minutes; **Refresh** reloads.
 - **Timeline** in a dump's VOS panel opens that robot's timeline around the dump, with its
   collection time marked.
+- The VOS errors page refreshes itself every minute (Settings → VOS → **Auto refresh**: off, or
+  30 s – 10 min): the robot list, and a time window that reaches the present, whose end moves on
+  with the time. A window moved into the past stays as it is, and an event list scrolled down to
+  older events waits until it is back at the top. Nothing is reloaded while the app is minimized.
 - **Error log** (on the VOS errors page and on each row of the dump panel) downloads the log VOS
   captured one minute after the error (program log, original images, system log, basic info) into
   your Downloads folder, the same as **Download log** in VOS's Robot Logs app. VOS keeps these while
