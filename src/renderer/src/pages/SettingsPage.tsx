@@ -4,13 +4,11 @@ import {
   FolderOpen,
   Loader2,
   Pencil,
-  Plus,
   RefreshCw,
   Save,
   Search,
   ShieldAlert,
   ShieldCheck,
-  X,
   XCircle
 } from 'lucide-react'
 import { resolveAgyChoice } from '@dawnlit/agent-harness/models'
@@ -365,47 +363,6 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
         <section className="space-y-4">
           <h2 className="text-sm font-semibold text-gray-800">Log library</h2>
           <Field
-            label="Watched folders"
-            hint="Indexed in place and watched for new dumps. Archives without an extracted folder next to them are extracted into the library."
-          >
-            <div className="space-y-1.5">
-              {s.watchFolders.map((w, i) => (
-                <div key={w} className="flex items-center gap-2">
-                  <span className="flex-1 truncate rounded-md border border-gray-200 bg-white px-2.5 py-1.5 font-mono text-xs">
-                    {w}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={<FolderOpen size={13} />}
-                    onClick={() => api.openPath(w)}
-                  />
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={<X size={13} />}
-                    onClick={() =>
-                      set(
-                        'watchFolders',
-                        s.watchFolders.filter((_, j) => j !== i)
-                      )
-                    }
-                  />
-                </div>
-              ))}
-              <Button
-                size="sm"
-                icon={<Plus size={13} />}
-                onClick={async () => {
-                  const p = await api.pickFolder('Watch a folder for robot log dumps')
-                  if (p && !s.watchFolders.includes(p)) set('watchFolders', [...s.watchFolders, p])
-                }}
-              >
-                Add watched folder
-              </Button>
-            </div>
-          </Field>
-          <Field
             label="Library folder"
             hint="Where dumps added by drag & drop / browse are copied, and archives are extracted."
           >
@@ -441,20 +398,6 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               Copy dump folders into the library when added by drag &amp; drop / browse
               <span className="block text-xs text-gray-500">
                 Off: the folder is indexed where it is (no extra disk space).
-              </span>
-            </span>
-          </label>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={s.autoExtractWatched}
-              onChange={(e) => set('autoExtractWatched', e.target.checked)}
-            />
-            <span>
-              Auto-extract archives (.tar.gz, .7z, .zip) found in watched folders
-              <span className="block text-xs text-gray-500">
-                Uses Windows&apos; built-in tar; no 7-Zip needed.
               </span>
             </span>
           </label>

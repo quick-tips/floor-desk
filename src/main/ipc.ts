@@ -34,14 +34,7 @@ export function registerIpc(): void {
   h('settings:save', async (_e, patch: Partial<Settings>) => {
     const before = await getSettings()
     const after = await saveSettings(patch)
-    const foldersChanged =
-      JSON.stringify(before.watchFolders) !== JSON.stringify(after.watchFolders) ||
-      before.libraryDir !== after.libraryDir ||
-      before.autoExtractWatched !== after.autoExtractWatched
-    if (foldersChanged) {
-      await library.restartWatchers()
-      void library.rescan()
-    }
+    if (before.libraryDir !== after.libraryDir) void library.rescan()
     const vosKeys = ['vosServer', 'vosProtocol', 'vosUser', 'vosCertFingerprint'] as const
     if (vosKeys.some((k) => before[k] !== after[k])) vos.resetSession()
     return after

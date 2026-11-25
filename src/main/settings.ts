@@ -1,5 +1,4 @@
 import { existsSync } from 'fs'
-import { homedir } from 'os'
 import { join } from 'path'
 import { locateAgent } from '@dawnlit/agent-harness'
 import type { AgentKind, Settings } from '../shared/types'
@@ -46,9 +45,7 @@ function defaults(): Settings {
     allowedTools: DEFAULT_ALLOWED_TOOLS,
     extraInstructions: '',
     libraryDir: paths.defaultLibrary,
-    watchFolders: [],
     copyOnImport: true,
-    autoExtractWatched: true,
     agyPath: '',
     agyModel: '',
     agyEffort: '',
@@ -70,12 +67,7 @@ export async function getSettings(): Promise<Settings> {
   cache = { ...defaults(), ...(stored ?? {}) }
   cache.claudePath = keptPath('claude', cache.claudePath)
   cache.agyPath = keptPath('agy', cache.agyPath)
-  if (firstRun) {
-    // Pre-fill the watch folder with the usual dump location when it exists.
-    const logs = join(homedir(), 'Documents', 'Logs')
-    if (existsSync(logs)) cache.watchFolders = [logs]
-    await writeJson(file(), cache)
-  }
+  if (firstRun) await writeJson(file(), cache)
   return cache
 }
 

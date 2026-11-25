@@ -3,7 +3,6 @@ import {
   Archive,
   CheckCircle2,
   Download,
-  Eye,
   FolderInput,
   FolderOpen,
   FolderSearch,
@@ -29,12 +28,10 @@ import { suggestType, typeOf, unmatchedModels } from '../lib/robot'
 import { useNav } from '../lib/nav'
 
 const SOURCE_ICON = {
-  watched: <Eye size={13} />,
   library: <HardDrive size={13} />,
   linked: <Link2 size={13} />
 }
 const SOURCE_LABEL = {
-  watched: 'In a watched folder',
   library: 'In the app library (copied / extracted)',
   linked: 'Indexed in place'
 }
@@ -184,8 +181,8 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
               icon={<FolderSearch size={40} />}
               title={lib.scanning ? 'Scanning…' : 'No log dumps yet'}
             >
-              Drop dump folders or .tar.gz / .7z archives here, use <b>Add folder</b>, or add a
-              watched folder (e.g. Documents\Logs) in Settings.
+              Drop dump folders or .tar.gz / .7z archives here, use <b>Add folder</b>, or download a
+              robot&apos;s logs with <b>From VOS</b>.
             </Empty>
           ) : (
             <table className="w-full text-sm">

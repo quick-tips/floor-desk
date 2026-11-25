@@ -1,11 +1,11 @@
-import { spawn } from "child_process";
-import { createHash } from "crypto";
-import { FSWatcher, promises as fsp, watch } from "fs";
-import { basename, dirname, join, relative, sep } from "path";
-import type { Dump, Job, LibraryState } from "../shared/types";
-import { detectType, getRobotTypes } from "./robotTypes";
-import { getSettings } from "./settings";
-import { broadcast, debounce, exists, isInside, nowIso, paths, readJson, shortId, writeJson } from "./util";
+import { spawn } from 'child_process'
+import { createHash } from 'crypto'
+import { promises as fsp } from 'fs'
+import { basename, dirname, join, relative, sep } from 'path'
+import type { Dump, Job, LibraryState } from '../shared/types'
+import { detectType, getRobotTypes } from './robotTypes'
+import { getSettings } from './settings'
+import { broadcast, exists, isInside, nowIso, paths, readJson, shortId, writeJson } from './util'
 
 /** Files that mark the root folder of a robot log dump. */
 const MARKER_FILES = ['params-v9.json', 'versions-v9.csv', 'uptime.log']
@@ -46,7 +46,6 @@ let scanning = false
 let scan: Promise<void> | null = null
 let nextScan: Promise<void> | null = null
 const jobs: Job[] = []
-const watchers: FSWatcher[] = []
 const newDumpListeners: ((ids: string[]) => void)[] = []
 
 /** Called after a scan with the ids of dumps that weren't in the library before. */
@@ -122,13 +121,9 @@ export async function runJob(
 
 // ---------------------------------------------------------------- scanning
 
-interface ScanResult {
-  dumpRoots: string[]
-  archives: string[]
-}
-
-async function scanTree(root: string): Promise<ScanResult> {
-  const res: ScanResult = { dumpRoots: [], archives: [] }
+/** The dump root folders under `root`. */
+async function scanTree(root: string): Promise<string[]> {
+  const dumpRoots: string[] = []
   async function walk(dir: string, depth: number): Promise<void> {
     let entries
     try {
@@ -139,11 +134,8 @@ async function scanTree(root: string): Promise<ScanResult> {
     const names = new Set(entries.map((e) => e.name))
     const moduleCount = entries.filter((e) => e.isDirectory() && MODULE_DIRS.has(e.name)).length
     if (MARKER_FILES.some((m) => names.has(m)) || moduleCount >= 3) {
-      res.dumpRoots.push(dir)
+      dumpRoots.push(dir)
       return
-    }
-    for (const e of entries) {
-      if (e.isFile() && ARCHIVE_RE.test(e.name)) res.archives.push(join(dir, e.name))
     }
     if (depth >= MAX_DEPTH) return
     for (const e of entries) {
@@ -152,7 +144,7 @@ async function scanTree(root: string): Promise<ScanResult> {
     }
   }
   await walk(root, 0)
-  return res
+  return dumpRoots
 }
 
 function findDeep(obj: unknown, key: string, depth = 0): unknown {
@@ -302,20 +294,17 @@ async function doRescan(): Promise<void> {
   await fsp.mkdir(settings.libraryDir, { recursive: true })
 
   const sources: { root: string; source: Dump['source'] }[] = [
-    ...settings.watchFolders.map((root) => ({ root, source: 'watched' as const })),
     { root: settings.libraryDir, source: 'library' as const },
     ...l.linked.map((root) => ({ root, source: 'linked' as const }))
   ]
 
   const seen = new Set<string>()
   const added: string[] = []
-  const toExtract: { archive: string; dest: string }[] = []
   const hidden = new Set(l.hidden)
 
   for (const { root, source } of sources) {
     if (!(await exists(root))) continue
-    const { dumpRoots, archives } = await scanTree(root)
-    for (const dr of dumpRoots) {
+    for (const dr of await scanTree(root)) {
       const id = dumpId(dr)
       if (seen.has(id) || hidden.has(dr.toLowerCase())) continue
       seen.add(id)
@@ -351,14 +340,6 @@ async function doRescan(): Promise<void> {
       d.detectedTypeId = detectType(d, types)
       l.dumps[id] = d
     }
-    if (source === 'watched' && settings.autoExtractWatched) {
-      for (const a of archives) {
-        const base = archiveBase(a)
-        if (l.extracted[a.toLowerCase()]) continue
-        if (await exists(join(dirname(a), base))) continue // already extracted next to it
-        toExtract.push({ archive: a, dest: join(settings.libraryDir, base) })
-      }
-    }
   }
 
   // forget dumps that are gone, hidden, or no longer under any scanned folder
@@ -373,12 +354,6 @@ async function doRescan(): Promise<void> {
   }
   await save()
   if (added.length) for (const fn of newDumpListeners) fn(added)
-
-  for (const { archive, dest } of toExtract) {
-    l.extracted[archive.toLowerCase()] = dest // mark first so watcher-triggered rescans don't queue it twice
-    await save()
-    void extractArchive(archive, dest)
-  }
 }
 
 /** Re-run robot type detection (after robot types change). */
@@ -440,7 +415,7 @@ export async function importPaths(items: string[]): Promise<void> {
       void extractArchive(p, dest)
     } else if (st.isDirectory()) {
       unhidePathsUnder(l, p)
-      if (isInside(settings.libraryDir, p) || settings.watchFolders.some((w) => isInside(w, p))) {
+      if (isInside(settings.libraryDir, p)) {
         await rescan() // already covered by a scanned root
       } else if (settings.copyOnImport) {
         const dest = await uniqueDest(settings.libraryDir, basename(p))
@@ -524,25 +499,4 @@ export async function unhideAll(): Promise<void> {
   l.hidden = []
   await save()
   await rescan()
-}
-
-// ---------------------------------------------------------------- watching
-
-export async function restartWatchers(): Promise<void> {
-  while (watchers.length) watchers.pop()?.close()
-  const settings = await getSettings()
-  const trigger = debounce(() => void rescan(), 4000)
-  for (const folder of settings.watchFolders) {
-    if (!(await exists(folder))) continue
-    try {
-      const w = watch(folder, { recursive: true }, (_evt, name) => {
-        // only react to changes near the top of the tree (new dumps/archives), not log churn deep inside
-        if (!name || String(name).split(/[\\/]/).length <= 4) trigger()
-      })
-      w.on('error', () => undefined)
-      watchers.push(w)
-    } catch {
-      // folder not watchable - manual rescan still works
-    }
-  }
 }

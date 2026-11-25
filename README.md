@@ -3,9 +3,8 @@
 Desktop app (Electron + React + TypeScript) for organizing robot log dumps and analyzing them with an
 agent (Claude Code or the Antigravity CLI `agy`) that uses **skills** you can view and edit in the app.
 
-- **Log dumps:** a library of dump folders. It watches folders such as `Documents\Logs`, accepts
-  drag & drop or browse, copies dumps into the library, and auto-extracts `.tar.gz` / `.7z` / `.zip`
-  archives.
+- **Log dumps:** a library of dump folders. It accepts drag & drop or browse, copies dumps into the
+  library, and extracts `.tar.gz` / `.7z` / `.zip` archives.
 - **Robot types:** each dump is auto-detected from its `params-v9.json` (`robot_type_name`,
   `robot_type`, `robot_code`, …) using rules you define, and you can override the type per dump.
   Each robot type has its own set of skills and notes for the agent.
@@ -182,8 +181,8 @@ calls:
 | `library\`              | Copied / extracted dumps (configurable)                                            |
 | `analyses\<id>\`        | `meta.json`, `events.jsonl`, `system-prompt.md`, `agy-settings.json` (agy), `workspace\` (report.md, scratch) |
 
-On first launch, the app imports the skills in `~/.claude/skills` and watches `Documents\Logs` if it
-exists. It also creates three robot types that share the `quicktron-agv-log-diagnosis` skill:
+On first launch, the app imports the skills in `~/.claude/skills`. It also creates three robot types
+that share the `quicktron-agv-log-diagnosis` skill:
 
 | Type           | Detection                                                           | Notes for the agent                               |
 |----------------|---------------------------------------------------------------------|---------------------------------------------------|
@@ -210,7 +209,7 @@ src/main/        Electron main process
   agent.ts       runs the agent CLI headless, parses stream-json, stores transcripts
   agents.ts      the agent CLIs through agent-harness: where each is, status, usage, models
   agy.ts         agy command line, permission settings, agy → Claude stream-json conversion
-  library.ts     dump discovery, watching, archive extraction, import/copy
+  library.ts     dump discovery, archive extraction, import/copy
   robotTypes.ts  robot types + detection rules
   robotLogs.ts   robot logs from VOS → library → analysis (Download & analyze)
   skills.ts      skills library (files, import/export, install into workspaces)

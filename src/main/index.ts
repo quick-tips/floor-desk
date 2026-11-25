@@ -4,7 +4,7 @@ import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { stopAll } from './agent'
 import { registerIpc } from './ipc'
-import { rescan, restartWatchers } from './library'
+import { rescan } from './library'
 import { getRobotTypes } from './robotTypes'
 import { getSettings } from './settings'
 import { firstRunImport } from './skills'
@@ -71,7 +71,6 @@ app.whenReady().then(async () => {
   initVos()
   createWindow()
 
-  await restartWatchers()
   void rescan()
 
   app.on('activate', function () {

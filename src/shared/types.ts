@@ -23,12 +23,8 @@ export interface Settings {
   extraInstructions: string
   /** Folder for dumps copied or extracted by the app. */
   libraryDir: string
-  /** Folders indexed in place and watched for new dumps. */
-  watchFolders: string[]
   /** Copy folders added via drag & drop / browse into the library (otherwise index them in place). */
   copyOnImport: boolean
-  /** Extract archives found in watched folders that have no extracted sibling folder. */
-  autoExtractWatched: boolean
   /** The Antigravity CLI (agy) executable. Empty finds the one installed. */
   agyPath: string
   /** Model id passed to agy --model (see `agy models`). Empty = agy's configured model. */
@@ -276,7 +272,7 @@ export interface DumpRobotInfo {
   agvModel?: string
 }
 
-export type DumpSource = 'watched' | 'library' | 'linked'
+export type DumpSource = 'library' | 'linked'
 
 export interface Dump {
   id: string

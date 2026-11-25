@@ -81,15 +81,3 @@ export function slugify(s: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 64)
 }
-
-/** Debounce helper for watcher storms. */
-export function debounce(fn: () => void, ms: number): () => void {
-  let t: NodeJS.Timeout | null = null
-  return () => {
-    if (t) clearTimeout(t)
-    t = setTimeout(() => {
-      t = null
-      fn()
-    }, ms)
-  }
-}
