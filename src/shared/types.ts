@@ -276,6 +276,12 @@ export interface DumpRobotInfo {
 
 export type DumpSource = 'library' | 'linked'
 
+/**
+ * Where a dump's IP was found: its folder name (or one above it), the logs folder inside it, the
+ * default route's interface in ifconfig.log, or the robotNo in nav_client's pm2 agent logs.
+ */
+export type DumpIpSource = 'name' | 'logsFolder' | 'ifconfig' | 'pm2'
+
 export interface Dump {
   id: string
   /** Folder name, e.g. 172.25.40.133_261122112400 */
@@ -283,6 +289,7 @@ export interface Dump {
   /** Dump root: the folder holding params-v9.json (or the module folders). */
   path: string
   ip?: string
+  ipSource?: DumpIpSource
   /** Collection time from the folder name, robot-local, ISO without zone. */
   collectedAt?: string
   source: DumpSource

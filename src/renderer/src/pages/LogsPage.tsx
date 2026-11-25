@@ -20,7 +20,7 @@ import {
   Upload,
   XCircle
 } from 'lucide-react'
-import type { Dump, RobotType } from '../../../shared/types'
+import type { Dump, DumpIpSource, RobotType } from '../../../shared/types'
 import { Badge, Button, Empty } from '../components/ui'
 import VosErrorsPanel from '../components/VosErrorsPanel'
 import RobotLogsDialog from '../components/RobotLogsDialog'
@@ -37,6 +37,18 @@ const SOURCE_ICON = {
 const SOURCE_LABEL = {
   library: 'In the app library (copied / extracted)',
   linked: 'Indexed in place'
+}
+const IP_SOURCE: Record<DumpIpSource, { label: string; title: string }> = {
+  name: { label: 'folder name', title: 'The dump folder (or one above it) is named <ip>_<time>' },
+  logsFolder: {
+    label: 'logs folder',
+    title: 'The logs folder inside the dump is named <ip>_<time>'
+  },
+  ifconfig: {
+    label: 'ifconfig.log',
+    title: "The address of the interface with the default route (wifi.log's route table)"
+  },
+  pm2: { label: 'pm2 agent log', title: "The robotNo in nav_client's pm2_agent.log" }
 }
 
 /** The date the list is sorted by: when the robot's logs were collected, or added to the library. */
@@ -499,7 +511,14 @@ function DumpDetail({ dump, types }: { dump: Dump; types: RobotType[] }): React.
           </h3>
           <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-1 text-[13px] selectable">
             <dt className="text-gray-500">IP</dt>
-            <dd className="font-mono">{dump.ip ?? '—'}</dd>
+            <dd>
+              <span className="font-mono">{dump.ip ?? '—'}</span>
+              {dump.ipSource && (
+                <span className="ml-2 text-xs text-gray-500" title={IP_SOURCE[dump.ipSource].title}>
+                  from {IP_SOURCE[dump.ipSource].label}
+                </span>
+              )}
+            </dd>
             <dt className="text-gray-500">Collected</dt>
             <dd>{formatCollected(dump.collectedAt)}</dd>
             <dt className="text-gray-500">Robot code</dt>

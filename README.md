@@ -116,7 +116,7 @@ calls:
   the dump panel. The IP comes from the dump's folder name (`<ip>_<yymmddhhmmss>`, or a folder above
   it); when that has none, from the logs folder inside it named that way, the address of the
   interface with the default route (`wifi.log` holds `route -n`, `ifconfig.log` the interfaces), or
-  the `robotNo` in `nav_client`'s pm2 agent logs.
+  the `robotNo` in `nav_client`'s pm2 agent logs. The dump's details show which one it came from.
 - **VOS errors → All robots** (the default) is VOS's Statistical Report → Event Trace: faults
   (started / recovered) on the left, VOS operations and hardware events (e-stop, safety bumper,
   START / RESET buttons, lock, CE mode) on the right, newest first, older events loading as you

@@ -175,13 +175,17 @@ function parseCollected(name: string): { ip?: string; collectedAt?: string } {
   }
 }
 
-async function readDumpInfo(
-  root: string
-): Promise<Pick<Dump, 'robot' | 'versions' | 'modules' | 'ip' | 'collectedAt' | 'infoMtime'>> {
-  const out: Pick<Dump, 'robot' | 'versions' | 'modules' | 'ip' | 'collectedAt' | 'infoMtime'> = {
+type DumpInfo = Pick<
+  Dump,
+  'robot' | 'versions' | 'modules' | 'ip' | 'ipSource' | 'collectedAt' | 'infoMtime'
+>
+
+async function readDumpInfo(root: string): Promise<DumpInfo> {
+  const out: DumpInfo = {
     robot: {},
     versions: {},
     modules: [],
+    ipSource: undefined,
     infoMtime: 0
   }
   // ip + collection time from this folder or the nearest ancestor named <ip>_<yymmddhhmmss>
@@ -189,7 +193,7 @@ async function readDumpInfo(
   for (let i = 0; i < 3; i++) {
     const p = parseCollected(basename(probe))
     if (p.ip) {
-      Object.assign(out, p)
+      Object.assign(out, p, { ipSource: 'name' })
       break
     }
     probe = dirname(probe)
@@ -241,7 +245,7 @@ async function readDumpInfo(
       }
     }
   }
-  if (!out.ip) out.ip = await ipInside(root, subdirs, moduleDir)
+  if (!out.ip) Object.assign(out, await ipInside(root, subdirs, moduleDir))
   return out
 }
 
@@ -257,12 +261,15 @@ async function ipInside(
   root: string,
   subdirs: string[],
   moduleDir: string
-): Promise<string | undefined> {
+): Promise<Pick<Dump, 'ip' | 'ipSource'>> {
   for (const name of subdirs) {
     const { ip } = parseCollected(name)
-    if (ip) return ip
+    if (ip) return { ip, ipSource: 'logsFolder' }
   }
-  return (await routedIp(root)) ?? (await pm2RobotNo(join(moduleDir, 'nav_client')))
+  const routed = await routedIp(root)
+  if (routed) return { ip: routed, ipSource: 'ifconfig' }
+  const robotNo = await pm2RobotNo(join(moduleDir, 'nav_client'))
+  return robotNo ? { ip: robotNo, ipSource: 'pm2' } : {}
 }
 
 /** From wifi.log (`route -n` output) and ifconfig.log: the address of the default route's interface. */
@@ -384,11 +391,11 @@ async function doRescan(): Promise<void> {
       if (seen.has(id) || hidden.has(dr.toLowerCase())) continue
       seen.add(id)
       const prev = l.dumps[id]
-      let info: Awaited<ReturnType<typeof readDumpInfo>> | null = null
+      let info: DumpInfo | null = null
       if (prev) {
         const st = await fsp.stat(join(dr, 'params-v9.json')).catch(() => null)
-        // also while it has no IP: older versions looked for it in the folder name only
-        if (!st || st.mtimeMs !== prev.infoMtime || !prev.ip) info = await readDumpInfo(dr)
+        // also while it has no IP (or no IP source): older versions looked in the folder name only
+        if (!st || st.mtimeMs !== prev.infoMtime || !prev.ipSource) info = await readDumpInfo(dr)
       } else {
         info = await readDumpInfo(dr)
         added.push(id)
