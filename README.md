@@ -4,7 +4,8 @@ Desktop app (Electron + React + TypeScript) for organizing robot log dumps and a
 agent (Claude Code or the Antigravity CLI `agy`) that uses **skills** you can view and edit in the app.
 
 - **Log dumps:** a library of dump folders. It accepts drag & drop or browse, copies dumps into the
-  library, and extracts `.tar.gz` / `.7z` / `.zip` archives.
+  library, and extracts `.tar.gz` / `.7z` / `.zip` archives. The list sorts by when the logs were
+  collected or when they were added (click the column header; again for oldest first).
 - **Robot types:** each dump is auto-detected from its `params-v9.json` (`robot_type_name`,
   `robot_type`, `robot_code`, …) using rules you define, and you can override the type per dump.
   Each robot type has its own set of skills and notes for the agent.

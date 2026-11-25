@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react'
 import {
   Archive,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   CheckCircle2,
   Download,
   FolderInput,
@@ -36,6 +39,46 @@ const SOURCE_LABEL = {
   linked: 'Indexed in place'
 }
 
+/** The date the list is sorted by: when the robot's logs were collected, or added to the library. */
+type SortKey = 'collected' | 'added'
+interface Sort {
+  key: SortKey
+  desc: boolean
+}
+
+const SORT_KEY = 'logs.sort'
+const DEFAULT_SORT: Sort = { key: 'collected', desc: true }
+
+/** The sort chosen last time (kept in this computer's browser storage). */
+function loadSort(): Sort {
+  try {
+    const s = JSON.parse(localStorage.getItem(SORT_KEY) ?? 'null')
+    if ((s?.key === 'collected' || s?.key === 'added') && typeof s.desc === 'boolean') return s
+  } catch {
+    // nothing saved, or storage unavailable
+  }
+  return DEFAULT_SORT
+}
+
+function saveSort(s: Sort): void {
+  try {
+    localStorage.setItem(SORT_KEY, JSON.stringify(s))
+  } catch {
+    // the sort just isn't remembered
+  }
+}
+
+/** Dumps by the chosen date; ones without it (no collection time in the name) go last. */
+function sortDumps(dumps: Dump[], { key, desc }: Sort): Dump[] {
+  const dateOf = (d: Dump): string | undefined => (key === 'collected' ? d.collectedAt : d.addedAt)
+  return [...dumps].sort((a, b) => {
+    const x = dateOf(a)
+    const y = dateOf(b)
+    if (!x || !y) return x ? -1 : y ? 1 : b.addedAt.localeCompare(a.addedAt)
+    return desc ? y.localeCompare(x) : x.localeCompare(y)
+  })
+}
+
 export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Element {
   const [lib] = useLibrary()
   const [types] = useRobotTypes()
@@ -44,13 +87,14 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
   const { go } = useNav()
   const [q, setQ] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
+  const [sort, setSort] = useState(loadSort)
   const [dragging, setDragging] = useState(false)
   const [fromVos, setFromVos] = useState(false)
   const settings = useSettings()
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase()
-    return lib.dumps.filter((d) => {
+    const shown = lib.dumps.filter((d) => {
       const tid = d.overrideTypeId ?? d.detectedTypeId
       if (typeFilter === 'none' && tid) return false
       if (typeFilter !== 'all' && typeFilter !== 'none' && tid !== typeFilter) return false
@@ -59,7 +103,15 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
         .filter(Boolean)
         .some((s) => s!.toLowerCase().includes(needle))
     })
-  }, [lib.dumps, q, typeFilter])
+    return sortDumps(shown, sort)
+  }, [lib.dumps, q, typeFilter, sort])
+
+  /** The same date again flips the order; another date starts newest first. */
+  const sortBy = (key: SortKey): void => {
+    const next = { key, desc: sort.key === key ? !sort.desc : true }
+    setSort(next)
+    saveSort(next)
+  }
 
   const selected = lib.dumps.find((d) => d.id === dumpId)
   const analysisCount = useMemo(() => {
@@ -191,7 +243,20 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                   <th className="px-4 py-2 font-medium">Dump</th>
                   <th className="px-2 py-2 font-medium">Robot type</th>
                   <th className="px-2 py-2 font-medium">Robot</th>
-                  <th className="px-2 py-2 font-medium">Collected</th>
+                  <SortHeader
+                    label="Collected"
+                    what="when the robot's logs were collected"
+                    k="collected"
+                    sort={sort}
+                    onSort={sortBy}
+                  />
+                  <SortHeader
+                    label="Added"
+                    what="when the dump was added to the library"
+                    k="added"
+                    sort={sort}
+                    onSort={sortBy}
+                  />
                   <th className="px-2 py-2 font-medium text-right">Analyses</th>
                 </tr>
               </thead>
@@ -232,6 +297,12 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                         {d.robot.robotCode ?? '—'}
                       </td>
                       <td className="px-2 py-2 text-gray-700">{formatCollected(d.collectedAt)}</td>
+                      <td
+                        className="whitespace-nowrap px-2 py-2 text-gray-600"
+                        title={new Date(d.addedAt).toLocaleString()}
+                      >
+                        {timeAgo(d.addedAt)}
+                      </td>
                       <td className="px-2 py-2 pr-4 text-right text-gray-600">
                         {analysisCount.get(d.id) ?? ''}
                       </td>
@@ -270,6 +341,47 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
         </div>
       )}
     </div>
+  )
+}
+
+/** A date column's header: click to sort by it, again to flip the order. */
+function SortHeader({
+  label,
+  what,
+  k,
+  sort,
+  onSort
+}: {
+  label: string
+  /** "when …", for the tooltip. */
+  what: string
+  k: SortKey
+  sort: Sort
+  onSort: (k: SortKey) => void
+}): React.JSX.Element {
+  const active = sort.key === k
+  const Icon = !active ? ArrowUpDown : sort.desc ? ArrowDown : ArrowUp
+  return (
+    <th
+      className="px-2 py-2 font-medium"
+      aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : 'none'}
+    >
+      <button
+        className={cx(
+          'inline-flex items-center gap-1 uppercase tracking-wide hover:text-gray-800',
+          active && 'text-gray-800'
+        )}
+        title={
+          active
+            ? `Sorted by ${what}, ${sort.desc ? 'newest' : 'oldest'} first. Click for ${sort.desc ? 'oldest' : 'newest'} first.`
+            : `Sort by ${what}, newest first`
+        }
+        onClick={() => onSort(k)}
+      >
+        {label}
+        <Icon size={12} className={active ? '' : 'opacity-40'} />
+      </button>
+    </th>
   )
 }
 
