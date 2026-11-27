@@ -122,6 +122,7 @@ const BROWSING_PX = 60
  * filters match no robot). `showRobot` adds each event's robot and a link to its timeline.
  */
 export default function EventTrace({
+  locationId,
   ips,
   from,
   to,
@@ -131,6 +132,7 @@ export default function EventTrace({
   onOpenRobot,
   onBrowsing
 }: {
+  locationId?: string
   ips: string[] | null
   from: number
   to: number
@@ -155,13 +157,14 @@ export default function EventTrace({
 
   const base = useMemo(
     () => ({
+      locationId,
       from,
       to,
       ips: ips ?? [],
       source: source || undefined,
       behavior: behavior || undefined
     }),
-    [from, to, ips, source, behavior]
+    [locationId, from, to, ips, source, behavior]
   )
   const key = `${JSON.stringify(base)}|${reloadKey}|${refreshKey}`
   const current = res?.key === key
@@ -398,7 +401,14 @@ export default function EventTrace({
               />
               {rows.map(({ ev, wall, day, newDay }) => {
                 const k = KIND[ev.kind]
-                const card = <EventCard ev={ev} showRobot={showRobot} onOpenRobot={onOpenRobot} />
+                const card = (
+                  <EventCard
+                    ev={ev}
+                    locationId={locationId}
+                    showRobot={showRobot}
+                    onOpenRobot={onOpenRobot}
+                  />
+                )
                 return (
                   <div key={ev.id}>
                     {newDay && (
@@ -452,10 +462,12 @@ function Dot({ color }: { color: string }): React.JSX.Element {
 
 function EventCard({
   ev,
+  locationId,
   showRobot,
   onOpenRobot
 }: {
   ev: VosEvent
+  locationId?: string
   showRobot: boolean
   onOpenRobot?: (ip: string, time: number) => void
 }): React.JSX.Element {
@@ -546,6 +558,7 @@ function EventCard({
       {logsOpen && (
         <RobotLogsDialog
           robot={{ ip: ev.robotIp, label: ev.robotCode || ev.robotIp }}
+          locationId={locationId}
           at={localWall(ev.time)}
           faultCodes={ev.kind === 'fault' || ev.kind === 'faultEnd' ? ev.behavior : ''}
           event={describe(ev, tag, json === undefined ? content : '')}

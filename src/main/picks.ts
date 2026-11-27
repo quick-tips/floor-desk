@@ -1,14 +1,23 @@
 // Client for the Quicktron Picks dashboard server (e.g. http://192.168.54.148:7001):
 //   GET  /data.json?t=<ms>   -> PicksData JSON (falls back to parsing `let DATA = ...` from GET /)
 
+import { promises as fsp } from 'fs'
 import { join } from 'path'
 import type { PicksData, PicksResult, PicksTestResult } from '../shared/types'
-import { getSettings } from './settings'
+import { DEFAULT_LOCATION_ID, getSettings, resolveLocation } from './settings'
 import { nowIso, paths, readJson, writeJson } from './util'
 
 const TIMEOUT_MS = 15000
 
-const cacheFile = (): string => join(paths.data, 'picks-cache.json')
+const legacyCacheFile = (): string => join(paths.data, 'picks-cache.json')
+function cacheFile(locationId: string): string {
+  const safe = locationId.replace(/[^a-z0-9_-]/gi, '_') || DEFAULT_LOCATION_ID
+  return join(paths.data, 'picks-cache', `${safe}.json`)
+}
+
+export async function deleteCache(locationId: string): Promise<void> {
+  await fsp.rm(cacheFile(locationId), { force: true })
+}
 
 interface CachedPicks {
   server: string
@@ -96,21 +105,26 @@ async function fetchPicksData(server: string): Promise<PicksData> {
   return parsed
 }
 
-export async function getPicks(): Promise<PicksResult> {
+export async function getPicks(locationId?: string): Promise<PicksResult> {
   const s = await getSettings()
-  const server = normalizePicksServer(s.picksServer)
+  const loc = resolveLocation(s, locationId)
+  const server = normalizePicksServer(loc.picksServer)
   if (!server) {
     return { configured: false, server: '', data: null, fetchedAt: null, cached: false }
   }
+  const file = cacheFile(loc.id)
   try {
     const data = await fetchPicksData(server)
     const fetchedAt = nowIso()
-    await writeJson(cacheFile(), { server, fetchedAt, data } satisfies CachedPicks)
+    await writeJson(file, { server, fetchedAt, data } satisfies CachedPicks)
     return { configured: true, server, data, fetchedAt, cached: false }
   } catch (e) {
     const error = errMsg(e)
-    const cached = await readJson<CachedPicks | null>(cacheFile(), null)
-    if (cached && isPicksData(cached.data)) {
+    let cached = await readJson<CachedPicks | null>(file, null)
+    if (!cached && loc.id === DEFAULT_LOCATION_ID) {
+      cached = await readJson<CachedPicks | null>(legacyCacheFile(), null)
+    }
+    if (cached && cached.server === server && isPicksData(cached.data)) {
       return {
         configured: true,
         server,

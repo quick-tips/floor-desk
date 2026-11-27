@@ -38,7 +38,7 @@ import type {
 } from '../shared/types'
 import { botKindOf, errorLogKey, faultSpan, VOS_MARGIN_HOURS, wallToMs } from '../shared/vos'
 import { getDump, onNewDumps, runJob } from './library'
-import { getSettings } from './settings'
+import { DEFAULT_LOCATION_ID, getSettings, resolveLocation } from './settings'
 import { broadcast, exists, nowIso, paths, readJson, writeJson } from './util'
 
 const PAGE_SIZE = 100
@@ -68,6 +68,7 @@ const isRec = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.i
 // ---------------------------------------------------------------- connection
 
 interface Conn {
+  locationId: string
   server: string
   protocol: 'https' | 'http'
   user: string
@@ -76,14 +77,16 @@ interface Conn {
   password?: string
 }
 
-function connFromSettings(s: Settings): Conn | null {
-  const server = normalizeServer(s.vosServer)
+function connFromLocation(s: Settings, locationId?: string): Conn | null {
+  const loc = resolveLocation(s, locationId)
+  const server = normalizeServer(loc.vosServer)
   if (!server) return null
   return {
+    locationId: loc.id,
     server,
-    protocol: s.vosProtocol === 'http' ? 'http' : 'https',
-    user: s.vosUser.trim(),
-    fingerprint: s.vosCertFingerprint
+    protocol: loc.vosProtocol === 'http' ? 'http' : 'https',
+    user: loc.vosUser.trim(),
+    fingerprint: loc.vosCertFingerprint
   }
 }
 
@@ -209,36 +212,75 @@ function unwrap(body: unknown, what: string): Rec {
 
 const credFile = (): string => join(paths.data, 'vos-credentials.json')
 
-export async function setPassword(password: string): Promise<void> {
-  resetSession()
+interface CredStore {
+  /** Legacy single-location encrypted password. */
+  password?: string
+  /** Encrypted passwords keyed by location id. */
+  passwords?: Record<string, string>
+}
+
+async function readCredMap(): Promise<Record<string, string>> {
+  const c = await readJson<CredStore | null>(credFile(), null)
+  if (!c) return {}
+  if (c.passwords && isRec(c.passwords)) {
+    const out: Record<string, string> = {}
+    for (const [k, v] of Object.entries(c.passwords)) {
+      if (typeof v === 'string' && v) out[k] = v
+    }
+    return out
+  }
+  return c.password ? { [DEFAULT_LOCATION_ID]: c.password } : {}
+}
+
+export async function setPassword(locationId: string, password: string): Promise<void> {
+  if (!locationId) throw new Error('Save the location before setting its VOS password')
+  resetSession(locationId)
+  const map = await readCredMap()
   if (!password) {
-    await fsp.rm(credFile(), { force: true })
+    delete map[locationId]
+    if (Object.keys(map).length === 0) await fsp.rm(credFile(), { force: true })
+    else await writeJson(credFile(), { passwords: map })
     return
   }
   if (!(await safeStorage.isAsyncEncryptionAvailable())) {
     throw new Error("This computer can't encrypt the password, so it was not saved")
   }
   const encrypted = await safeStorage.encryptStringAsync(password)
-  await writeJson(credFile(), { password: encrypted.toString('base64') })
+  map[locationId] = encrypted.toString('base64')
+  await writeJson(credFile(), { passwords: map })
 }
 
-async function readPassword(): Promise<string | null> {
-  const c = await readJson<{ password?: string } | null>(credFile(), null)
-  if (!c?.password) return null
+export async function deletePassword(locationId: string): Promise<void> {
+  if (!locationId) return
+  await setPassword(locationId, '')
+}
+
+async function readPassword(locationId: string): Promise<string | null> {
+  if (!locationId) return null
+  const encoded = (await readCredMap())[locationId]
+  if (!encoded) return null
   try {
-    return (await safeStorage.decryptStringAsync(Buffer.from(c.password, 'base64'))).result
+    return (await safeStorage.decryptStringAsync(Buffer.from(encoded, 'base64'))).result
   } catch {
     return null
   }
 }
 
-let token: { value: string; expires: number; key: string } | null = null
-let loginPending: { key: string; promise: Promise<string> } | null = null
+const tokens = new Map<string, { value: string; expires: number }>()
+const loginPending = new Map<string, Promise<string>>()
 
-/** Forget the cached login (after the connection settings change). */
-export function resetSession(): void {
-  token = null
-  loginPending = null
+/** Forget cached logins (after a location's connection settings change). */
+export function resetSession(locationId?: string): void {
+  if (!locationId) {
+    tokens.clear()
+    loginPending.clear()
+    pageCache.clear()
+    return
+  }
+  const prefix = `${locationId}|`
+  for (const k of tokens.keys()) if (k.startsWith(prefix)) tokens.delete(k)
+  for (const k of loginPending.keys()) if (k.startsWith(prefix)) loginPending.delete(k)
+  for (const k of pageCache.keys()) if (k.startsWith(prefix)) pageCache.delete(k)
 }
 
 function jwtExpiry(t: string): number | null {
@@ -287,8 +329,8 @@ async function clientId(): Promise<string> {
 }
 
 async function login(c: Conn): Promise<string> {
-  const pwd = c.password || (await readPassword())
-  if (!c.user || !pwd) throw new Error('Enter the VOS user and password in Settings → VOS')
+  const pwd = c.password || (await readPassword(c.locationId))
+  if (!c.user || !pwd) throw new Error('Enter the VOS user and password in Locations')
   const clientVersion = await vosClientVersion()
   const answer = await post(c, '/ops/login', {
     user: c.user,
@@ -313,21 +355,23 @@ async function login(c: Conn): Promise<string> {
 }
 
 async function getToken(c: Conn, force: boolean): Promise<string> {
-  const key = `${c.protocol}://${c.server}|${c.user}|${c.fingerprint}`
-  if (!force && !c.password && token?.key === key && token.expires > Date.now() + 60e3) {
-    return token.value
+  const key = `${c.locationId}|${c.protocol}://${c.server}|${c.user}|${c.fingerprint}`
+  const cached = tokens.get(key)
+  if (!force && !c.password && cached && cached.expires > Date.now() + 60e3) {
+    return cached.value
   }
-  if (!force && !c.password && loginPending?.key === key) {
-    return loginPending.promise
+  const pending = loginPending.get(key)
+  if (!force && !c.password && pending) {
+    return pending
   }
   const p = login(c).then((t) => {
-    if (!c.password) token = { value: t, expires: jwtExpiry(t) ?? Date.now() + 6 * 3600e3, key }
+    if (!c.password) tokens.set(key, { value: t, expires: jwtExpiry(t) ?? Date.now() + 6 * 3600e3 })
     return t
   })
   if (!c.password) {
-    loginPending = { key, promise: p }
+    loginPending.set(key, p)
     void p.finally(() => {
-      if (loginPending?.promise === p) loginPending = null
+      if (loginPending.get(key) === p) loginPending.delete(key)
     })
   }
   return p
@@ -342,7 +386,7 @@ async function authed<T>(c: Conn, fn: (token: string) => Promise<T>, first?: str
     } catch (e) {
       if (e instanceof VosAuthError && attempt === 0) continue
       if (e instanceof VosAuthError) {
-        throw new Error('VOS rejected the login. Check the user and password in Settings → VOS.', {
+        throw new Error('VOS rejected the login. Check the user and password in Locations.', {
           cause: e
         })
       }
@@ -380,9 +424,13 @@ function totalOf(b: Rec): number | null {
 
 // ---------------------------------------------------------------- settings page
 
-export async function getStatus(): Promise<VosStatus> {
+export async function getStatus(locationId?: string): Promise<VosStatus> {
   const s = await getSettings()
-  return { configured: !!connFromSettings(s), hasPassword: !!(await readPassword()) }
+  const loc = resolveLocation(s, locationId)
+  return {
+    configured: !!connFromLocation(s, loc.id),
+    hasPassword: !!(await readPassword(loc.id))
+  }
 }
 
 /** Server and user from the VOS app's own config, to pre-fill Settings (the password is not read). */
@@ -409,6 +457,7 @@ export async function detectFromVosApp(): Promise<{
 
 export async function testConnection(input: VosConnectionInput): Promise<VosTestResult> {
   const c: Conn = {
+    locationId: input.locationId,
     server: normalizeServer(input.server),
     protocol: input.protocol === 'http' ? 'http' : 'https',
     user: input.user.trim(),
@@ -561,7 +610,7 @@ async function faultPage(
   page: number,
   cache: boolean
 ): Promise<Rec> {
-  const key = `${c.protocol}://${c.server}|${c.user}|${vin}|${name}|${page}`
+  const key = `${c.locationId}|${c.protocol}://${c.server}|${c.user}|${vin}|${name}|${page}`
   const hit = cache ? pageCache.get(key) : undefined
   if (hit && Date.now() - hit.at < PAGE_CACHE_MS) return hit.body
   const body = await call(c, '/faas/faultReport/page', {
@@ -653,6 +702,13 @@ export async function getDumpErrors(dumpId: string): Promise<VosErrors | null> {
   return readJson<VosErrors | null>(cacheFile(dumpId), null)
 }
 
+/** Forget cached VOS errors for one dump (e.g. after moving it to another location). */
+export async function clearDumpErrors(dumpId: string): Promise<void> {
+  await fsp.rm(cacheFile(dumpId), { force: true })
+  await fsp.rm(rawResponseFile(dumpId), { force: true })
+  broadcast('vos:changed', dumpId)
+}
+
 /** The first page of the last answer, as received - for checking the parsing. */
 export function rawResponseFile(dumpId: string): string {
   return cacheFile(dumpId, '.raw')
@@ -679,11 +735,20 @@ async function doFetch(dumpId: string, vin?: string): Promise<VosErrors> {
   const dump = await getDump(dumpId)
   if (!dump) throw new Error('Log dump not found - rescan the library')
   const prev = await getDumpErrors(dumpId)
-  const vinOverride = vin === undefined ? prev?.vinOverride : vin.trim() || undefined
+  const sameLocation = !prev?.locationId || prev.locationId === dump.locationId
+  const vinOverride =
+    vin === undefined ? (sameLocation ? prev?.vinOverride : undefined) : vin.trim() || undefined
   const settings = await getSettings()
-  const out: VosErrors = { dumpId, fetchedAt: nowIso(), vinOverride, robot: null, faults: [] }
+  const out: VosErrors = {
+    dumpId,
+    locationId: dump.locationId,
+    fetchedAt: nowIso(),
+    vinOverride,
+    robot: null,
+    faults: []
+  }
   try {
-    const c = connOrThrow(settings)
+    const c = connOrThrow(settings, dump.locationId)
     const robot = vinOverride ? { vin: vinOverride } : await findRobot(c, dump)
     if (!robot) {
       const by = [
@@ -703,9 +768,9 @@ async function doFetch(dumpId: string, vin?: string): Promise<VosErrors> {
   } catch (e) {
     out.error =
       e instanceof VosCertError
-        ? "The VOS server's certificate is not trusted yet. Run Test connection in Settings → VOS to review and trust it."
+        ? "The VOS server's certificate is not trusted yet. Run Test connection in Locations to review and trust it."
         : errMsg(e)
-    if (prev && (!out.robot || prev.robot?.vin === out.robot.vin)) {
+    if (prev && sameLocation && (!out.robot || prev.robot?.vin === out.robot.vin)) {
       out.robot = out.robot ?? prev.robot
       out.faults = prev.faults
       out.total = prev.total
@@ -719,15 +784,16 @@ async function doFetch(dumpId: string, vin?: string): Promise<VosErrors> {
 
 // ---------------------------------------------------------------- VOS errors page: browse & download
 
-function connOrThrow(s: Settings): Conn {
-  const c = connFromSettings(s)
-  if (!c) throw new Error('VOS is not set up. Add the server in Settings → VOS.')
+function connOrThrow(s: Settings, locationId?: string): Conn {
+  const loc = resolveLocation(s, locationId)
+  const c = connFromLocation(s, loc.id)
+  if (!c) throw new Error(`VOS is not set up for ${loc.name}. Add the server in Locations.`)
   return c
 }
 
 /** Robots VOS lists for a search text (IP, robot code or VIN; '' lists the first ones). */
-export async function listRobots(keyword: string): Promise<VosRobot[]> {
-  const c = connOrThrow(await getSettings())
+export async function listRobots(keyword: string, locationId?: string): Promise<VosRobot[]> {
+  const c = connOrThrow(await getSettings(), locationId)
   const b = await call(c, '/faas/sys/getRobotsInfo', {
     pageNumber: 1,
     pageSize: 100,
@@ -741,13 +807,13 @@ export async function listRobots(keyword: string): Promise<VosRobot[]> {
 
 /** A robot's errors active at any point in a time window, newest first. */
 export async function getErrorRange(q: VosErrorRangeQuery): Promise<VosErrorRange> {
-  const c = connOrThrow(await getSettings())
+  const c = connOrThrow(await getSettings(), q.locationId)
   const from = wallToMs(q.from)
   const to = wallToMs(q.to)
   if (from === null || to === null || from >= to) throw new Error('Invalid time window')
   const name = q.keyword?.trim() ?? ''
   if (q.fresh) {
-    const prefix = `${c.protocol}://${c.server}|${c.user}|${q.vin}|${name}|`
+    const prefix = `${c.locationId}|${c.protocol}://${c.server}|${c.user}|${q.vin}|${name}|`
     for (const k of pageCache.keys()) if (k.startsWith(prefix)) pageCache.delete(k)
   }
   const r = await fetchBetween(c, q.vin, from, to, { name, cache: true })
@@ -804,18 +870,22 @@ const downloads = new Map<string, Promise<VosDownload>>()
  */
 export function downloadErrorLog(req: VosErrorLogRequest): Promise<VosDownload> {
   const key = errorLogKey(req.robot.vin, req.fault)
-  const running = downloads.get(key)
+  const dedupe = `${req.locationId ?? ''}|${key}`
+  const running = downloads.get(dedupe)
   if (running) return running
-  const p = doDownload(req, key).finally(() => downloads.delete(key))
-  downloads.set(key, p)
+  const p = doDownload(req, key).finally(() => downloads.delete(dedupe))
+  downloads.set(dedupe, p)
   return p
 }
 
-async function doDownload({ robot, fault }: VosErrorLogRequest, key: string): Promise<VosDownload> {
+async function doDownload(
+  { robot, fault, locationId }: VosErrorLogRequest,
+  key: string
+): Promise<VosDownload> {
   if (fault.logId === undefined) {
     throw new Error('No error log id for this row. Refresh the list, then try again.')
   }
-  const c = connOrThrow(await getSettings())
+  const c = connOrThrow(await getSettings(), locationId)
   let no = robot.no ?? fault.robotNo
   if (no === undefined) {
     const b = await call(c, '/faas/sys/getRobotsInfo', {
@@ -949,7 +1019,7 @@ async function robotNo(c: Conn, r: VosLogTarget): Promise<string | number> {
 
 /** The log modules a robot offers, grouped as VOS shows them. */
 export async function getLogModules(target: VosLogTarget): Promise<VosLogModules> {
-  const c = connOrThrow(await getSettings())
+  const c = connOrThrow(await getSettings(), target.locationId)
   const no = await robotNo(c, target)
   const b = await call(c, '/faas/log/getLogModules', { no }, { method: 'GET' })
   const rows = rowsOf(b).filter(isRec)
@@ -1002,7 +1072,7 @@ const wallText = (ms: number): string => new Date(ms).toISOString().slice(0, 19)
  * (as the Robot Logs app's Download). Progress is broadcast as 'vos:download' with `req.key`.
  */
 export async function downloadRobotLogs(req: VosRobotLogRequest): Promise<VosDownload> {
-  const c = connOrThrow(await getSettings())
+  const c = connOrThrow(await getSettings(), req.locationId)
   const mid = wallToMs(req.at)
   if (mid === null) throw new Error(`Not a time: ${req.at}`)
   const minutes = Math.min(15, Math.max(1, Math.round(req.minutes)))
@@ -1077,8 +1147,8 @@ async function fetchAllRobotsInfo(c: Conn): Promise<Rec[]> {
 }
 
 /** Every robot VOS knows, with IP, bot kind (e.g. M5, C56) and categories (for event trace filters). */
-export async function listFleetRobots(): Promise<VosFleetRobot[]> {
-  const c = connOrThrow(await getSettings())
+export async function listFleetRobots(locationId?: string): Promise<VosFleetRobot[]> {
+  const c = connOrThrow(await getSettings(), locationId)
   const [b, infoRows] = await Promise.all([
     call(c, '/faas/sys/allip', undefined),
     fetchAllRobotsInfo(c).catch(() => [] as Rec[])
@@ -1204,7 +1274,7 @@ function eventFilters(q: VosEventQuery): Rec {
 
 /** One page (50 events) of the event trace, in VOS's order. */
 export async function getEvents(q: VosEventQuery): Promise<VosEventPage> {
-  const c = connOrThrow(await getSettings())
+  const c = connOrThrow(await getSettings(), q.locationId)
   const page = Math.max(1, Math.floor(q.page) || 1)
   const b = await call(c, '/faas/nreport/event-trace', {
     ...eventFilters(q),
@@ -1227,7 +1297,7 @@ export async function getEvents(q: VosEventQuery): Promise<VosEventPage> {
 
 /** The event trace as VOS exports it (xlsx), saved into the Downloads folder. */
 export async function exportEvents(q: VosEventQuery): Promise<VosDownload> {
-  const c = connOrThrow(await getSettings())
+  const c = connOrThrow(await getSettings(), q.locationId)
   const d = new Date()
   const p2 = (n: number): string => String(n).padStart(2, '0')
   const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`
@@ -1246,10 +1316,11 @@ let queue: Promise<void> = Promise.resolve()
 
 async function autoFetch(ids: string[]): Promise<void> {
   const settings = await getSettings()
-  if (!settings.vosAutoFetch || !connFromSettings(settings)) return
+  if (!settings.vosAutoFetch) return
   for (const id of ids) {
     const dump = await getDump(id)
     if (!dump || (await getDumpErrors(id))) continue
+    if (!connFromLocation(settings, dump.locationId)) continue
     const collected = wallToMs(dump.collectedAt)
     if (collected !== null && Date.now() - collected > AUTO_FETCH_MAX_AGE_DAYS * 86400e3) continue
     queue = queue.then(async () => {

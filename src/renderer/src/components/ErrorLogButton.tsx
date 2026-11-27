@@ -39,12 +39,12 @@ const ipcError = (e: unknown): string =>
     ''
   )
 
-async function start(robot: VosRobot, fault: VosFault): Promise<void> {
+async function start(robot: VosRobot, fault: VosFault, locationId?: string): Promise<void> {
   const key = errorLogKey(robot.vin, fault)
   if (states.get(key)?.status === 'running') return
   set(key, { status: 'running', got: 0, total: 0 })
   try {
-    set(key, { status: 'done', ...(await api.vosDownloadErrorLog({ robot, fault })) })
+    set(key, { status: 'done', ...(await api.vosDownloadErrorLog({ robot, fault, locationId })) })
   } catch (e) {
     set(key, { status: 'error', error: ipcError(e) })
   }
@@ -61,10 +61,12 @@ const TIP =
 export default function ErrorLogButton({
   robot,
   fault,
+  locationId,
   compact
 }: {
   robot: VosRobot
   fault: VosFault
+  locationId?: string
   compact?: boolean
 }): React.JSX.Element | null {
   const key = errorLogKey(robot.vin, fault)
@@ -118,7 +120,7 @@ export default function ErrorLogButton({
           }
           onClick={act(() => {
             set(key, { ...s, added: true })
-            void api.importPaths([s.file])
+            void api.importPaths([s.file], locationId)
           })}
         >
           <FolderInput size={12} />
@@ -136,7 +138,7 @@ export default function ErrorLogButton({
         failed ? 'text-red-600 hover:bg-red-50' : 'text-brand-600 hover:bg-gray-100'
       )}
       title={failed ? `${s.error}\n\nClick to try again.` : TIP}
-      onClick={act(() => void start(robot, fault))}
+      onClick={act(() => void start(robot, fault, locationId))}
     >
       {failed ? <AlertTriangle size={12} /> : <Download size={12} />}
       {!compact && (failed ? 'Retry' : 'Error log')}

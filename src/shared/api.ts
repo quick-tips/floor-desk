@@ -7,6 +7,7 @@ import type {
   ClaudeSkillCandidate,
   Job,
   LibraryState,
+  Location,
   NewAnalysisInput,
   PicksResult,
   PicksTestResult,
@@ -48,6 +49,16 @@ export interface RlaApi {
 
   saveSettings(patch: Partial<Settings>): Promise<Settings>
 
+  // locations
+  /** Switch the active location (a location id, or ALL_LOCATIONS). */
+  setActiveLocation(id: string): Promise<Settings>
+
+  /** Create (when location.id is empty) or update a location. */
+  saveLocation(location: Location): Promise<{ settings: Settings; location: Location }>
+
+  /** Delete a location (cannot delete the last remaining one). */
+  deleteLocation(id: string): Promise<Settings>
+
   /** Where the agent CLI is found when Settings name no path: its installer's folder, else PATH. */
   agentDetect(agent: AgentKind): Promise<string | null>
 
@@ -78,9 +89,11 @@ export interface RlaApi {
 
   rescan(): Promise<void>
 
-  importPaths(paths: string[]): Promise<void>
+  importPaths(paths: string[], locationId?: string): Promise<void>
 
   setDumpType(dumpId: string, typeId: string | null): Promise<void>
+
+  setDumpLocation(dumpId: string, locationId: string): Promise<void>
 
   setDumpNotes(dumpId: string, notes: string): Promise<void>
 
@@ -93,13 +106,13 @@ export interface RlaApi {
   clearFinishedJobs(): Promise<void>
 
   // VOS (Vehicle Operation Suit)
-  vosStatus(): Promise<VosStatus>
+  vosStatus(locationId?: string): Promise<VosStatus>
 
   /** Server and user from the installed VOS app's config (never its password). */
   vosDetect(): Promise<{ server: string; protocol: 'https' | 'http'; user: string } | null>
 
-  /** Saves the password encrypted; '' removes it. */
-  vosSetPassword(password: string): Promise<void>
+  /** Saves a location's password encrypted; '' removes it. */
+  vosSetPassword(locationId: string, password: string): Promise<void>
 
   vosTest(input: VosConnectionInput): Promise<VosTestResult>
 
@@ -111,7 +124,7 @@ export interface RlaApi {
   openVosRaw(dumpId: string): Promise<void>
 
   /** Robots VOS lists for a search text (IP, robot code or VIN). */
-  vosRobots(keyword: string): Promise<VosRobot[]>
+  vosRobots(keyword: string, locationId?: string): Promise<VosRobot[]>
 
   /** A robot's errors active in a time window, newest first. */
   vosErrorRange(query: VosErrorRangeQuery): Promise<VosErrorRange>
@@ -120,7 +133,7 @@ export interface RlaApi {
   vosDownloadErrorLog(req: VosErrorLogRequest): Promise<VosDownload>
 
   /** Every robot VOS knows, with IP and categories. */
-  vosFleetRobots(): Promise<VosFleetRobot[]>
+  vosFleetRobots(locationId?: string): Promise<VosFleetRobot[]>
 
   /** One page of the event trace (faults, VOS operations, hardware events), all robots or some. */
   vosEvents(query: VosEventQuery): Promise<VosEventPage>
@@ -139,7 +152,7 @@ export interface RlaApi {
   vosDownloadRobotLogs(req: VosRobotLogRequest): Promise<VosRobotLogResult>
 
   // Quicktron Picks
-  picksGet(): Promise<PicksResult>
+  picksGet(locationId?: string): Promise<PicksResult>
 
   picksTest(server: string): Promise<PicksTestResult>
 
@@ -237,6 +250,7 @@ export interface RlaApi {
 }
 
 export type RlaEventChannel =
+  | 'settings:changed'
   | 'library:changed'
   | 'jobs:changed'
   | 'robotTypes:changed'

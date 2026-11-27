@@ -3,6 +3,7 @@ import { promises as fsp } from 'fs'
 import { join } from 'path'
 import type {
   AgentKind,
+  Location,
   ReportLanguage,
   RobotType,
   Settings,
@@ -19,7 +20,13 @@ import * as robotTypes from './robotTypes'
 import * as robotLogs from './robotLogs'
 import { locateAgent } from '@dawnlit/agent-harness'
 import { agents } from './agents'
-import { getSettings, saveSettings } from './settings'
+import {
+  deleteLocation,
+  getSettings,
+  saveLocation,
+  saveSettings,
+  setActiveLocation
+} from './settings'
 import * as skills from './skills'
 import * as translate from './translate'
 import * as vos from './vos'
@@ -34,13 +41,23 @@ export function registerIpc(): void {
 
   // ---- settings & environment
   h('settings:get', () => getSettings())
-  h('settings:save', async (_e, patch: Partial<Settings>) => {
-    const before = await getSettings()
-    const after = await saveSettings(patch)
-    if (before.libraryDir !== after.libraryDir) void library.rescan()
-    const vosKeys = ['vosServer', 'vosProtocol', 'vosUser', 'vosCertFingerprint'] as const
-    if (vosKeys.some((k) => before[k] !== after[k])) vos.resetSession()
-    return after
+  h('settings:save', (_e, patch: Partial<Settings>) => saveSettings(patch))
+
+  // ---- locations
+  h('locations:setActive', (_e, id: string) => setActiveLocation(id))
+  h('locations:save', async (_e, loc: Location) => {
+    const r = await saveLocation(loc)
+    if (r.vosChanged) vos.resetSession(r.location.id)
+    if (r.libraryDirChanged) void library.rescan()
+    return { settings: r.settings, location: r.location }
+  })
+  h('locations:delete', async (_e, id: string) => {
+    const { settings, fallbackId } = await deleteLocation(id)
+    await vos.deletePassword(id)
+    await picks.deleteCache(id)
+    await agent.reassignLocation(id, fallbackId)
+    await library.reassignLocation(id, fallbackId)
+    return settings
   })
   h('agents:detect', (_e, kind: AgentKind) => locateAgent(kind))
   h('agents:status', async (_e, kind: AgentKind) => (await agents()).status(kind))
@@ -91,8 +108,17 @@ export function registerIpc(): void {
   // ---- library
   h('library:get', () => library.getLibrary())
   h('library:rescan', () => library.rescan())
-  h('library:import', (_e, items: string[]) => library.importPaths(items))
+  h('library:import', (_e, items: string[], locationId?: string) =>
+    library.importPaths(items, locationId)
+  )
   h('library:setType', (_e, id: string, typeId: string | null) => library.setDumpType(id, typeId))
+  h('library:setLocation', async (_e, id: string, locationId: string) => {
+    const changed = await library.setDumpLocation(id, locationId)
+    if (changed) {
+      await agent.updateDumpLocation(id, locationId)
+      await vos.clearDumpErrors(id)
+    }
+  })
   h('library:setNotes', (_e, id: string, notes: string) => library.setDumpNotes(id, notes))
   h('library:remove', (_e, id: string, del: boolean) => library.removeDump(id, del))
   h('library:unhideAll', () => library.unhideAll())
@@ -100,9 +126,11 @@ export function registerIpc(): void {
   h('jobs:clear', () => library.clearFinishedJobs())
 
   // ---- VOS
-  h('vos:status', () => vos.getStatus())
+  h('vos:status', (_e, locationId?: string) => vos.getStatus(locationId))
   h('vos:detect', () => vos.detectFromVosApp())
-  h('vos:setPassword', (_e, password: string) => vos.setPassword(password))
+  h('vos:setPassword', (_e, locationId: string, password: string) =>
+    vos.setPassword(locationId, password)
+  )
   h('vos:test', (_e, input: VosConnectionInput) => vos.testConnection(input))
   h('vos:getErrors', (_e, dumpId: string) => vos.getDumpErrors(dumpId))
   h('vos:fetchErrors', (_e, dumpId: string, vin?: string) => vos.fetchDumpErrors(dumpId, vin))
@@ -110,17 +138,17 @@ export function registerIpc(): void {
     const err = await shell.openPath(vos.rawResponseFile(dumpId))
     if (err) throw new Error(err)
   })
-  h('vos:robots', (_e, keyword: string) => vos.listRobots(keyword))
+  h('vos:robots', (_e, keyword: string, locationId?: string) => vos.listRobots(keyword, locationId))
   h('vos:errorRange', (_e, q: VosErrorRangeQuery) => vos.getErrorRange(q))
   h('vos:downloadErrorLog', (_e, req: VosErrorLogRequest) => vos.downloadErrorLog(req))
-  h('vos:fleetRobots', () => vos.listFleetRobots())
+  h('vos:fleetRobots', (_e, locationId?: string) => vos.listFleetRobots(locationId))
   h('vos:events', (_e, q: VosEventQuery) => vos.getEvents(q))
   h('vos:exportEvents', (_e, q: VosEventQuery) => vos.exportEvents(q))
   h('vos:logModules', (_e, t: VosLogTarget) => vos.getLogModules(t))
   h('vos:downloadRobotLogs', (_e, req: VosRobotLogRequest) => robotLogs.downloadRobotLogs(req))
 
   // ---- Quicktron Picks
-  h('picks:get', () => picks.getPicks())
+  h('picks:get', (_e, locationId?: string) => picks.getPicks(locationId))
   h('picks:test', (_e, server: string) => picks.testPicks(server))
 
   // ---- robot types

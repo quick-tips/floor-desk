@@ -16,13 +16,18 @@ import {
   Trash2,
   Wrench
 } from 'lucide-react'
-import { AGENT_LABELS, type AnalysisEvent, type AnalysisMeta } from '../../../shared/types'
+import {
+  AGENT_LABELS,
+  ALL_LOCATIONS,
+  type AnalysisEvent,
+  type AnalysisMeta
+} from '../../../shared/types'
 import { Markdown } from '../components/Markdown'
 import { ReportPane } from '../components/ReportPane'
 import { Badge, Button, Empty } from '../components/ui'
 import { cx, inputCls } from '../lib/cls'
 import { usePrompt } from '../lib/prompt'
-import { api, useAnalyses } from '../lib/hooks'
+import { activeLocationOf, api, useAnalyses, useLibrary, useSettings } from '../lib/hooks'
 import { formatCost, formatDuration, timeAgo } from '../lib/format'
 import {
   buildTranscript,
@@ -36,14 +41,37 @@ import { StatusDot } from './LogsPage'
 
 export default function AnalysesPage({ analysisId }: { analysisId?: string }): React.JSX.Element {
   const [analyses] = useAnalyses()
+  const [lib] = useLibrary()
+  const settings = useSettings()
   const { go } = useNav()
   const [q, setQ] = useState('')
-  const filtered = analyses.filter((a) =>
-    [a.title, a.dumpName, a.robotTypeName].some((s) =>
-      s.toLowerCase().includes(q.trim().toLowerCase())
-    )
+
+  const locations = useMemo(() => settings?.locations ?? [], [settings])
+  const defaultLocId = locations[0]?.id ?? 'default'
+  const activeLoc = activeLocationOf(settings)
+  const isAll = settings?.activeLocationId === ALL_LOCATIONS
+  const showLocBadge = isAll && locations.length > 1
+  const locById = useMemo(() => new Map(locations.map((l) => [l.id, l])), [locations])
+  const dumpLocMap = useMemo(
+    () => new Map(lib.dumps.map((d) => [d.id, d.locationId])),
+    [lib.dumps]
   )
-  const selected = analyses.find((a) => a.id === analysisId)
+  const locIdOf = (a: AnalysisMeta): string =>
+    a.locationId ?? dumpLocMap.get(a.dumpId) ?? defaultLocId
+
+  const locAnalyses = activeLoc
+    ? analyses.filter((a) => locIdOf(a) === activeLoc.id)
+    : analyses
+
+  const needle = q.trim().toLowerCase()
+  const filtered = locAnalyses.filter((a) => {
+    if (!needle) return true
+    const locName = locById.get(locIdOf(a))?.name ?? ''
+    return [a.title, a.dumpName, a.robotTypeName, locName].some((s) =>
+      s.toLowerCase().includes(needle)
+    )
+  })
+  const selected = locAnalyses.find((a) => a.id === analysisId)
 
   return (
     <div className="flex h-full">
@@ -62,42 +90,65 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {filtered.length === 0 && (
-            <p className="p-4 text-sm text-gray-500">
-              No analyses yet. Open a dump on the{' '}
-              <button
-                className="text-brand-600 hover:underline"
-                onClick={() => go({ page: 'logs' })}
-              >
-                Log dumps
-              </button>{' '}
-              page and click <b>New analysis</b>.
-            </p>
-          )}
-          {filtered.map((a) => (
-            <button
-              key={a.id}
-              onClick={() => go({ page: 'analyses', analysisId: a.id })}
-              className={cx(
-                'block w-full border-b border-gray-200 px-3 py-2.5 text-left',
-                a.id === analysisId ? 'bg-brand-50' : 'hover:bg-gray-100'
+            <div className="space-y-2 p-4 text-sm text-gray-500">
+              <p>
+                {locAnalyses.length === 0 && activeLoc && locations.length > 1
+                  ? `No analyses in ${activeLoc.name} yet.`
+                  : 'No analyses yet.'}{' '}
+                Open a dump on the{' '}
+                <button
+                  className="text-brand-600 hover:underline"
+                  onClick={() => go({ page: 'logs' })}
+                >
+                  Log dumps
+                </button>{' '}
+                page and click <b>New analysis</b>.
+              </p>
+              {locAnalyses.length === 0 && activeLoc && analyses.length > 0 && (
+                <button
+                  className="text-xs text-brand-600 hover:underline"
+                  onClick={() => void api.setActiveLocation(ALL_LOCATIONS)}
+                >
+                  Show all {analyses.length} analyses across all locations
+                </button>
               )}
-            >
-              <div className="flex items-center gap-2">
-                <StatusDot status={a.status} />
-                <span className="flex-1 truncate text-sm text-gray-800">{a.title}</span>
-                {a.hasReport && <FileText size={13} className="text-green-600" />}
-              </div>
-              <div className="mt-0.5 flex gap-2 pl-4 text-xs text-gray-500">
-                <span className="truncate font-mono">{a.dumpName}</span>
-                <span className="ml-auto shrink-0">{timeAgo(a.createdAt)}</span>
-              </div>
-            </button>
-          ))}
+            </div>
+          )}
+          {filtered.map((a) => {
+            const locName = locById.get(locIdOf(a))?.name
+            return (
+              <button
+                key={a.id}
+                onClick={() => go({ page: 'analyses', analysisId: a.id })}
+                className={cx(
+                  'block w-full border-b border-gray-200 px-3 py-2.5 text-left',
+                  a.id === analysisId ? 'bg-brand-50' : 'hover:bg-gray-100'
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <StatusDot status={a.status} />
+                  <span className="flex-1 truncate text-sm text-gray-800">{a.title}</span>
+                  {a.hasReport && <FileText size={13} className="text-green-600" />}
+                </div>
+                <div className="mt-0.5 flex items-center gap-2 pl-4 text-xs text-gray-500">
+                  <span className="truncate font-mono">{a.dumpName}</span>
+                  {showLocBadge && locName && (
+                    <Badge className="shrink-0 py-0 text-[10px]">{locName}</Badge>
+                  )}
+                  <span className="ml-auto shrink-0">{timeAgo(a.createdAt)}</span>
+                </div>
+              </button>
+            )
+          })}
         </div>
       </section>
       <section className="min-w-0 flex-1">
         {selected ? (
-          <AnalysisView key={selected.id} meta={selected} />
+          <AnalysisView
+            key={selected.id}
+            meta={selected}
+            locationName={locations.length > 1 ? locById.get(locIdOf(selected))?.name : undefined}
+          />
         ) : (
           <Empty icon={<ScrollText size={40} />} title="Pick an analysis">
             Or start a new one from a dump on the Log dumps page.
@@ -114,7 +165,13 @@ function eventKey(evt: AnalysisEvent): string {
   return e.uuid ?? `${e.type}:${e.ts ?? ''}:${e.message?.id ?? ''}:${e.session_id ?? ''}`
 }
 
-function AnalysisView({ meta }: { meta: AnalysisMeta }): React.JSX.Element {
+function AnalysisView({
+  meta,
+  locationName
+}: {
+  meta: AnalysisMeta
+  locationName?: string
+}): React.JSX.Element {
   const { go } = useNav()
   const prompt = usePrompt()
   const [events, setEvents] = useState<AnalysisEvent[]>([])
@@ -216,6 +273,7 @@ function AnalysisView({ meta }: { meta: AnalysisMeta }): React.JSX.Element {
               >
                 {meta.dumpName}
               </button>
+              {locationName && <Badge>{locationName}</Badge>}
               <span>· {meta.robotTypeName}</span>
               <span>· {AGENT_LABELS[meta.agent ?? 'claude']}</span>
               {meta.skills.map((s) => (

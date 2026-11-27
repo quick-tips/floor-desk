@@ -7,13 +7,20 @@ import {
   History,
   List,
   Loader2,
+  MapPin,
   Network,
   RefreshCw,
   Search,
   Settings as SettingsIcon,
   X
 } from 'lucide-react'
-import type { VosErrorRange, VosFault, VosFleetRobot, VosRobot } from '../../../shared/types'
+import {
+  ALL_LOCATIONS,
+  type VosErrorRange,
+  type VosFault,
+  type VosFleetRobot,
+  type VosRobot
+} from '../../../shared/types'
 import {
   epochOfWall,
   faultStateLabel,
@@ -34,7 +41,7 @@ import ErrorTimeline, {
 } from '../components/ErrorTimeline'
 import { Button, Empty } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
-import { api, useAutoRefresh, useSettings } from '../lib/hooks'
+import { activeLocationOf, api, useAutoRefresh, useSettings } from '../lib/hooks'
 import { useNav } from '../lib/nav'
 import { logsRobotOf } from '../lib/robot'
 
@@ -76,6 +83,8 @@ export default function VosErrorsPage({
   at?: string
 }): React.JSX.Element {
   const settings = useSettings()
+  const isAll = settings?.activeLocationId === ALL_LOCATIONS
+  const activeLoc = activeLocationOf(settings)
   const refresh = settings?.vosRefreshSeconds ?? 0
   const { go } = useNav()
   const [sel, setSel] = useState<Selection>(() =>
@@ -93,7 +102,7 @@ export default function VosErrorsPage({
   const openRobotAt = async (ip: string, time: number): Promise<void> => {
     setNotice('')
     try {
-      const robot = (await api.vosRobots(ip)).find((r) => r.ip === ip)
+      const robot = (await api.vosRobots(ip, activeLoc?.id)).find((r) => r.ip === ip)
       if (!robot) {
         setNotice(`VOS's robot list has no robot with IP ${ip}.`)
         return
@@ -105,13 +114,47 @@ export default function VosErrorsPage({
     }
   }
 
-  if (settings && !settings.vosServer.trim()) {
+  if (!settings) {
     return (
-      <Empty icon={<History size={40} />} title="VOS is not connected">
-        Connect VOS (Vehicle Operation Suit) in Settings to browse robots&apos; Error History and
+      <Empty icon={<Loader2 size={32} className="animate-spin" />} title="Loading VOS errors…" />
+    )
+  }
+
+  if (isAll) {
+    return (
+      <Empty icon={<MapPin size={40} />} title="Choose a location for VOS errors">
+        VOS connects to one site at a time. Pick a location to browse its robots and Error History.
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          {settings.locations.map((loc) => (
+            <Button
+              key={loc.id}
+              icon={<MapPin size={14} />}
+              onClick={() => void api.setActiveLocation(loc.id)}
+            >
+              <span>{loc.name}</span>
+              <span className="font-mono text-xs text-gray-500">
+                {loc.vosServer.trim() || 'not set up'}
+              </span>
+            </Button>
+          ))}
+        </div>
+      </Empty>
+    )
+  }
+
+  if (!activeLoc || !activeLoc.vosServer.trim()) {
+    return (
+      <Empty
+        icon={<History size={40} />}
+        title={activeLoc ? `VOS is not connected for ${activeLoc.name}` : 'VOS is not connected'}
+      >
+        Connect VOS (Vehicle Operation Suit) in Locations to browse robots&apos; Error History and
         download their error logs.
         <div className="mt-3">
-          <Button icon={<SettingsIcon size={14} />} onClick={() => go({ page: 'settings' })}>
+          <Button
+            icon={<SettingsIcon size={14} />}
+            onClick={() => go({ page: 'locations', locationId: activeLoc?.id })}
+          >
             Set up VOS
           </Button>
         </div>
@@ -119,9 +162,13 @@ export default function VosErrorsPage({
     )
   }
 
+  const locationId = activeLoc.id
+
   return (
     <div className="flex h-full">
       <RobotPicker
+        locationId={locationId}
+        locationName={settings.locations.length > 1 ? activeLoc.name : undefined}
         initialQuery={initial ? initial.code || initial.vin : ''}
         fleet={sel.kind === 'fleet'}
         selected={sel.kind === 'robot' ? sel.robot : null}
@@ -132,6 +179,7 @@ export default function VosErrorsPage({
       <section className="flex min-w-0 flex-1 flex-col">
         {sel.kind === 'fleet' ? (
           <FleetEvents
+            locationId={locationId}
             notice={notice}
             refresh={refresh}
             onOpenRobot={(ip, t) => void openRobotAt(ip, t)}
@@ -139,6 +187,7 @@ export default function VosErrorsPage({
         ) : (
           <ErrorHistory
             key={`${sel.robot.vin}|${sel.focus?.at ?? ''}`}
+            locationId={locationId}
             robot={sel.robot}
             focus={sel.focus}
             refresh={refresh}
@@ -150,6 +199,8 @@ export default function VosErrorsPage({
 }
 
 function RobotPicker({
+  locationId,
+  locationName,
   initialQuery,
   fleet,
   selected,
@@ -157,6 +208,8 @@ function RobotPicker({
   onFleet,
   onSelect
 }: {
+  locationId: string
+  locationName?: string
   initialQuery: string
   fleet: boolean
   selected: VosRobot | null
@@ -181,7 +234,7 @@ function RobotPicker({
       () => {
         setBusy(true)
         api
-          .vosRobots(q)
+          .vosRobots(q, locationId)
           .then((r) => {
             if (n !== seq.current) return
             setRobots(r)
@@ -198,13 +251,18 @@ function RobotPicker({
     )
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, reload])
+  }, [q, reload, locationId])
 
   return (
     <aside className="flex w-72 shrink-0 flex-col border-r border-gray-200">
       <header className="space-y-2 border-b border-gray-200 px-3 py-3">
         <div className="flex items-center gap-2">
-          <h1 className="flex-1 text-lg font-semibold">VOS errors</h1>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-lg font-semibold leading-tight">VOS errors</h1>
+            {locationName && (
+              <div className="truncate text-xs text-gray-500">{locationName}</div>
+            )}
+          </div>
           <Button
             size="sm"
             variant="ghost"
@@ -300,10 +358,12 @@ const sortNatural = (xs: string[]): string[] =>
 
 /** All robots' event trace, filtered by bot kind (e.g. M5, C56), robot category or one robot. */
 function FleetEvents({
+  locationId,
   notice,
   refresh,
   onOpenRobot
 }: {
+  locationId: string
   notice: string
   /** Auto refresh interval in seconds (0 = off). */
   refresh: number
@@ -332,7 +392,7 @@ function FleetEvents({
   useEffect(() => {
     let live = true
     api
-      .vosFleetRobots()
+      .vosFleetRobots(locationId)
       .then((r) => {
         if (live) setRobots(r)
       })
@@ -342,7 +402,7 @@ function FleetEvents({
     return () => {
       live = false
     }
-  }, [reload])
+  }, [reload, locationId])
 
   const uniq = (xs: (string | undefined)[]): string[] =>
     sortNatural([...new Set(xs.filter((x): x is string => !!x))])
@@ -549,6 +609,7 @@ function FleetEvents({
       )}
 
       <EventTrace
+        locationId={locationId}
         ips={ips}
         from={epochOfWall(end - span)}
         to={epochOfWall(end)}
@@ -579,10 +640,12 @@ const VIEWS: [View, string, typeof List][] = [
  * when given, otherwise the last 24 h.
  */
 function ErrorHistory({
+  locationId,
   robot,
   focus,
   refresh
 }: {
+  locationId: string
   robot: VosRobot
   focus?: Focus
   /** Auto refresh interval in seconds (0 = off). */
@@ -624,6 +687,7 @@ function ErrorHistory({
   useEffect(() => {
     let current = true
     const query = {
+      locationId,
       vin: robot.vin,
       from: msToWall(from),
       to: msToWall(end),
@@ -650,7 +714,7 @@ function ErrorHistory({
     return () => {
       current = false
     }
-  }, [robot.vin, from, end, keyword, request, tick])
+  }, [locationId, robot.vin, from, end, keyword, request, tick])
 
   const markerShown = atMs !== null && atMs >= from && atMs <= end
 
@@ -740,6 +804,7 @@ function ErrorHistory({
       {view === 'events' ? (
         robot.ip ? (
           <EventTrace
+            locationId={locationId}
             ips={[robot.ip]}
             from={epochOfWall(from)}
             to={epochOfWall(end)}
@@ -817,13 +882,14 @@ function ErrorHistory({
               />
             )}
             {data && data.faults.length > 0 && view === 'list' && (
-              <ErrorTable faults={data.faults} robot={robot} />
+              <ErrorTable faults={data.faults} robot={robot} locationId={locationId} />
             )}
           </div>
 
           {selected && (
             <SelectedError
               robot={robot}
+              locationId={locationId}
               fault={selected}
               onLogs={(f) =>
                 setLogs({
@@ -841,6 +907,7 @@ function ErrorHistory({
       {logs && (
         <RobotLogsDialog
           robot={logsRobotOf(robot)}
+          locationId={locationId}
           at={logs.at}
           faultCodes={logs.codes}
           event={logs.event}
@@ -853,11 +920,13 @@ function ErrorHistory({
 
 function SelectedError({
   robot,
+  locationId,
   fault: f,
   onLogs,
   onClose
 }: {
   robot: VosRobot
+  locationId: string
   fault: VosFault
   /** Download the robot's own logs around this error. */
   onLogs: (f: VosFault) => void
@@ -895,7 +964,7 @@ function SelectedError({
         </div>
         {f.desc && <div className="text-gray-600">{f.desc}</div>}
       </div>
-      <ErrorLogButton robot={robot} fault={f} />
+      <ErrorLogButton robot={robot} fault={f} locationId={locationId} />
       {f.startTime && (
         <button
           className="inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] text-brand-600 hover:bg-gray-100"
@@ -913,7 +982,15 @@ function SelectedError({
   )
 }
 
-function ErrorTable({ faults, robot }: { faults: VosFault[]; robot: VosRobot }): React.JSX.Element {
+function ErrorTable({
+  faults,
+  robot,
+  locationId
+}: {
+  faults: VosFault[]
+  robot: VosRobot
+  locationId: string
+}): React.JSX.Element {
   return (
     <table className="w-full text-xs">
       <thead className="sticky top-0 bg-gray-100 text-left text-[11px] uppercase tracking-wide text-gray-500">
@@ -956,7 +1033,7 @@ function ErrorTable({ faults, robot }: { faults: VosFault[]; robot: VosRobot }):
               {f.x && f.y ? `${f.x}, ${f.y}` : ''}
             </td>
             <td className="px-2 py-1">
-              <ErrorLogButton robot={robot} fault={f} />
+              <ErrorLogButton robot={robot} fault={f} locationId={locationId} />
             </td>
           </tr>
         ))}

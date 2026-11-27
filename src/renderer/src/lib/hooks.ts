@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RlaEventChannel } from '../../../shared/api'
-import type {
-  AgentKind,
-  AgentModel,
-  AnalysisMeta,
-  Job,
-  LibraryState,
-  RobotType,
-  Settings,
-  SkillSummary
+import {
+  ALL_LOCATIONS,
+  type AgentKind,
+  type AgentModel,
+  type AnalysisMeta,
+  type Job,
+  type LibraryState,
+  type Location,
+  type RobotType,
+  type Settings,
+  type SkillSummary
 } from '../../../shared/types'
 
 export const api = window.api
@@ -68,8 +70,24 @@ export function useJobs(): Job[] {
 }
 
 export function useSettings(): Settings | null {
-  const [d] = useIpcData<Settings | null>(api.getSettings, [], null)
+  const [d] = useIpcData<Settings | null>(api.getSettings, ['settings:changed'], null)
   return d
+}
+
+/** The selected concrete location, or null while "All locations" is active (or before load). */
+export function activeLocationOf(s: Settings | null): Location | null {
+  if (!s || s.activeLocationId === ALL_LOCATIONS) return null
+  return s.locations.find((l) => l.id === s.activeLocationId) ?? s.locations[0] ?? null
+}
+
+/** Find a location by id, falling back to the first configured location if needed. */
+export function locationById(s: Settings | null, id: string | undefined): Location | null {
+  if (!s) return null
+  if (id) {
+    const found = s.locations.find((l) => l.id === id)
+    if (found) return found
+  }
+  return s.locations[0] ?? null
 }
 
 /**

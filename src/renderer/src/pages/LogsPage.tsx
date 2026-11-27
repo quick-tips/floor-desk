@@ -12,6 +12,7 @@ import {
   HardDrive,
   Link2,
   Loader2,
+  MapPin,
   Play,
   Plus,
   RefreshCw,
@@ -20,12 +21,27 @@ import {
   Upload,
   XCircle
 } from 'lucide-react'
-import type { Dump, DumpIpSource, RobotType } from '../../../shared/types'
+import {
+  ALL_LOCATIONS,
+  type Dump,
+  type DumpIpSource,
+  type Location,
+  type RobotType
+} from '../../../shared/types'
 import { Badge, Button, Empty } from '../components/ui'
 import VosErrorsPanel from '../components/VosErrorsPanel'
 import RobotLogsDialog from '../components/RobotLogsDialog'
 import { cx, inputBase, inputCls } from '../lib/cls'
-import { api, useAnalyses, useJobs, useLibrary, useRobotTypes, useSettings } from '../lib/hooks'
+import {
+  activeLocationOf,
+  api,
+  locationById,
+  useAnalyses,
+  useJobs,
+  useLibrary,
+  useRobotTypes,
+  useSettings
+} from '../lib/hooks'
 import { formatCollected, timeAgo } from '../lib/format'
 import { suggestType, typeOf, unmatchedModels } from '../lib/robot'
 import { useNav } from '../lib/nav'
@@ -102,21 +118,35 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
   const [sort, setSort] = useState(loadSort)
   const [dragging, setDragging] = useState(false)
   const [fromVos, setFromVos] = useState(false)
+  const [importLocId, setImportLocId] = useState('')
   const settings = useSettings()
+
+  const locations = useMemo(() => settings?.locations ?? [], [settings])
+  const isAll = settings?.activeLocationId === ALL_LOCATIONS
+  const activeLoc = activeLocationOf(settings)
+  const targetLoc = activeLoc ?? locationById(settings, importLocId)
+  const showLocColumn = isAll && locations.length > 1
+  const locById = useMemo(() => new Map(locations.map((l) => [l.id, l])), [locations])
+
+  const locDumps = useMemo(
+    () => (activeLoc ? lib.dumps.filter((d) => d.locationId === activeLoc.id) : lib.dumps),
+    [lib.dumps, activeLoc]
+  )
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase()
-    const shown = lib.dumps.filter((d) => {
+    const shown = locDumps.filter((d) => {
       const tid = d.overrideTypeId ?? d.detectedTypeId
       if (typeFilter === 'none' && tid) return false
       if (typeFilter !== 'all' && typeFilter !== 'none' && tid !== typeFilter) return false
       if (!needle) return true
-      return [d.name, d.ip, d.robot.robotCode, d.robot.robotTypeName, d.notes, d.path]
+      const locName = locById.get(d.locationId)?.name
+      return [d.name, d.ip, d.robot.robotCode, d.robot.robotTypeName, d.notes, d.path, locName]
         .filter(Boolean)
         .some((s) => s!.toLowerCase().includes(needle))
     })
     return sortDumps(shown, sort)
-  }, [lib.dumps, q, typeFilter, sort])
+  }, [locDumps, q, typeFilter, sort, locById])
 
   /** The same date again flips the order; another date starts newest first. */
   const sortBy = (key: SortKey): void => {
@@ -125,7 +155,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
     saveSort(next)
   }
 
-  const selected = lib.dumps.find((d) => d.id === dumpId)
+  const selected = locDumps.find((d) => d.id === dumpId)
   const analysisCount = useMemo(() => {
     const m = new Map<string, number>()
     for (const a of analyses) m.set(a.dumpId, (m.get(a.dumpId) ?? 0) + 1)
@@ -136,7 +166,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
     e.preventDefault()
     setDragging(false)
     const paths = [...e.dataTransfer.files].map((f) => api.pathForFile(f)).filter(Boolean)
-    if (paths.length) void api.importPaths(paths)
+    if (paths.length) void api.importPaths(paths, targetLoc?.id)
   }
 
   const visibleJobs = jobs.slice(0, 5)
@@ -179,10 +209,29 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
             <option value="none">Unassigned</option>
           </select>
           <div className="flex-1" />
-          {settings?.vosServer.trim() && (
+          {isAll && locations.length > 1 && targetLoc && (
+            <label
+              className="flex items-center gap-1.5 text-xs text-gray-500"
+              title="Location for newly added folders, archives, and VOS downloads"
+            >
+              <MapPin size={13} className="shrink-0" />
+              <select
+                className={cx(inputBase, 'max-w-40 py-1 text-xs')}
+                value={targetLoc.id}
+                onChange={(e) => setImportLocId(e.target.value)}
+              >
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    Import to: {l.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {targetLoc?.vosServer.trim() && (
             <Button
               icon={<Download size={15} />}
-              title="Download a robot's logs around a time from VOS, and optionally analyze them as soon as they arrive"
+              title={`Download a robot's logs around a time from ${targetLoc.name}'s VOS, and optionally analyze them as soon as they arrive`}
               onClick={() => setFromVos(true)}
             >
               From VOS
@@ -191,8 +240,10 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
           <Button
             icon={<FolderInput size={15} />}
             onClick={async () => {
-              const p = await api.pickFolder('Add a log dump folder')
-              if (p) await api.importPaths([p])
+              const p = await api.pickFolder(
+                targetLoc ? `Add a log dump folder to ${targetLoc.name}` : 'Add a log dump folder'
+              )
+              if (p) await api.importPaths([p], targetLoc?.id)
             }}
           >
             Add folder
@@ -201,7 +252,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
             icon={<Archive size={15} />}
             onClick={async () => {
               const ps = await api.pickArchives()
-              if (ps.length) await api.importPaths(ps)
+              if (ps.length) await api.importPaths(ps, targetLoc?.id)
             }}
           >
             Add archives
@@ -240,19 +291,41 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
         )}
 
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {lib.dumps.length === 0 ? (
+          {locDumps.length === 0 ? (
             <Empty
               icon={<FolderSearch size={40} />}
-              title={lib.scanning ? 'Scanning…' : 'No log dumps yet'}
+              title={
+                lib.scanning
+                  ? 'Scanning…'
+                  : activeLoc && locations.length > 1
+                    ? `No log dumps in ${activeLoc.name} yet`
+                    : 'No log dumps yet'
+              }
             >
-              Drop dump folders or .tar.gz / .7z archives here, use <b>Add folder</b>, or download a
-              robot&apos;s logs with <b>From VOS</b>.
+              Drop dump folders or .tar.gz / .7z archives here, use <b>Add folder</b>
+              {targetLoc?.vosServer.trim() ? (
+                <>
+                  , or download a robot&apos;s logs with <b>From VOS</b>
+                </>
+              ) : null}
+              .
+              {activeLoc && lib.dumps.length > 0 && (
+                <div className="mt-3">
+                  <Button
+                    size="sm"
+                    onClick={() => void api.setActiveLocation(ALL_LOCATIONS)}
+                  >
+                    Show all {lib.dumps.length} dumps across all locations
+                  </Button>
+                </div>
+              )}
             </Empty>
           ) : (
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-gray-100 text-left text-xs uppercase tracking-wide text-gray-500">
                 <tr>
                   <th className="px-4 py-2 font-medium">Dump</th>
+                  {showLocColumn && <th className="px-2 py-2 font-medium">Location</th>}
                   <th className="px-2 py-2 font-medium">Robot type</th>
                   <th className="px-2 py-2 font-medium">Robot</th>
                   <SortHeader
@@ -275,6 +348,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
               <tbody>
                 {filtered.map((d) => {
                   const t = typeOf(d, types)
+                  const locName = locById.get(d.locationId)?.name
                   return (
                     <tr
                       key={d.id}
@@ -295,6 +369,11 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                           <div className="truncate pl-5 text-xs text-gray-500">{d.notes}</div>
                         )}
                       </td>
+                      {showLocColumn && (
+                        <td className="px-2 py-2">
+                          <Badge>{locName ?? d.locationId}</Badge>
+                        </td>
+                      )}
                       <td className="px-2 py-2">
                         {t ? (
                           <Badge color={t.color}>
@@ -326,7 +405,10 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
           )}
         </div>
         <footer className="border-t border-gray-200 px-4 py-1.5 text-xs text-gray-500">
-          {filtered.length} of {lib.dumps.length} dumps
+          {filtered.length} of {locDumps.length} dumps
+          {activeLoc && lib.dumps.length > locDumps.length && (
+            <span> ({lib.dumps.length} across all locations)</span>
+          )}
           {lib.hiddenCount > 0 && (
             <>
               {' · '}
@@ -337,18 +419,26 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
             </>
           )}
           {' · drop folders or archives anywhere on this page to import'}
+          {targetLoc && locations.length > 1 && ` into ${targetLoc.name}`}
         </footer>
       </section>
 
-      {selected && <DumpDetail key={selected.id} dump={selected} types={types} />}
+      {selected && (
+        <DumpDetail key={selected.id} dump={selected} types={types} locations={locations} />
+      )}
 
-      {fromVos && <RobotLogsDialog onClose={() => setFromVos(false)} />}
+      {fromVos && targetLoc && (
+        <RobotLogsDialog locationId={targetLoc.id} onClose={() => setFromVos(false)} />
+      )}
 
       {dragging && (
         <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-xl border-2 border-dashed border-brand-500 bg-brand-50">
           <div className="flex flex-col items-center gap-2 text-brand-700">
             <Upload size={36} />
-            <div className="font-medium">Drop dump folders or archives to import</div>
+            <div className="font-medium">
+              Drop dump folders or archives to import
+              {targetLoc && locations.length > 1 ? ` into ${targetLoc.name}` : ''}
+            </div>
           </div>
         </div>
       )}
@@ -397,7 +487,15 @@ function SortHeader({
   )
 }
 
-function DumpDetail({ dump, types }: { dump: Dump; types: RobotType[] }): React.JSX.Element {
+function DumpDetail({
+  dump,
+  types,
+  locations
+}: {
+  dump: Dump
+  types: RobotType[]
+  locations: Location[]
+}): React.JSX.Element {
   const { go, newAnalysis } = useNav()
   const [analyses] = useAnalyses()
   const [notes, setNotes] = useState(dump.notes)
@@ -456,6 +554,30 @@ function DumpDetail({ dump, types }: { dump: Dump; types: RobotType[] }): React.
         </div>
       </div>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 text-sm">
+        <section className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-medium uppercase tracking-wide text-gray-500">Location</h3>
+            <button
+              className="text-xs text-brand-600 hover:underline"
+              onClick={() => go({ page: 'locations', locationId: dump.locationId })}
+            >
+              Manage
+            </button>
+          </div>
+          <select
+            className={inputCls}
+            value={dump.locationId}
+            disabled={locations.length <= 1}
+            onChange={(e) => void api.setDumpLocation(dump.id, e.target.value)}
+          >
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </section>
+
         <section className="space-y-1.5">
           <h3 className="text-xs font-medium uppercase tracking-wide text-gray-500">Robot type</h3>
           <select

@@ -1,32 +1,18 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import {
-  CheckCircle2,
-  FolderOpen,
-  Loader2,
-  Pencil,
-  RefreshCw,
-  Save,
-  Search,
-  ShieldAlert,
-  ShieldCheck,
-  XCircle
-} from 'lucide-react'
+import { MapPin, Pencil, RefreshCw, Save, Search, XCircle } from 'lucide-react'
 import { resolveAgyChoice } from '@dawnlit/agent-harness/models'
 import {
   AGENT_LABELS,
   type AgentKind,
   type AgentStatus,
-  DEFAULT_PICKS_SERVER,
   type PicksSeasonSetting,
-  type PicksTestResult,
-  type Settings,
-  type VosStatus,
-  type VosTestResult
+  type Settings
 } from '../../../shared/types'
 import { Button, Field } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useAgentModels, useSettings } from '../lib/hooks'
 import { claudeChoices, effortRequired, effortsFor } from '../lib/constants'
+import { useNav } from '../lib/nav'
 
 export default function SettingsPage(): React.JSX.Element {
   const loaded = useSettings()
@@ -35,6 +21,7 @@ export default function SettingsPage(): React.JSX.Element {
 }
 
 function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
+  const { go } = useNav()
   const [s, setS] = useState<Settings>(initial)
   const [msg, setMsg] = useState('')
   const [toolsText, setToolsText] = useState<string | null>(null)
@@ -54,38 +41,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   const claudeModels = claudeChoices(claude.models)
   const claudeEfforts = effortsFor(claude.models, s.model)
   const claudeEffortAdjustable = claudeEfforts.length > 0
-  const [vosPassword, setVosPassword] = useState('')
-  const [vosStatus, setVosStatus] = useState<VosStatus | null>(null)
-  const [vosTest, setVosTest] = useState<VosTestResult | null>(null)
-  const [vosTesting, setVosTesting] = useState(false)
-  const [picksTest, setPicksTest] = useState<PicksTestResult | null>(null)
-  const [picksTesting, setPicksTesting] = useState(false)
-
-  useEffect(() => {
-    void api.vosStatus().then(setVosStatus)
-  }, [])
 
   const set = <K extends keyof Settings>(k: K, v: Settings[K]): void => setS({ ...s, [k]: v })
-
-  const testVos = async (fingerprint = s.vosCertFingerprint): Promise<void> => {
-    setVosTesting(true)
-    setVosTest(null)
-    try {
-      setVosTest(
-        await api.vosTest({
-          server: s.vosServer,
-          protocol: s.vosProtocol,
-          user: s.vosUser,
-          password: vosPassword,
-          fingerprint
-        })
-      )
-    } catch (e) {
-      setVosTest({ ok: false, message: e instanceof Error ? e.message : String(e) })
-    } finally {
-      setVosTesting(false)
-    }
-  }
 
   const save = async (): Promise<void> => {
     const lines = (text: string | null, current: string[]): string[] =>
@@ -93,34 +50,33 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
         .split(/\r?\n/)
         .map((x) => x.trim())
         .filter(Boolean)
-    const patch: Settings = {
-      ...s,
+    const patch: Partial<Settings> = {
+      agent: s.agent,
+      claudePath: s.claudePath,
+      model: s.model,
       effort: claudeEfforts.includes(s.effort) ? s.effort : '',
-      agyModel: agySelection.model,
-      agyEffort: agyEffortAdjustable ? agySelection.effort : '',
       allowedTools: (toolsText ?? s.allowedTools.join(', '))
         .split(/[,\s]+/)
         .map((x) => x.trim())
         .filter(Boolean),
+      extraInstructions: s.extraInstructions,
+      copyOnImport: s.copyOnImport,
+      agyPath: s.agyPath,
+      agyModel: agySelection.model,
+      agyEffort: agyEffortAdjustable ? agySelection.effort : '',
       agyAllow: lines(agyAllowText, s.agyAllow),
-      agyDeny: lines(agyDenyText, s.agyDeny)
+      agyDeny: lines(agyDenyText, s.agyDeny),
+      vosAutoFetch: s.vosAutoFetch,
+      vosHoursBefore: s.vosHoursBefore,
+      vosRefreshSeconds: s.vosRefreshSeconds,
+      picksSeason: s.picksSeason
     }
     const r = await api.saveSettings(patch)
     setS(r)
     setToolsText(null)
     setAgyAllowText(null)
     setAgyDenyText(null)
-    let saved = 'Settings saved'
-    if (vosPassword) {
-      try {
-        await api.vosSetPassword(vosPassword)
-        setVosPassword('')
-        setVosStatus(await api.vosStatus())
-      } catch (e) {
-        saved = `Settings saved, but not the VOS password: ${e instanceof Error ? e.message : String(e)}`
-      }
-    }
-    setMsg(saved)
+    setMsg('Settings saved')
     setTimeout(() => setMsg(''), 4000)
   }
 
@@ -165,7 +121,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
           </Field>
           <Field
             label="Extra instructions for every analysis"
-            hint="Appended to the agent's system prompt, after the robot type notes."
+            hint="Appended to the agent's system prompt across all locations, after the robot type and location notes."
           >
             <textarea
               className={cx(inputCls, 'h-28 resize-y font-mono text-xs')}
@@ -366,32 +322,21 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
         </section>
 
         <section className="space-y-4">
-          <h2 className="text-sm font-semibold text-gray-800">Log library</h2>
-          <Field
-            label="Library folder"
-            hint="Where dumps added by drag & drop / browse are copied, and archives are extracted."
-          >
-            <div className="flex gap-2">
-              <input
-                className={cx(inputCls, 'font-mono text-xs')}
-                value={s.libraryDir}
-                onChange={(e) => set('libraryDir', e.target.value)}
-              />
-              <Button
-                onClick={async () => {
-                  const p = await api.pickFolder('Choose the library folder')
-                  if (p) set('libraryDir', p)
-                }}
-              >
-                Browse
-              </Button>
-              <Button
-                variant="ghost"
-                icon={<FolderOpen size={14} />}
-                onClick={() => api.openPath(s.libraryDir)}
-              />
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-gray-800">Log library</h2>
+              <p className="mt-0.5 text-xs text-gray-500">
+                Each location has its own library folder configured on the Locations page.
+              </p>
             </div>
-          </Field>
+            <Button
+              size="sm"
+              icon={<MapPin size={13} />}
+              onClick={() => go({ page: 'locations' })}
+            >
+              Manage locations
+            </Button>
+          </div>
           <label className="flex items-start gap-2 text-sm">
             <input
               type="checkbox"
@@ -400,7 +345,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               onChange={(e) => set('copyOnImport', e.target.checked)}
             />
             <span>
-              Copy dump folders into the library when added by drag &amp; drop / browse
+              Copy dump folders into the location&apos;s library when added by drag &amp; drop /
+              browse
               <span className="block text-xs text-gray-500">
                 Off: the folder is indexed where it is (no extra disk space).
               </span>
@@ -409,171 +355,22 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
         </section>
 
         <section className="space-y-4">
-          <div>
-            <h2 className="text-sm font-semibold text-gray-800">VOS (Vehicle Operation Suit)</h2>
-            <p className="mt-0.5 text-xs text-gray-500">
-              Reads each robot&apos;s Error History from the VOS server, shows it next to the dump
-              and gives the errors around the collection time to the agent. Read-only: nothing is
-              changed in VOS.
-            </p>
-          </div>
-          <Field
-            label="Server"
-            hint="The address you log in to in the VOS app (host:port). Detect reads it from the installed VOS app."
-          >
-            <div className="flex gap-2">
-              <select
-                className={cx(inputBase, 'w-24 shrink-0')}
-                value={s.vosProtocol}
-                onChange={(e) => set('vosProtocol', e.target.value as Settings['vosProtocol'])}
-              >
-                <option value="https">https</option>
-                <option value="http">http</option>
-              </select>
-              <input
-                className={cx(inputCls, 'font-mono')}
-                placeholder="192.168.54.162:11015"
-                value={s.vosServer}
-                onChange={(e) => set('vosServer', e.target.value)}
-              />
-              <Button
-                icon={<Search size={14} />}
-                onClick={async () => {
-                  const d = await api.vosDetect()
-                  if (d) {
-                    setS({
-                      ...s,
-                      vosServer: d.server,
-                      vosProtocol: d.protocol,
-                      vosUser: d.user || s.vosUser
-                    })
-                    setVosTest(null)
-                  } else {
-                    setVosTest({ ok: false, message: 'The VOS app settings were not found' })
-                  }
-                }}
-              >
-                Detect
-              </Button>
-            </div>
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="User">
-              <input
-                className={inputCls}
-                value={s.vosUser}
-                onChange={(e) => set('vosUser', e.target.value)}
-                autoComplete="off"
-              />
-            </Field>
-            <Field
-              label="Password"
-              hint={
-                vosStatus?.hasPassword ? (
-                  <>
-                    A password is saved (encrypted with your Windows login).{' '}
-                    <button
-                      type="button"
-                      className="text-brand-600 hover:underline"
-                      onClick={async () => {
-                        await api.vosSetPassword('')
-                        setVosStatus(await api.vosStatus())
-                      }}
-                    >
-                      Forget it
-                    </button>
-                  </>
-                ) : (
-                  'Saved encrypted with your Windows login when you click Save.'
-                )
-              }
-            >
-              <input
-                className={inputCls}
-                type="password"
-                autoComplete="new-password"
-                placeholder={vosStatus?.hasPassword ? '•••••••• (saved)' : ''}
-                value={vosPassword}
-                onChange={(e) => setVosPassword(e.target.value)}
-              />
-            </Field>
-          </div>
-          <div className="flex items-center gap-3">
-            <Button
-              disabled={vosTesting || !s.vosServer.trim()}
-              icon={vosTesting ? <Loader2 size={14} className="animate-spin" /> : undefined}
-              onClick={() => testVos()}
-            >
-              Test connection
-            </Button>
-            {s.vosCertFingerprint && (
-              <span className="flex min-w-0 items-center gap-1.5 text-xs text-gray-600">
-                <ShieldCheck size={13} className="shrink-0 text-green-600" />
-                <span className="truncate" title={s.vosCertFingerprint}>
-                  Trusted certificate {s.vosCertFingerprint.slice(0, 24)}…
-                </span>
-                <button
-                  className="shrink-0 text-brand-600 hover:underline"
-                  onClick={() => set('vosCertFingerprint', '')}
-                >
-                  Forget
-                </button>
-              </span>
-            )}
-          </div>
-          {vosTest && (
-            <div
-              className={cx(
-                'flex items-start gap-2 text-sm',
-                vosTest.ok ? 'text-green-600' : 'text-red-600'
-              )}
-            >
-              {vosTest.ok ? (
-                <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
-              ) : (
-                <XCircle size={15} className="mt-0.5 shrink-0" />
-              )}
-              <span>
-                {vosTest.message}
-                {vosTest.ok && (
-                  <span className="text-gray-600"> Click Save to keep these settings.</span>
-                )}
-              </span>
-            </div>
-          )}
-          {vosTest && !vosTest.ok && vosTest.untrustedCert && (
-            <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm">
-              <div className="flex items-center gap-2 font-medium text-amber-800">
-                <ShieldAlert size={15} />
-                {vosTest.untrustedCert.changed ? 'Certificate changed' : 'Untrusted certificate'}
-              </div>
-              <dl className="grid grid-cols-[90px_1fr] gap-x-3 gap-y-0.5 text-xs selectable">
-                <dt className="text-gray-500">Subject</dt>
-                <dd className="break-all">{vosTest.untrustedCert.subject || '—'}</dd>
-                <dt className="text-gray-500">Issuer</dt>
-                <dd className="break-all">{vosTest.untrustedCert.issuer || '—'}</dd>
-                <dt className="text-gray-500">Expires</dt>
-                <dd>{vosTest.untrustedCert.validTo}</dd>
-                <dt className="text-gray-500">Fingerprint</dt>
-                <dd className="break-all font-mono">{vosTest.untrustedCert.fingerprint}</dd>
-              </dl>
-              <p className="text-xs text-gray-600">
-                VOS servers usually use a self-signed certificate. Trust it only if this is your VOS
-                server: the app will then accept exactly this certificate for VOS and nothing else.
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-gray-800">VOS (Vehicle Operation Suit)</h2>
+              <p className="mt-0.5 text-xs text-gray-500">
+                VOS servers, credentials and trusted certificates are configured per location. These
+                options apply to all locations.
               </p>
-              <Button
-                size="sm"
-                icon={<ShieldCheck size={13} />}
-                onClick={() => {
-                  const fp = vosTest.untrustedCert!.fingerprint
-                  set('vosCertFingerprint', fp)
-                  void testVos(fp)
-                }}
-              >
-                Trust this certificate and test again
-              </Button>
             </div>
-          )}
+            <Button
+              size="sm"
+              icon={<MapPin size={13} />}
+              onClick={() => go({ page: 'locations' })}
+            >
+              Manage locations
+            </Button>
+          </div>
           <label className="flex items-start gap-2 text-sm">
             <input
               type="checkbox"
@@ -628,81 +425,21 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
         </section>
 
         <section className="space-y-4">
-          <div>
-            <h2 className="text-sm font-semibold text-gray-800">Quicktron Picks</h2>
-            <p className="mt-0.5 text-xs text-gray-500">
-              Live inventory, R4 &amp; Quicktron pick counts, open work by order type, Floor screen
-              and Big TV views from your Quicktron Picks dashboard server.
-            </p>
-          </div>
-          <Field
-            label="Server URL"
-            hint="The HTTP address of the Quicktron Picks server (e.g. http://192.168.54.148:7001). Leave empty to hide."
-          >
-            <div className="flex gap-2">
-              <input
-                className={cx(inputCls, 'font-mono')}
-                placeholder={DEFAULT_PICKS_SERVER}
-                value={s.picksServer}
-                onChange={(e) => {
-                  set('picksServer', e.target.value)
-                  setPicksTest(null)
-                }}
-              />
-              {s.picksServer !== DEFAULT_PICKS_SERVER && (
-                <Button
-                  onClick={() => {
-                    set('picksServer', DEFAULT_PICKS_SERVER)
-                    setPicksTest(null)
-                  }}
-                >
-                  Default
-                </Button>
-              )}
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-gray-800">Quicktron Picks</h2>
+              <p className="mt-0.5 text-xs text-gray-500">
+                Picks dashboard server URLs are configured per location.
+              </p>
             </div>
-          </Field>
-          <div className="flex items-center gap-3">
             <Button
-              disabled={picksTesting || !s.picksServer.trim()}
-              icon={picksTesting ? <Loader2 size={14} className="animate-spin" /> : undefined}
-              onClick={async () => {
-                setPicksTesting(true)
-                setPicksTest(null)
-                try {
-                  setPicksTest(await api.picksTest(s.picksServer))
-                } catch (e) {
-                  setPicksTest({
-                    ok: false,
-                    message: e instanceof Error ? e.message : String(e)
-                  })
-                } finally {
-                  setPicksTesting(false)
-                }
-              }}
+              size="sm"
+              icon={<MapPin size={13} />}
+              onClick={() => go({ page: 'locations' })}
             >
-              Test connection
+              Manage locations
             </Button>
           </div>
-          {picksTest && (
-            <div
-              className={cx(
-                'flex items-start gap-2 text-sm',
-                picksTest.ok ? 'text-green-600' : 'text-red-600'
-              )}
-            >
-              {picksTest.ok ? (
-                <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
-              ) : (
-                <XCircle size={15} className="mt-0.5 shrink-0" />
-              )}
-              <span>
-                {picksTest.message}
-                {picksTest.ok && (
-                  <span className="text-gray-600"> Click Save to keep these settings.</span>
-                )}
-              </span>
-            </div>
-          )}
           <Field
             label="Floor & TV seasonal theme"
             hint="Follows the server's season by default, or forces Classic, Fall, or Christmas on the Floor and Big TV screens."

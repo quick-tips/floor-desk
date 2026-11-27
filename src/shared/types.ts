@@ -12,6 +12,31 @@ export type PicksSeasonSetting = 'server' | 'none' | 'fall' | 'christmas'
 
 export const DEFAULT_PICKS_SERVER = 'http://192.168.54.148:7001'
 
+/**
+ * A site the robots and their logs come from. Each has its own VOS server, Quicktron Picks
+ * dashboard, library folder and notes for the agent; dumps and analyses belong to one.
+ */
+export interface Location {
+  /** File-name safe: letters, digits and dashes. */
+  id: string
+  name: string
+  /** Folder that dumps added for this location are copied or extracted into. */
+  libraryDir: string
+  /** VOS (Vehicle Operation Suit) server as host:port, e.g. 192.168.54.162:11015. Empty = not used. */
+  vosServer: string
+  vosProtocol: 'https' | 'http'
+  vosUser: string
+  /** Fingerprint ("sha256/…") of a self-signed VOS server certificate the user chose to trust. */
+  vosCertFingerprint: string
+  /** Quicktron Picks dashboard server URL, e.g. http://192.168.54.148:7001. Empty = not used. */
+  picksServer: string
+  /** Site knowledge added to the agent's system prompt for this location's dumps. */
+  notes: string
+}
+
+/** `Settings.activeLocationId` while every location's dumps and analyses are listed. */
+export const ALL_LOCATIONS = '*'
+
 export interface Settings {
   /** Agent CLI preselected for new analyses. */
   agent: AgentKind
@@ -25,8 +50,13 @@ export interface Settings {
   allowedTools: string[]
   /** Extra instructions appended to every analysis' system prompt. */
   extraInstructions: string
-  /** Folder for dumps copied or extracted by the app. */
-  libraryDir: string
+  /** The sites logs come from (at least one). Changed with the location calls, not saveSettings. */
+  locations: Location[]
+  /**
+   * The location whose dumps, analyses, VOS and Picks the app shows, or ALL_LOCATIONS to list every
+   * location's dumps and analyses.
+   */
+  activeLocationId: string
   /** Copy folders added via drag & drop / browse into the library (otherwise index them in place). */
   copyOnImport: boolean
   /** The Antigravity CLI (agy) executable. Empty finds the one installed. */
@@ -39,20 +69,12 @@ export interface Settings {
   agyAllow: string[]
   /** agy permission rules that are always refused, e.g. read_url(*). Writing into the dump is always denied. */
   agyDeny: string[]
-  /** VOS (Vehicle Operation Suit) server as host:port, e.g. 192.168.54.162:11015. Empty = not used. */
-  vosServer: string
-  vosProtocol: 'https' | 'http'
-  vosUser: string
-  /** Fingerprint ("sha256/…") of a self-signed VOS server certificate the user chose to trust. */
-  vosCertFingerprint: string
   /** Fetch VOS error history automatically for newly found dumps. */
   vosAutoFetch: boolean
   /** Hours of error history before the collection time that count as "around the collection". */
   vosHoursBefore: number
   /** How often the VOS errors page reloads while its window reaches the present, in seconds; 0 = never. */
   vosRefreshSeconds: number
-  /** Quicktron Picks dashboard server URL, e.g. http://192.168.54.148:7001. Empty = not used. */
-  picksServer: string
   /** Seasonal theme for the Floor & Big TV screens ('server' follows DATA.season). */
   picksSeason: PicksSeasonSetting
 }
@@ -102,6 +124,8 @@ export interface VosErrorRange {
 }
 
 export interface VosErrorRangeQuery {
+  /** Location whose VOS to ask; default the active one. */
+  locationId?: string
   vin: string
   /** Wall time "YYYY-MM-DD HH:mm:ss", as VOS shows error times. */
   from: string
@@ -150,6 +174,8 @@ export interface VosEvent {
 }
 
 export interface VosEventQuery {
+  /** Location whose VOS to ask; default the active one. */
+  locationId?: string
   /** Epoch ms. */
   from: number
   to: number
@@ -176,6 +202,8 @@ export interface VosEventPage {
 export interface VosLogTarget {
   no?: string | number
   ip?: string
+  /** Location whose VOS to ask; default the active one. */
+  locationId?: string
 }
 
 /** The log modules a robot offers (/faas/log/getLogModules), grouped as VOS shows them. */
@@ -227,6 +255,8 @@ export interface VosRobotLogResult extends VosDownload {
 export interface VosErrorLogRequest {
   robot: VosRobot
   fault: VosFault
+  /** Location whose VOS to ask; default the active one. */
+  locationId?: string
 }
 
 export interface VosDownload {
@@ -237,6 +267,8 @@ export interface VosDownload {
 /** Cached VOS error history for one dump (data/vos-errors/<dumpId>.json). */
 export interface VosErrors {
   dumpId: string
+  /** Location whose VOS this came from (missing on caches fetched before multi-location). */
+  locationId?: string
   fetchedAt: string
   /** VIN entered by hand; otherwise the robot is matched by IP, then robot code. */
   vinOverride?: string
@@ -256,6 +288,8 @@ export interface VosStatus {
 }
 
 export interface VosConnectionInput {
+  /** Location whose saved password to use when `password` is empty ('' for a new one). */
+  locationId: string
   server: string
   protocol: 'https' | 'http'
   user: string
@@ -311,6 +345,8 @@ export interface Dump {
   modules: string[]
   detectedTypeId: string | null
   overrideTypeId: string | null
+  /** The location the robot is at: the one it was added for, or whose library folder holds it. */
+  locationId: string
   addedAt: string
   notes: string
   infoMtime: number
@@ -422,6 +458,8 @@ export interface AnalysisMeta {
   dumpId: string
   dumpName: string
   dumpPath: string
+  /** The dump's location when the analysis started (missing on older analyses). */
+  locationId?: string
   robotTypeId: string | null
   robotTypeName: string
   skills: string[]

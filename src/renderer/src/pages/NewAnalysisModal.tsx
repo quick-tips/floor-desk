@@ -5,6 +5,7 @@ import { cx, inputCls } from '../lib/cls'
 import { resolveAgyChoice } from '@dawnlit/agent-harness/models'
 import {
   api,
+  locationById,
   useAgentModels,
   useLibrary,
   useRobotTypes,
@@ -35,6 +36,7 @@ export default function NewAnalysisModal({
   const settings = useSettings()
   const dump = lib.dumps.find((d) => d.id === dumpId)
   const type = dump ? typeOf(dump, types) : undefined
+  const dumpLoc = dump ? locationById(settings, dump.locationId) : null
 
   const initialTemplate = TEMPLATES.find((t) => t.id === prefill?.template) ?? TEMPLATES[0]
   const [template, setTemplate] = useState(initialTemplate.id)
@@ -169,6 +171,7 @@ export default function NewAnalysisModal({
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
+          {dumpLoc && (settings?.locations.length ?? 0) > 1 && <Badge>{dumpLoc.name}</Badge>}
           {type ? (
             <Badge color={type.color}>{type.name}</Badge>
           ) : (

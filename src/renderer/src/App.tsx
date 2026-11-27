@@ -4,20 +4,23 @@ import {
   Bot,
   FolderTree,
   History,
+  MapPin,
   ScanSearch,
   ScrollText,
   Settings as SettingsIcon,
   Sparkles
 } from 'lucide-react'
 import { PromptProvider } from './components/ui'
+import LocationSwitcher from './components/LocationSwitcher'
 import { cx } from './lib/cls'
 import { AnalysisPrefill, NavCtx, Route } from './lib/nav'
-import { useAnalyses, useJobs, useLibrary, useRobotTypes } from './lib/hooks'
+import { useAnalyses, useJobs, useLibrary, useRobotTypes, useSettings } from './lib/hooks'
 import { unmatchedModels } from './lib/robot'
 import LogsPage from './pages/LogsPage'
 import AnalysesPage from './pages/AnalysesPage'
 import SkillsPage from './pages/SkillsPage'
 import RobotTypesPage from './pages/RobotTypesPage'
+import LocationsPage from './pages/LocationsPage'
 import SettingsPage from './pages/SettingsPage'
 import NewAnalysisModal from './pages/NewAnalysisModal'
 import VosErrorsPage from './pages/VosErrorsPage'
@@ -30,12 +33,14 @@ const NAV: { page: Route['page']; label: string; icon: React.ReactNode }[] = [
   { page: 'analyses', label: 'Analyses', icon: <ScrollText size={18} /> },
   { page: 'skills', label: 'Skills', icon: <Sparkles size={18} /> },
   { page: 'robots', label: 'Robot types', icon: <Bot size={18} /> },
+  { page: 'locations', label: 'Locations', icon: <MapPin size={18} /> },
   { page: 'settings', label: 'Settings', icon: <SettingsIcon size={18} /> }
 ]
 
 function App(): React.JSX.Element {
   const [route, setRoute] = useState<Route>({ page: 'logs' })
   const [newFor, setNewFor] = useState<{ dumpId: string; prefill?: AnalysisPrefill } | null>(null)
+  const settings = useSettings()
   const [analyses] = useAnalyses()
   const jobs = useJobs()
   const runningCount = analyses.filter((a) => a.status === 'running').length
@@ -43,6 +48,7 @@ function App(): React.JSX.Element {
   const [lib] = useLibrary()
   const [types] = useRobotTypes()
   const newModels = unmatchedModels(lib.dumps, types).length
+  const activeLocId = settings?.activeLocationId ?? ''
 
   const nav = useMemo(
     () => ({
@@ -58,7 +64,7 @@ function App(): React.JSX.Element {
       <PromptProvider>
         <div className="flex h-full">
           <aside className="flex w-52 shrink-0 flex-col bg-chrome">
-            <div className="flex items-center gap-2.5 px-4 pb-4 pt-5">
+            <div className="flex items-center gap-2.5 px-4 pb-3 pt-5">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-500 text-white">
                 <ScanSearch size={17} />
               </span>
@@ -66,6 +72,7 @@ function App(): React.JSX.Element {
                 Robot Log Analyzer
               </div>
             </div>
+            <LocationSwitcher settings={settings} dumps={lib.dumps} />
             <nav className="flex-1 space-y-0.5 px-2">
               {NAV.map((n) => (
                 <button
@@ -107,17 +114,18 @@ function App(): React.JSX.Element {
             {route.page === 'logs' && <LogsPage dumpId={route.dumpId} />}
             {route.page === 'vos' && (
               <VosErrorsPage
-                key={`${route.robot?.vin ?? ''}|${route.at ?? ''}`}
+                key={`${activeLocId}|${route.robot?.vin ?? ''}|${route.at ?? ''}`}
                 robot={route.robot}
                 at={route.at}
               />
             )}
-            {route.page === 'picks' && <PicksPage />}
+            {route.page === 'picks' && <PicksPage key={activeLocId} />}
             {route.page === 'analyses' && <AnalysesPage analysisId={route.analysisId} />}
             {route.page === 'skills' && <SkillsPage skillId={route.skillId} />}
             {route.page === 'robots' && (
               <RobotTypesPage typeId={route.typeId} prefill={route.prefill} />
             )}
+            {route.page === 'locations' && <LocationsPage locationId={route.locationId} />}
             {route.page === 'settings' && <SettingsPage />}
           </main>
         </div>

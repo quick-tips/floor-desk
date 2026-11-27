@@ -8,6 +8,7 @@ export type Route =
   | { page: 'analyses'; analysisId?: string }
   | { page: 'skills'; skillId?: string }
   | { page: 'robots'; typeId?: string; prefill?: Partial<RobotType> }
+  | { page: 'locations'; locationId?: string }
   | { page: 'settings' }
 
 /** Values to pre-fill in the "new analysis" dialog. */

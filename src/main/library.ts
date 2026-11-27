@@ -4,7 +4,7 @@ import { promises as fsp } from 'fs'
 import { basename, dirname, join, relative, sep } from 'path'
 import type { Dump, Job, LibraryState } from '../shared/types'
 import { detectType, getRobotTypes } from './robotTypes'
-import { getSettings } from './settings'
+import { getSettings, resolveLocation } from './settings'
 import { broadcast, exists, isInside, nowIso, paths, readJson, shortId, writeJson } from './util'
 
 /** Files that mark the root folder of a robot log dump. */
@@ -35,6 +35,8 @@ interface StoredLibrary {
   extracted: Record<string, string>
   /** Folders indexed in place (imported without copying). */
   linked: string[]
+  /** Linked folder path (lower-case) -> location id it was added for. */
+  linkedLocations: Record<string, string>
   /** Dump paths (lower-case) the user removed from the list. */
   hidden: string[]
 }
@@ -59,13 +61,21 @@ async function load(): Promise<StoredLibrary> {
       dumps: {},
       extracted: {},
       linked: [],
+      linkedLocations: {},
       hidden: []
     })
     lib.linked ??= []
+    lib.linkedLocations ??= {}
     lib.hidden ??= []
     lib.extracted ??= {}
-    // Drop the retired `group` field from dumps saved by older versions.
-    for (const d of Object.values(lib.dumps)) delete (d as Dump & { group?: string }).group
+    const settings = await getSettings()
+    const valid = new Set(settings.locations.map((x) => x.id))
+    const fallback = settings.locations[0].id
+    // Drop the retired `group` field and backfill `locationId` on dumps saved by older versions.
+    for (const d of Object.values(lib.dumps)) {
+      delete (d as Dump & { group?: string }).group
+      if (!d.locationId || !valid.has(d.locationId)) d.locationId = fallback
+    }
   }
   return lib
 }
@@ -373,18 +383,35 @@ async function doRescan(): Promise<void> {
   const l = await load()
   const settings = await getSettings()
   const types = await getRobotTypes()
-  await fsp.mkdir(settings.libraryDir, { recursive: true })
+  const validLocs = new Set(settings.locations.map((x) => x.id))
+  const fallbackLoc = settings.locations[0].id
 
-  const sources: { root: string; source: Dump['source'] }[] = [
-    { root: settings.libraryDir, source: 'library' as const },
-    ...l.linked.map((root) => ({ root, source: 'linked' as const }))
+  for (const loc of settings.locations) {
+    await fsp.mkdir(loc.libraryDir, { recursive: true }).catch(() => undefined)
+  }
+
+  // Deepest library folders first, so a folder inside another location's library claims its dumps first.
+  const librarySources = [...settings.locations]
+    .sort((a, b) => b.libraryDir.length - a.libraryDir.length)
+    .map((loc) => ({ root: loc.libraryDir, source: 'library' as const, locationId: loc.id }))
+  const linkedSources = l.linked.map((root) => {
+    const locId = l.linkedLocations[root.toLowerCase()]
+    return {
+      root,
+      source: 'linked' as const,
+      locationId: locId && validLocs.has(locId) ? locId : fallbackLoc
+    }
+  })
+  const sources: { root: string; source: Dump['source']; locationId: string }[] = [
+    ...librarySources,
+    ...linkedSources
   ]
 
   const seen = new Set<string>()
   const added: string[] = []
   const hidden = new Set(l.hidden)
 
-  for (const { root, source } of sources) {
+  for (const { root, source, locationId } of sources) {
     if (!(await exists(root))) continue
     for (const dr of await scanTree(root)) {
       const id = dumpId(dr)
@@ -401,6 +428,7 @@ async function doRescan(): Promise<void> {
         added.push(id)
       }
       const archivePath = Object.entries(l.extracted).find(([, dest]) => isInside(dest, dr))?.[0]
+      const keptLoc = prev?.locationId && validLocs.has(prev.locationId) ? prev.locationId : locationId
       const d: Dump = {
         ...(prev ?? {
           id,
@@ -413,9 +441,11 @@ async function doRescan(): Promise<void> {
           versions: {},
           modules: [],
           infoMtime: 0,
-          detectedTypeId: null
+          detectedTypeId: null,
+          locationId: keptLoc
         }),
         ...(info ?? {}),
+        locationId: keptLoc,
         source,
         sourceRoot: root,
         archivePath: archivePath ?? prev?.archivePath
@@ -482,32 +512,34 @@ async function uniqueDest(parent: string, name: string): Promise<string> {
   return dest
 }
 
-export async function importPaths(items: string[]): Promise<void> {
+export async function importPaths(items: string[], locationId?: string): Promise<void> {
   const settings = await getSettings()
+  const target = resolveLocation(settings, locationId)
   const l = await load()
-  await fsp.mkdir(settings.libraryDir, { recursive: true })
+  await fsp.mkdir(target.libraryDir, { recursive: true })
   for (const p of items) {
     const st = await fsp.stat(p).catch(() => null)
     if (!st) continue
     if (st.isFile() && ARCHIVE_RE.test(p)) {
       const already = l.extracted[p.toLowerCase()]
-      if (already && (await exists(already))) continue
-      const dest = await uniqueDest(settings.libraryDir, archiveBase(p))
+      if (already && isInside(target.libraryDir, already) && (await exists(already))) continue
+      const dest = await uniqueDest(target.libraryDir, archiveBase(p))
       l.extracted[p.toLowerCase()] = dest
       await save()
       void extractArchive(p, dest)
     } else if (st.isDirectory()) {
       unhidePathsUnder(l, p)
-      if (isInside(settings.libraryDir, p)) {
-        await rescan() // already covered by a scanned root
+      if (isInside(target.libraryDir, p)) {
+        await rescan() // already covered by this location's library folder
       } else if (settings.copyOnImport) {
-        const dest = await uniqueDest(settings.libraryDir, basename(p))
-        void runJob('copy', `Copying ${basename(p)} into the library`, async () => {
+        const dest = await uniqueDest(target.libraryDir, basename(p))
+        void runJob('copy', `Copying ${basename(p)} into ${target.name}`, async () => {
           await fsp.cp(p, dest, { recursive: true })
           await rescan()
         })
       } else {
         if (!l.linked.some((x) => x.toLowerCase() === p.toLowerCase())) l.linked.push(p)
+        l.linkedLocations[p.toLowerCase()] = target.id
         await save()
         await rescan()
       }
@@ -516,17 +548,18 @@ export async function importPaths(items: string[]): Promise<void> {
 }
 
 /**
- * Extracts an archive into the library (unless it was already) and resolves with the dumps in it,
- * once they are in the library.
+ * Extracts an archive into the location's library (unless already there) and resolves with the
+ * dumps in it, once they are in the library.
  */
-export async function importArchive(archive: string): Promise<Dump[]> {
+export async function importArchive(archive: string, locationId?: string): Promise<Dump[]> {
   if (!ARCHIVE_RE.test(archive)) throw new Error(`Not an archive the library extracts: ${archive}`)
   const settings = await getSettings()
+  const target = resolveLocation(settings, locationId)
   const l = await load()
   let dest = l.extracted[archive.toLowerCase()]
-  if (!dest || !(await exists(dest))) {
-    await fsp.mkdir(settings.libraryDir, { recursive: true })
-    dest = await uniqueDest(settings.libraryDir, archiveBase(archive))
+  if (!dest || !isInside(target.libraryDir, dest) || !(await exists(dest))) {
+    await fsp.mkdir(target.libraryDir, { recursive: true })
+    dest = await uniqueDest(target.libraryDir, archiveBase(archive))
     l.extracted[archive.toLowerCase()] = dest
     await save()
     const job = await extractArchive(archive, dest)
@@ -552,6 +585,17 @@ export async function setDumpType(id: string, typeId: string | null): Promise<vo
   broadcast('library:changed')
 }
 
+export async function setDumpLocation(id: string, locationId: string): Promise<boolean> {
+  const settings = await getSettings()
+  if (!settings.locations.some((x) => x.id === locationId)) return false
+  const l = await load()
+  if (!l.dumps[id] || l.dumps[id].locationId === locationId) return false
+  l.dumps[id].locationId = locationId
+  await save()
+  broadcast('library:changed')
+  return true
+}
+
 export async function setDumpNotes(id: string, notes: string): Promise<void> {
   const l = await load()
   if (!l.dumps[id]) return
@@ -565,16 +609,36 @@ export async function removeDump(id: string, deleteFiles: boolean): Promise<void
   const settings = await getSettings()
   const d = l.dumps[id]
   if (!d) return
-  if (deleteFiles && isInside(settings.libraryDir, d.path)) {
+  const libDirs = settings.locations.map((x) => x.libraryDir)
+  const libRoot =
+    d.source === 'library'
+      ? (libDirs.find(
+          (r) => r.toLowerCase() === d.sourceRoot.toLowerCase() && isInside(r, d.path)
+        ) ?? libDirs.find((r) => isInside(r, d.path)))
+      : undefined
+  if (deleteFiles && libRoot) {
     // delete the top-level library folder that holds this dump
-    const top = relative(settings.libraryDir, d.path).split(sep)[0]
-    if (top) await fsp.rm(join(settings.libraryDir, top), { recursive: true, force: true })
+    const top = relative(libRoot, d.path).split(sep)[0]
+    if (top) await fsp.rm(join(libRoot, top), { recursive: true, force: true })
   } else {
     l.hidden.push(d.path.toLowerCase())
   }
   delete l.dumps[id]
   await save()
   broadcast('library:changed')
+}
+
+/** Reassigns linked roots and dumps from a deleted location, then rescans remaining roots. */
+export async function reassignLocation(fromId: string, toId: string): Promise<void> {
+  const l = await load()
+  for (const [k, v] of Object.entries(l.linkedLocations)) {
+    if (v === fromId) l.linkedLocations[k] = toId
+  }
+  for (const d of Object.values(l.dumps)) {
+    if (d.locationId === fromId) d.locationId = toId
+  }
+  await save()
+  await rescan()
 }
 
 export async function unhideAll(): Promise<void> {

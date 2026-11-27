@@ -1,8 +1,16 @@
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { locateAgent } from '@dawnlit/agent-harness'
-import { type AgentKind, DEFAULT_PICKS_SERVER, type Settings } from '../shared/types'
-import { paths, readJson, writeJson } from './util'
+import {
+  ALL_LOCATIONS,
+  type AgentKind,
+  DEFAULT_PICKS_SERVER,
+  type Location,
+  type Settings
+} from '../shared/types'
+import { broadcast, paths, readJson, slugify, writeJson } from './util'
+
+export const DEFAULT_LOCATION_ID = 'default'
 
 export const DEFAULT_ALLOWED_TOOLS = [
   'Skill',
@@ -26,6 +34,11 @@ const file = (): string => join(paths.data, 'settings.json')
 
 let cache: Settings | null = null
 
+/** Default library folder for a location id (kept separate from the default library folder). */
+export function defaultLocationLibraryDir(id: string): string {
+  return id === DEFAULT_LOCATION_ID ? paths.defaultLibrary : join(paths.locationLibraries, id)
+}
+
 /**
  * A CLI path saved before paths were found rather than stored: empty (found) when it is the one found
  * now, the bare name stored when none was, or a file that is gone; otherwise the path set.
@@ -36,6 +49,31 @@ function keptPath(kind: AgentKind, stored: string | undefined): string {
   return path
 }
 
+/** Settings shape from single-location versions, migrated into the default location on first load. */
+interface LegacySettings extends Partial<Settings> {
+  libraryDir?: string
+  vosServer?: string
+  vosProtocol?: 'https' | 'http'
+  vosUser?: string
+  vosCertFingerprint?: string
+  picksServer?: string
+}
+
+function normalizeLocation(raw: Partial<Location>, fallbackId: string): Location {
+  const id = raw.id?.trim() || fallbackId
+  return {
+    id,
+    name: raw.name?.trim() || (id === DEFAULT_LOCATION_ID ? 'Default' : id),
+    libraryDir: raw.libraryDir?.trim() || defaultLocationLibraryDir(id),
+    vosServer: raw.vosServer ?? '',
+    vosProtocol: raw.vosProtocol === 'http' ? 'http' : 'https',
+    vosUser: raw.vosUser ?? '',
+    vosCertFingerprint: raw.vosCertFingerprint ?? '',
+    picksServer: raw.picksServer ?? '',
+    notes: raw.notes ?? ''
+  }
+}
+
 function defaults(): Settings {
   return {
     agent: 'claude',
@@ -44,34 +82,98 @@ function defaults(): Settings {
     effort: '',
     allowedTools: DEFAULT_ALLOWED_TOOLS,
     extraInstructions: '',
-    libraryDir: paths.defaultLibrary,
+    locations: [
+      normalizeLocation(
+        { id: DEFAULT_LOCATION_ID, name: 'Default', picksServer: DEFAULT_PICKS_SERVER },
+        DEFAULT_LOCATION_ID
+      )
+    ],
+    activeLocationId: DEFAULT_LOCATION_ID,
     copyOnImport: true,
     agyPath: '',
     agyModel: '',
     agyEffort: '',
     agyAllow: DEFAULT_AGY_ALLOW,
     agyDeny: DEFAULT_AGY_DENY,
-    vosServer: '',
-    vosProtocol: 'https',
-    vosUser: '',
-    vosCertFingerprint: '',
     vosAutoFetch: true,
     vosHoursBefore: 2,
     vosRefreshSeconds: 60,
-    picksServer: DEFAULT_PICKS_SERVER,
     picksSeason: 'server'
   }
 }
 
 export async function getSettings(): Promise<Settings> {
   if (cache) return cache
-  const stored = await readJson<Partial<Settings> | null>(file(), null)
+  const stored = await readJson<LegacySettings | null>(file(), null)
   const firstRun = stored === null
-  cache = { ...defaults(), ...(stored ?? {}) }
-  cache.claudePath = keptPath('claude', cache.claudePath)
-  cache.agyPath = keptPath('agy', cache.agyPath)
-  if (firstRun) await writeJson(file(), cache)
-  return cache
+  const base = defaults()
+  let migrated = false
+
+  let locations: Location[]
+  if (Array.isArray(stored?.locations) && stored.locations.length > 0) {
+    const seen = new Set<string>()
+    locations = []
+    for (let i = 0; i < stored.locations.length; i++) {
+      const loc = normalizeLocation(stored.locations[i] ?? {}, i === 0 ? DEFAULT_LOCATION_ID : `location-${i + 1}`)
+      if (seen.has(loc.id)) continue
+      seen.add(loc.id)
+      locations.push(loc)
+    }
+    if (!locations.length) locations = base.locations
+  } else if (!firstRun && stored) {
+    // Upgrade from a single-location settings.json: move per-site fields into the default location.
+    migrated = true
+    locations = [
+      normalizeLocation(
+        {
+          id: DEFAULT_LOCATION_ID,
+          name: 'Default',
+          libraryDir: stored.libraryDir || paths.defaultLibrary,
+          vosServer: stored.vosServer ?? '',
+          vosProtocol: stored.vosProtocol === 'http' ? 'http' : 'https',
+          vosUser: stored.vosUser ?? '',
+          vosCertFingerprint: stored.vosCertFingerprint ?? '',
+          picksServer: stored.picksServer ?? DEFAULT_PICKS_SERVER,
+          notes: ''
+        },
+        DEFAULT_LOCATION_ID
+      )
+    ]
+  } else {
+    locations = base.locations
+  }
+
+  const storedActive = stored?.activeLocationId
+  const activeLocationId =
+    storedActive &&
+    (storedActive === ALL_LOCATIONS || locations.some((l) => l.id === storedActive))
+      ? storedActive
+      : locations[0].id
+
+  const loaded: Settings = {
+    agent: stored?.agent ?? base.agent,
+    claudePath: keptPath('claude', stored?.claudePath),
+    model: stored?.model ?? base.model,
+    effort: stored?.effort ?? base.effort,
+    allowedTools: stored?.allowedTools ?? base.allowedTools,
+    extraInstructions: stored?.extraInstructions ?? base.extraInstructions,
+    locations,
+    activeLocationId,
+    copyOnImport: stored?.copyOnImport ?? base.copyOnImport,
+    agyPath: keptPath('agy', stored?.agyPath),
+    agyModel: stored?.agyModel ?? base.agyModel,
+    agyEffort: stored?.agyEffort ?? base.agyEffort,
+    agyAllow: stored?.agyAllow ?? base.agyAllow,
+    agyDeny: stored?.agyDeny ?? base.agyDeny,
+    vosAutoFetch: stored?.vosAutoFetch ?? base.vosAutoFetch,
+    vosHoursBefore: stored?.vosHoursBefore ?? base.vosHoursBefore,
+    vosRefreshSeconds: stored?.vosRefreshSeconds ?? base.vosRefreshSeconds,
+    picksSeason: stored?.picksSeason ?? base.picksSeason
+  }
+  cache = loaded
+
+  if (firstRun || migrated) await writeJson(file(), loaded)
+  return loaded
 }
 
 /** Settings as last loaded or saved, without waiting: null before the first load. */
@@ -79,9 +181,105 @@ export function cachedSettings(): Settings | null {
   return cache
 }
 
+/** Saves global settings (locations and activeLocationId are changed through their own helpers). */
 export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
   const current = await getSettings()
-  cache = { ...current, ...patch }
-  await writeJson(file(), cache)
-  return cache
+  const rest = { ...patch }
+  delete rest.locations
+  delete rest.activeLocationId
+  const next: Settings = { ...current, ...rest }
+  cache = next
+  await writeJson(file(), next)
+  broadcast('settings:changed')
+  return next
+}
+
+export async function setActiveLocation(id: string): Promise<Settings> {
+  const current = await getSettings()
+  if (id !== ALL_LOCATIONS && !current.locations.some((l) => l.id === id)) {
+    throw new Error(`Location not found: ${id}`)
+  }
+  if (current.activeLocationId === id) return current
+  const next: Settings = { ...current, activeLocationId: id }
+  cache = next
+  await writeJson(file(), next)
+  broadcast('settings:changed')
+  return next
+}
+
+export async function saveLocation(input: Location): Promise<{
+  settings: Settings
+  location: Location
+  vosChanged: boolean
+  libraryDirChanged: boolean
+}> {
+  const current = await getSettings()
+  const existing = input.id ? current.locations.find((l) => l.id === input.id) : undefined
+  let id: string
+  if (existing) {
+    id = existing.id
+  } else {
+    const taken = new Set(['all', 'new', ...current.locations.map((l) => l.id)])
+    const base = slugify(input.name) || 'location'
+    id = base
+    for (let i = 2; taken.has(id); i++) id = `${base}-${i}`
+  }
+  const saved = normalizeLocation(
+    {
+      ...input,
+      id,
+      libraryDir: input.libraryDir.trim() || existing?.libraryDir || defaultLocationLibraryDir(id)
+    },
+    id
+  )
+  const vosKeys = ['vosServer', 'vosProtocol', 'vosUser', 'vosCertFingerprint'] as const
+  const vosChanged = existing ? vosKeys.some((k) => existing[k] !== saved[k]) : false
+  const libraryDirChanged = existing
+    ? existing.libraryDir.toLowerCase() !== saved.libraryDir.toLowerCase()
+    : true
+
+  const locations = existing
+    ? current.locations.map((l) => (l.id === id ? saved : l))
+    : [...current.locations, saved]
+  const next: Settings = { ...current, locations }
+  cache = next
+  await writeJson(file(), next)
+  broadcast('settings:changed')
+  return { settings: next, location: saved, vosChanged, libraryDirChanged }
+}
+
+export async function deleteLocation(
+  id: string
+): Promise<{ settings: Settings; fallbackId: string }> {
+  const current = await getSettings()
+  if (current.locations.length <= 1) throw new Error('At least one location is required')
+  if (!current.locations.some((l) => l.id === id)) throw new Error(`Location not found: ${id}`)
+  const locations = current.locations.filter((l) => l.id !== id)
+  const fallbackId = locations[0].id
+  const activeLocationId = current.activeLocationId === id ? fallbackId : current.activeLocationId
+  const next: Settings = { ...current, locations, activeLocationId }
+  cache = next
+  await writeJson(file(), next)
+  broadcast('settings:changed')
+  return { settings: next, fallbackId }
+}
+
+export function findLocation(s: Settings, locationId: string): Location | undefined {
+  return s.locations.find((l) => l.id === locationId)
+}
+
+/**
+ * Resolves a concrete location: the given id when it exists, else the active location (when not
+ * ALL_LOCATIONS), else the first configured location.
+ */
+export function resolveLocation(s: Settings, locationId?: string): Location {
+  if (locationId) {
+    const exact = s.locations.find((l) => l.id === locationId)
+    if (exact) return exact
+  }
+  if (s.activeLocationId !== ALL_LOCATIONS) {
+    const active = s.locations.find((l) => l.id === s.activeLocationId)
+    if (active) return active
+  }
+  return s.locations[0]
 }

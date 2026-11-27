@@ -3,8 +3,14 @@
 Desktop app (Electron + React + TypeScript) for organizing robot log dumps and analyzing them with an
 agent (Claude Code or the Antigravity CLI `agy`) that uses **skills** you can view and edit in the app.
 
-- **Log dumps:** a library of dump folders. It accepts drag & drop or browse, copies dumps into the
-  library, and extracts `.tar.gz` / `.7z` / `.zip` archives. The list sorts by when the logs were
+- **Locations:** manage multiple warehouses/sites from the **Locations** page (or the switcher at
+  the top of the left sidebar). Each location has its own library folder, VOS connection
+  (server, user, encrypted password, trusted certificate), Quicktron Picks server URL and site
+  notes for the agent. Switch locations to filter **Log dumps**, **Analyses**, **VOS errors** and
+  **Quicktron picks**, or choose **All locations** to browse dumps and analyses across every site.
+  New dumps join the active location and can be reassigned in their detail panel.
+- **Log dumps:** a library of dump folders (one folder per location). It accepts drag & drop or browse, copies dumps into the
+  active location's library, and extracts `.tar.gz` / `.7z` / `.zip` archives. The list sorts by when the logs were
   collected or when they were added (click the column header; again for oldest first).
 - **Robot types:** each dump is auto-detected from its `params-v9.json` (`robot_type_name`,
   `robot_type`, `robot_code`, …) using rules you define, and you can override the type per dump.
@@ -12,7 +18,7 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses **skills** you can vi
 - **Analyses:** pick a dump, describe the problem (or use a template), choose the agent (Claude Code or
   agy), and the agent investigates using that robot type's skills. Tool calls, camera frames it opens, and its reasoning stream live;
   it writes a `report.md` (Report tab: translate into Chinese or other languages, export to `.md`). Ask follow-ups in the same session.
-- **VOS errors:** connect the VOS (Vehicle Operation Suit) server in Settings and each dump shows its
+- **VOS errors:** connect each location's VOS (Vehicle Operation Suit) server in **Locations** and each dump shows its
   robot's Error History around the collection time. Errors are fetched automatically for new dumps;
   select some to start an analysis about them. The errors close to the collection are also given to
   every analysis of that dump.
@@ -100,7 +106,7 @@ The same steps, with agy's conventions:
 
 ## VOS (Vehicle Operation Suit)
 
-The app reads the same server the VOS desktop app uses (Settings → VOS; **Detect** copies the server
+The app reads the same server the VOS desktop app uses (**Locations** → VOS; **Detect** copies the server
 and user from the installed VOS app, never its password). It never changes anything in VOS; it
 calls:
 
@@ -209,13 +215,15 @@ agy session, a text editor) is seen by all three, and there is nothing to sync.
 
 | Path                    | Contents                                                                           |
 |-------------------------|------------------------------------------------------------------------------------|
-| `data\settings.json`    | Settings                                                                           |
+| `data\settings.json`    | Settings and configured locations (`locations[]`, `activeLocationId`)              |
 | `data\robot-types.json` | Robot types, rules, skill assignments, notes                                       |
-| `data\library.json`     | Dump index (overrides, notes, extracted archives)                                  |
+| `data\library.json`     | Dump index (location, overrides, notes, extracted archives)                        |
 | `data\vos-errors\`      | Cached VOS Error History per dump (`<dump id>.json`, `.raw.json` = VOS's answer)   |
-| `data\vos-credentials.json` | VOS password, encrypted                                                        |
+| `data\vos-credentials.json` | VOS passwords per location, encrypted                                          |
+| `data\picks-cache\`     | Cached Quicktron Picks snapshot per location (`<location id>.json`)                |
 | `skills\<skill>\`       | Skills library (edited in the Skills page)                                         |
-| `library\`              | Copied / extracted dumps (configurable)                                            |
+| `library\`              | Default location's copied / extracted dumps (configurable per location)            |
+| `libraries\<location>\` | Default library folder for additional locations (configurable per location)        |
 | `analyses\<id>\`        | `meta.json`, `events.jsonl`, `system-prompt.md`, `agy-settings.json` (agy), `translations\`, `workspace\` (report.md, scratch) |
 
 On first launch, the app imports the skills in `~/.claude/skills`. It also creates three robot types

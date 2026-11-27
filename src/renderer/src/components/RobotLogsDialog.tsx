@@ -23,7 +23,7 @@ import {
 import { msToWall, wallMsOf, wallToMs } from '../../../shared/vos'
 import { Button, Field, Modal } from './ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
-import { api, useSettings } from '../lib/hooks'
+import { api, locationById, useSettings } from '../lib/hooks'
 import { formatBytes } from '../lib/format'
 import { useNav } from '../lib/nav'
 import { type LogsRobot, logsRobotOf } from '../lib/robot'
@@ -91,12 +91,15 @@ const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
  */
 export default function RobotLogsDialog({
   robot: fixed,
+  locationId,
   at,
   faultCodes = '',
   event,
   onClose
 }: {
   robot?: LogsRobot
+  /** Location whose VOS & library to use; default the active one. */
+  locationId?: string
   /** Wall time "YYYY-MM-DD HH:mm:ss"; default now. */
   at?: string
   /** Fault code(s) for the analysis. */
@@ -106,6 +109,7 @@ export default function RobotLogsDialog({
   onClose: () => void
 }): React.JSX.Element {
   const settings = useSettings()
+  const loc = locationById(settings, locationId)
   const { go } = useNav()
   const [robot, setRobot] = useState<LogsRobot | null>(fixed ?? null)
   const [time, setTime] = useState(() => (at ?? nowWall()).slice(0, 19))
@@ -125,10 +129,12 @@ export default function RobotLogsDialog({
   const [agentChoice, setAgentChoice] = useState<AgentKind | null>(null)
   const agent: AgentKind = agentChoice ?? settings?.agent ?? 'claude'
 
-  const robotKey = robot ? `${robot.no ?? ''}|${robot.ip ?? ''}` : ''
+  const robotKey = robot ? `${locationId ?? ''}|${robot.no ?? ''}|${robot.ip ?? ''}` : ''
   const mods = loaded?.for === robotKey ? (loaded.mods ?? null) : null
   const modsError = loaded?.for === robotKey ? (loaded.error ?? '') : ''
-  const key = robot ? `logs|${robot.ip || robot.no || robot.label}|${time}|${minutes}` : ''
+  const key = robot
+    ? `logs|${locationId ?? ''}|${robot.ip || robot.no || robot.label}|${time}|${minutes}`
+    : ''
   const run = useSyncExternalStore(subscribe, () => (key ? runs.get(key) : undefined))
   const busy = run?.state === 'busy'
 
@@ -149,7 +155,7 @@ export default function RobotLogsDialog({
     if (!robotKey) return
     let live = true
     api
-      .vosLogModules({ no: robotNo, ip: robotIp })
+      .vosLogModules({ no: robotNo, ip: robotIp, locationId })
       .then((m) => {
         if (!live) return
         setLoaded({ for: robotKey, mods: m })
@@ -161,7 +167,7 @@ export default function RobotLogsDialog({
     return () => {
       live = false
     }
-  }, [robotKey, robotNo, robotIp])
+  }, [robotKey, robotNo, robotIp, locationId])
 
   const mid = wallToMs(time)
   const range =
@@ -196,6 +202,7 @@ export default function RobotLogsDialog({
     const result = await startRun({
       no: mods.no,
       ip: robot.ip,
+      locationId,
       label: robot.label,
       at: time,
       minutes,
@@ -211,15 +218,20 @@ export default function RobotLogsDialog({
 
   const ready = !!robot && !!mods && chosen.size > 0 && mid !== null && !busy
   const locked = busy
+  const locSuffix = (settings?.locations.length ?? 0) > 1 && loc ? ` (${loc.name})` : ''
 
   // portal: opened from inside an event card, which may re-render or scroll away
   return createPortal(
     <Modal
-      title={robot ? `Download logs · ${robot.label}` : 'Download robot logs from VOS'}
+      title={
+        robot
+          ? `Download logs · ${robot.label}${locSuffix}`
+          : `Download robot logs from VOS${locSuffix}`
+      }
       onClose={onClose}
       footer={
         <>
-          <Status run={run} />
+          <Status run={run} locationId={locationId} />
           <Button
             variant="ghost"
             onClick={onClose}
@@ -248,7 +260,14 @@ export default function RobotLogsDialog({
       }
     >
       <div className="space-y-4 text-sm">
-        {!fixed && <RobotSearch robot={robot} disabled={locked} onPick={(r) => setRobot(r)} />}
+        {!fixed && (
+          <RobotSearch
+            robot={robot}
+            locationId={locationId}
+            disabled={locked}
+            onPick={(r) => setRobot(r)}
+          />
+        )}
         {robot?.status === 0 && (
           <p className="flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
             <AlertTriangle size={13} className="shrink-0" />
@@ -463,7 +482,13 @@ const STAGE_TEXT: Record<RobotLogStage, string> = {
   analyzing: 'Starting the analysis…'
 }
 
-function Status({ run }: { run: Run | undefined }): React.JSX.Element | null {
+function Status({
+  run,
+  locationId
+}: {
+  run: Run | undefined
+  locationId?: string
+}): React.JSX.Element | null {
   const { go } = useNav()
   if (!run) return null
   if (run.state === 'busy') {
@@ -505,7 +530,7 @@ function Status({ run }: { run: Run | undefined }): React.JSX.Element | null {
       >
         <FolderOpen size={12} /> Saved ({formatBytes(r.bytes)}) — show
       </button>
-      {!r.analysisId && !r.analyzeError && <AddToLibrary file={r.file} />}
+      {!r.analysisId && !r.analyzeError && <AddToLibrary file={r.file} locationId={locationId} />}
       {r.analysisId && (
         <button
           className="flex shrink-0 items-center gap-1 text-brand-600 hover:underline"
@@ -527,7 +552,13 @@ function Status({ run }: { run: Run | undefined }): React.JSX.Element | null {
   )
 }
 
-function AddToLibrary({ file }: { file: string }): React.JSX.Element {
+function AddToLibrary({
+  file,
+  locationId
+}: {
+  file: string
+  locationId?: string
+}): React.JSX.Element {
   const [added, setAdded] = useState(false)
   return (
     <button
@@ -536,7 +567,7 @@ function AddToLibrary({ file }: { file: string }): React.JSX.Element {
       title="Extract it into the log library (shows up under Log dumps)"
       onClick={() => {
         setAdded(true)
-        void api.importPaths([file])
+        void api.importPaths([file], locationId)
       }}
     >
       <FolderInput size={12} /> {added ? 'Added to library' : 'Add to library'}
@@ -547,10 +578,12 @@ function AddToLibrary({ file }: { file: string }): React.JSX.Element {
 /** Find a robot in VOS by IP, robot code or VIN. */
 function RobotSearch({
   robot,
+  locationId,
   disabled,
   onPick
 }: {
   robot: LogsRobot | null
+  locationId?: string
   disabled: boolean
   onPick: (r: LogsRobot | null) => void
 }): React.JSX.Element {
@@ -567,7 +600,7 @@ function RobotSearch({
       () => {
         setLoading(true)
         api
-          .vosRobots(q.trim())
+          .vosRobots(q.trim(), locationId)
           .then((r) => {
             if (n !== seq.current) return
             setRobots(r)
@@ -583,7 +616,7 @@ function RobotSearch({
       q ? 300 : 0
     )
     return () => clearTimeout(t)
-  }, [q, robot])
+  }, [q, robot, locationId])
 
   if (robot) {
     return (

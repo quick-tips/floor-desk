@@ -75,6 +75,34 @@ export async function listAnalyses(): Promise<AnalysisMeta[]> {
   return [...metas.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
+/** Update stored locationId for analyses belonging to one dump (when the dump changes location). */
+export async function updateDumpLocation(dumpId: string, locationId: string): Promise<void> {
+  await loadAll()
+  let changed = false
+  for (const m of metas.values()) {
+    if (m.dumpId === dumpId && m.locationId !== locationId) {
+      m.locationId = locationId
+      await writeJson(metaFile(m.id), m)
+      changed = true
+    }
+  }
+  if (changed) broadcast('analyses:changed')
+}
+
+/** Reassign analyses from a deleted location to the fallback location. */
+export async function reassignLocation(fromId: string, toId: string): Promise<void> {
+  await loadAll()
+  let changed = false
+  for (const m of metas.values()) {
+    if (m.locationId === fromId) {
+      m.locationId = toId
+      await writeJson(metaFile(m.id), m)
+      changed = true
+    }
+  }
+  if (changed) broadcast('analyses:changed')
+}
+
 export async function getAnalysis(
   id: string
 ): Promise<{ meta: AnalysisMeta; events: AnalysisEvent[] } | null> {
@@ -122,6 +150,7 @@ export async function buildSystemPrompt(
   agent: AgentKind
 ): Promise<string> {
   const settings = await getSettings()
+  const location = settings.locations.find((l) => l.id === dump.locationId)
   const skillSummaries = (await listSkills()).filter((s) => skills.includes(s.id))
   const r = dump.robot
   const robotFacts = [
@@ -142,6 +171,7 @@ export async function buildSystemPrompt(
     '## This analysis',
     `- Log dump (read-only): ${dump.path}`,
     `- Dump name: ${dump.name}${dump.ip ? `; robot IP ${dump.ip}` : ''}${dump.collectedAt ? `; collected ${dump.collectedAt.replace('T', ' ')} (robot-local time, from the folder name)` : ''}`,
+    ...(location ? [`- Location: ${location.name}`] : []),
     `- Robot type: ${type ? `${type.name}${type.vendor ? ` (${type.vendor})` : ''}` : 'unknown / not assigned'}${robotFacts ? ` - params-v9.json: ${robotFacts}` : ''}`,
     `- Working directory for scratch files and outputs: ${workspace}`,
     '',
@@ -173,6 +203,8 @@ export async function buildSystemPrompt(
   )
   lines.push(...(await vosSection(dump, settings.vosHoursBefore)))
   if (type?.notes.trim()) lines.push('', `## Notes for ${type.name}`, type.notes.trim())
+  if (location?.notes.trim())
+    lines.push('', `## Notes for location: ${location.name}`, location.notes.trim())
   if (settings.extraInstructions.trim())
     lines.push('', '## Additional instructions', settings.extraInstructions.trim())
   return lines.join('\n') + '\n'
@@ -273,6 +305,7 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
     dumpId: dump.id,
     dumpName: dump.name,
     dumpPath: dump.path,
+    locationId: dump.locationId,
     robotTypeId: typeId,
     robotTypeName: type?.name ?? 'Unassigned',
     skills,

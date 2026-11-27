@@ -21,7 +21,7 @@ import {
 import { Button } from './ui'
 import ErrorLogButton from './ErrorLogButton'
 import { cx, inputCls } from '../lib/cls'
-import { api, useSettings } from '../lib/hooks'
+import { api, locationById, useSettings } from '../lib/hooks'
 import { timeAgo } from '../lib/format'
 import { useNav } from '../lib/nav'
 
@@ -85,7 +85,8 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
     [dump.id]
   )
 
-  const configured = !!settings?.vosServer.trim()
+  const loc = locationById(settings, dump.locationId)
+  const configured = !!loc?.vosServer.trim()
   const autoFetch = !!settings?.vosAutoFetch
   // First time a dump is opened: fetch on our own. A failed fetch is cached too, so this runs once.
   useEffect(() => {
@@ -150,14 +151,14 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
       <section>
         {heading}
         <p className="text-xs text-gray-500">
-          Connect VOS (Vehicle Operation Suit) to see this robot&apos;s Error History here and give
-          it to the agent.
+          Connect VOS (Vehicle Operation Suit) for {loc?.name ?? 'this location'} to see this
+          robot&apos;s Error History here and give it to the agent.
         </p>
         <Button
           size="sm"
           className="mt-1.5"
           icon={<SettingsIcon size={12} />}
-          onClick={() => go({ page: 'settings' })}
+          onClick={() => go({ page: 'locations', locationId: dump.locationId })}
         >
           Set up VOS
         </Button>
@@ -205,9 +206,12 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
           <button
             className="inline-flex items-center gap-1 text-brand-600 hover:underline"
             title="This robot's Error History on a timeline, marked at this dump's collection time"
-            onClick={() =>
+            onClick={async () => {
+              if (settings.activeLocationId !== dump.locationId) {
+                await api.setActiveLocation(dump.locationId)
+              }
               go({ page: 'vos', robot: data.robot ?? undefined, at: dump.collectedAt })
-            }
+            }}
           >
             <History size={11} /> Timeline
           </button>
@@ -222,12 +226,12 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
             {data.faults.length > 0 && (
               <div className="mt-0.5 text-red-600">Showing the errors fetched before.</div>
             )}
-            {/Settings/.test(data.error) && (
+            {/Settings|Locations/.test(data.error) && (
               <button
                 className="mt-1 text-brand-600 hover:underline"
-                onClick={() => go({ page: 'settings' })}
+                onClick={() => go({ page: 'locations', locationId: dump.locationId })}
               >
-                Open Settings
+                Open Locations
               </button>
             )}
           </div>
@@ -304,6 +308,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
                   <FaultRow
                     f={f}
                     robot={robot}
+                    locationId={dump.locationId}
                     day={day}
                     picked={picked.has(faultKey(f))}
                     onToggle={() => toggle(f)}
@@ -388,12 +393,14 @@ function CollectedMarker({ time }: { time?: string }): React.JSX.Element {
 function FaultRow({
   f,
   robot,
+  locationId,
   day,
   picked,
   onToggle
 }: {
   f: VosFault
   robot: VosRobot
+  locationId: string
   day?: string
   picked: boolean
   onToggle: () => void
@@ -429,7 +436,7 @@ function FaultRow({
               {state}
             </span>
           )}
-          <ErrorLogButton robot={robot} fault={f} compact />
+          <ErrorLogButton robot={robot} fault={f} locationId={locationId} compact />
         </div>
         {(f.desc || f.duration) && (
           <div className="flex gap-2 text-[11px] text-gray-500">

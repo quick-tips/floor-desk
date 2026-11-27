@@ -5,7 +5,7 @@ import type { RobotLogStage, VosRobotLogRequest, VosRobotLogResult } from "../sh
 import { createAnalysis } from "./agent";
 import { importArchive } from "./library";
 import { effectiveTypeId, getRobotTypes } from "./robotTypes";
-import { getSettings } from "./settings";
+import { getSettings, resolveLocation } from "./settings";
 import { broadcast } from "./util";
 import * as vos from "./vos";
 
@@ -16,12 +16,14 @@ import * as vos from "./vos";
  * after the download come back in `analyzeError`, so the saved file is still reported.
  */
 export async function downloadRobotLogs(req: VosRobotLogRequest): Promise<VosRobotLogResult> {
-  const saved = await vos.downloadRobotLogs(req)
+  const settings = await getSettings()
+  const loc = resolveLocation(settings, req.locationId)
+  const saved = await vos.downloadRobotLogs({ ...req, locationId: loc.id })
   if (!req.analyze) return saved
   const stage = (s: RobotLogStage): void => broadcast('vos:robotLogs', req.key, s)
   try {
     stage('extracting')
-    const [dump] = await importArchive(saved.file)
+    const [dump] = await importArchive(saved.file, loc.id)
     if (!dump) {
       throw new Error(
         'The download holds no log dump the library recognizes (no params-v9.json or module folders)'

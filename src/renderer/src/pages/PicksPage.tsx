@@ -1,6 +1,13 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { BarChart3, Loader2, RefreshCw, Settings as SettingsIcon } from 'lucide-react'
-import type { PicksData, PicksResult, PicksSeasonSetting } from '../../../shared/types'
+import { BarChart3, Loader2, MapPin, RefreshCw, Settings as SettingsIcon } from 'lucide-react'
+import {
+  ALL_LOCATIONS,
+  type Location,
+  type PicksData,
+  type PicksResult,
+  type PicksSeasonSetting,
+  type Settings
+} from '../../../shared/types'
 import { Button, Empty } from '../components/ui'
 import PicksChart from '../components/PicksChart'
 import {
@@ -16,7 +23,7 @@ import {
   PickBotParty,
   SleepOverlay
 } from '../components/PicksBuddy'
-import { api, useAutoRefresh, useSettings } from '../lib/hooks'
+import { activeLocationOf, api, useAutoRefresh, useSettings } from '../lib/hooks'
 import { useNav } from '../lib/nav'
 import {
   type ActiveSeason,
@@ -53,18 +60,18 @@ type ScreenMode = 'office' | 'floor' | 'tv'
 
 const LAST_COUNT_PREFIX = 'quicktronPicksLastCount:'
 
-function readLastCount(today: string): number | null {
+function readLastCount(locationId: string, today: string): number | null {
   try {
-    const v = localStorage.getItem(LAST_COUNT_PREFIX + today)
+    const v = localStorage.getItem(`${LAST_COUNT_PREFIX}${locationId}:${today}`)
     return v === null ? null : Number(v)
   } catch {
     return null
   }
 }
 
-function saveLastCount(today: string, n: number): void {
+function saveLastCount(locationId: string, today: string, n: number): void {
   try {
-    localStorage.setItem(LAST_COUNT_PREFIX + today, String(n))
+    localStorage.setItem(`${LAST_COUNT_PREFIX}${locationId}:${today}`, String(n))
   } catch {
     // ignore storage quota errors
   }
@@ -113,6 +120,73 @@ export default function PicksPage(): React.JSX.Element {
   const settings = useSettings()
   const { go } = useNav()
 
+  if (!settings) {
+    return (
+      <Empty icon={<Loader2 size={36} className="animate-spin" />} title="Loading Quicktron Picks…" />
+    )
+  }
+
+  if (settings.activeLocationId === ALL_LOCATIONS) {
+    return (
+      <Empty icon={<MapPin size={40} />} title="Choose a location for Quicktron Picks">
+        Quicktron Picks shows one warehouse at a time. Pick a location to view its live dashboard.
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          {settings.locations.map((loc) => (
+            <Button
+              key={loc.id}
+              icon={<MapPin size={14} />}
+              onClick={() => void api.setActiveLocation(loc.id)}
+            >
+              <span>{loc.name}</span>
+              <span className="font-mono text-xs text-gray-500">
+                {loc.picksServer.trim() || 'not set up'}
+              </span>
+            </Button>
+          ))}
+        </div>
+      </Empty>
+    )
+  }
+
+  const activeLoc = activeLocationOf(settings)
+  if (!activeLoc || !activeLoc.picksServer.trim()) {
+    return (
+      <Empty
+        icon={<BarChart3 size={40} />}
+        title={
+          activeLoc
+            ? `Quicktron Picks is disabled for ${activeLoc.name}`
+            : 'Quicktron Picks is disabled'
+        }
+      >
+        Set this location&apos;s Quicktron Picks server URL in Locations (for example{' '}
+        <span className="font-mono">http://192.168.54.148:7001</span>) to view live warehouse
+        inventory, picks, Floor screen, and Big TV views.
+        <div className="mt-3">
+          <Button
+            icon={<SettingsIcon size={14} />}
+            onClick={() => go({ page: 'locations', locationId: activeLoc?.id })}
+          >
+            Set up Quicktron Picks
+          </Button>
+        </div>
+      </Empty>
+    )
+  }
+
+  return <PicksView key={`${activeLoc.id}|${activeLoc.picksServer}`} location={activeLoc} settings={settings} />
+}
+
+function PicksView({
+  location,
+  settings
+}: {
+  location: Location
+  settings: Settings
+}): React.JSX.Element {
+  const locationId = location.id
+  const { go } = useNav()
+
   const [res, setRes] = useState<PicksResult | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -138,21 +212,24 @@ export default function PicksPage(): React.JSX.Element {
   const [party, setParty] = useState<PartyState | null>(null)
   const lastCountRef = useRef<number | null>(null)
 
-  const fetchPicks = useCallback(async (resetFirst = false): Promise<void> => {
-    if (resetFirst) setRes(null)
-    else setRefreshing(true)
-    try {
-      const r = await api.picksGet()
-      setRes(r)
-      setNowMs(Date.now())
-    } finally {
-      setRefreshing(false)
-    }
-  }, [])
+  const fetchPicks = useCallback(
+    async (resetFirst = false): Promise<void> => {
+      if (resetFirst) setRes(null)
+      else setRefreshing(true)
+      try {
+        const r = await api.picksGet(locationId)
+        setRes(r)
+        setNowMs(Date.now())
+      } finally {
+        setRefreshing(false)
+      }
+    },
+    [locationId]
+  )
 
   useEffect(() => {
     let cancelled = false
-    void api.picksGet().then((r) => {
+    void api.picksGet(locationId).then((r) => {
       if (cancelled) return
       setRes(r)
       setNowMs(Date.now())
@@ -160,7 +237,7 @@ export default function PicksPage(): React.JSX.Element {
     return () => {
       cancelled = true
     }
-  }, [settings?.picksServer])
+  }, [locationId])
 
   const loading = res === null
   const data = res?.data ?? null
@@ -188,12 +265,12 @@ export default function PicksPage(): React.JSX.Element {
     const count = model.todayTotal
     if (screen === 'office' || shiftEnded) {
       lastCountRef.current = count
-      saveLastCount(data.today, count)
+      saveLastCount(locationId, data.today, count)
       return
     }
-    const prev = lastCountRef.current ?? readLastCount(data.today) ?? count
+    const prev = lastCountRef.current ?? readLastCount(locationId, data.today) ?? count
     lastCountRef.current = count
-    saveLastCount(data.today, count)
+    saveLastCount(locationId, data.today, count)
     if (count > prev) {
       const passed = Math.floor(count / MILESTONE_STEP) * MILESTONE_STEP
       let nextParty: PartyState | null = null
@@ -208,7 +285,7 @@ export default function PicksPage(): React.JSX.Element {
       }
     }
     return undefined
-  }, [data, model, screen])
+  }, [data, model, screen, locationId])
 
   const closeOverlay = useCallback((): void => {
     setScreen('office')
@@ -223,14 +300,14 @@ export default function PicksPage(): React.JSX.Element {
   const openOverlay = useCallback(
     (next: 'floor' | 'tv'): void => {
       if (data && model) {
-        const prev = readLastCount(data.today)
+        const prev = readLastCount(locationId, data.today)
         lastCountRef.current = prev ?? model.todayTotal
       }
       setClean(false)
       setCursorHidden(false)
       setScreen(next)
     },
-    [data, model]
+    [data, model, locationId]
   )
 
   // Escape exits Floor / Big TV when not in browser fullscreen
@@ -261,24 +338,8 @@ export default function PicksPage(): React.JSX.Element {
     }
   }
 
-  const effectiveSeasonSetting = seasonOverride ?? settings?.picksSeason ?? 'server'
+  const effectiveSeasonSetting = seasonOverride ?? settings.picksSeason
   const season: ActiveSeason = resolveSeason(data, effectiveSeasonSetting)
-
-  // Empty / unconfigured / loading states
-  if (settings && !settings.picksServer.trim()) {
-    return (
-      <Empty icon={<BarChart3 size={40} />} title="Quicktron Picks is disabled">
-        Set the Quicktron Picks server URL in Settings (for example{' '}
-        <span className="font-mono">http://192.168.54.148:7001</span>) to view live warehouse
-        inventory, picks, Floor screen, and Big TV views.
-        <div className="mt-3">
-          <Button icon={<SettingsIcon size={14} />} onClick={() => go({ page: 'settings' })}>
-            Set up Quicktron Picks
-          </Button>
-        </div>
-      </Empty>
-    )
-  }
 
   if (loading && !data) {
     return (
@@ -296,8 +357,11 @@ export default function PicksPage(): React.JSX.Element {
           <Button icon={<RefreshCw size={14} />} onClick={() => void fetchPicks(true)}>
             Retry
           </Button>
-          <Button icon={<SettingsIcon size={14} />} onClick={() => go({ page: 'settings' })}>
-            Settings
+          <Button
+            icon={<SettingsIcon size={14} />}
+            onClick={() => go({ page: 'locations', locationId })}
+          >
+            Location settings
           </Button>
         </div>
       </Empty>
@@ -342,7 +406,7 @@ export default function PicksPage(): React.JSX.Element {
         sbStacked={sbStacked}
         setSbStacked={setSbStacked}
         onRefresh={() => void fetchPicks(false)}
-        onOpenSettings={() => go({ page: 'settings' })}
+        onOpenSettings={() => go({ page: 'locations', locationId })}
         onOpenFloor={() => openOverlay('floor')}
         onOpenTV={() => openOverlay('tv')}
       />

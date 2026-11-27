@@ -18,6 +18,9 @@ export const paths = {
   },
   get defaultLibrary(): string {
     return join(app.getPath('userData'), 'library')
+  },
+  get locationLibraries(): string {
+    return join(app.getPath('userData'), 'libraries')
   }
 }
 
