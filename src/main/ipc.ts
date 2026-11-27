@@ -172,6 +172,10 @@ export function registerIpc(): void {
     const res = await skills.exportSkillTo(id, r.filePaths[0], true)
     return res.path ?? null
   })
+  h('skills:scripts', (_e, id: string) => skills.listSkillScripts(id))
+  h('skills:runScript', (_e, id: string, rel: string, args: string[]) =>
+    skills.runSkillScript(id, rel, args)
+  )
   h('skills:reveal', async (_e, id: string) => {
     const list = await skills.listSkills()
     const s = list.find((x) => x.id === id)

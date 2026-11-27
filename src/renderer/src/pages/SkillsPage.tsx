@@ -25,6 +25,7 @@ import type {
 } from '../../../shared/types'
 import { CodeEditor } from '../components/CodeEditor'
 import { Markdown } from '../components/Markdown'
+import { SkillScripts } from '../components/SkillScripts'
 import { Badge, Button, Empty, Field, Modal } from '../components/ui'
 import { cx, inputCls } from '../lib/cls'
 import { usePrompt } from '../lib/prompt'
@@ -159,6 +160,7 @@ function SkillEditor({
   )
   const [preview, setPreview] = useState(false)
   const [status, setStatus] = useState('')
+  const [view, setView] = useState<'file' | 'scripts'>('file')
   const dirty = content !== original
 
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
@@ -203,6 +205,7 @@ function SkillEditor({
   }, [dirty, info, skill.id, openPath, content])
 
   const switchTo = async (rel: string): Promise<void> => {
+    setView('file')
     if (rel === openPath) return
     if (
       dirty &&
@@ -211,6 +214,7 @@ function SkillEditor({
       return
     await openFile(rel)
   }
+  const hasScripts = files.some((f) => !f.isDir && /^scripts\/[^/]+\.py$/.test(f.path))
 
   const folderOfOpen = openPath.includes('/')
     ? openPath.slice(0, openPath.lastIndexOf('/') + 1)
@@ -350,6 +354,29 @@ function SkillEditor({
       <div className="flex min-h-0 flex-1">
         {/* file tree */}
         <div className="flex w-60 shrink-0 flex-col border-r border-gray-200 bg-gray-50">
+          {hasScripts && (
+            <div className="flex gap-1 border-b border-gray-200 p-1.5" role="tablist">
+              {(['file', 'scripts'] as const).map((v) => (
+                <button
+                  key={v}
+                  role="tab"
+                  aria-selected={view === v}
+                  onClick={() => setView(v)}
+                  title={
+                    v === 'scripts'
+                      ? "What each script does and how to call it, --help, the skill's self-test"
+                      : undefined
+                  }
+                  className={cx(
+                    'flex-1 rounded px-2 py-1 text-xs font-medium',
+                    view === v ? 'bg-brand-500 text-white' : 'text-gray-600 hover:bg-gray-100'
+                  )}
+                >
+                  {v === 'file' ? 'Files' : 'Scripts'}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex items-center gap-1 border-b border-gray-200 px-2 py-1.5">
             <span className="flex-1 text-xs font-medium uppercase tracking-wide text-gray-500">
               Files
@@ -453,53 +480,65 @@ function SkillEditor({
           </div>
         </div>
 
-        {/* editor */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-center gap-2 border-b border-gray-200 px-3 py-1.5">
-            <span className="font-mono text-xs text-gray-700">{openPath}</span>
-            {dirty && (
-              <span className="h-2 w-2 rounded-full bg-amber-500" title="Unsaved changes" />
-            )}
-            <span className="flex-1 truncate text-xs text-green-600">{status}</span>
-            {isMd && (
+        {/* scripts overview, or the editor */}
+        {view === 'scripts' && hasScripts ? (
+          <div className="min-w-0 flex-1">
+            <SkillScripts
+              skillId={skill.id}
+              onOpen={(p) => void switchTo(p)}
+              unsaved={dirty ? openPath : undefined}
+            />
+          </div>
+        ) : (
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex items-center gap-2 border-b border-gray-200 px-3 py-1.5">
+              <span className="font-mono text-xs text-gray-700">{openPath}</span>
+              {dirty && (
+                <span className="h-2 w-2 rounded-full bg-amber-500" title="Unsaved changes" />
+              )}
+              <span className="flex-1 truncate text-xs text-green-600">{status}</span>
+              {isMd && (
+                <Button
+                  size="sm"
+                  variant={preview ? 'primary' : 'ghost'}
+                  icon={<Eye size={13} />}
+                  onClick={() => setPreview(!preview)}
+                >
+                  Preview
+                </Button>
+              )}
               <Button
                 size="sm"
-                variant={preview ? 'primary' : 'ghost'}
-                icon={<Eye size={13} />}
-                onClick={() => setPreview(!preview)}
+                variant="primary"
+                icon={<Save size={13} />}
+                disabled={!dirty}
+                onClick={save}
+                title="Ctrl+S"
               >
-                Preview
+                Save
               </Button>
-            )}
-            <Button
-              size="sm"
-              variant="primary"
-              icon={<Save size={13} />}
-              disabled={!dirty}
-              onClick={save}
-              title="Ctrl+S"
-            >
-              Save
-            </Button>
+            </div>
+            <div className="min-h-0 flex-1">
+              {info?.binary ? (
+                <Empty title="Binary file">
+                  This file can&apos;t be edited here ({formatBytes(info.size)}).
+                </Empty>
+              ) : info?.tooLarge ? (
+                <Empty title="File too large to edit here">
+                  {formatBytes(info.size)} — open the skill folder to edit it.
+                </Empty>
+              ) : preview && isMd ? (
+                <div className="h-full overflow-y-auto p-5">
+                  <Markdown
+                    text={content.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\s*\r?\n/, '')}
+                  />
+                </div>
+              ) : (
+                <CodeEditor path={openPath} value={content} onChange={setContent} />
+              )}
+            </div>
           </div>
-          <div className="min-h-0 flex-1">
-            {info?.binary ? (
-              <Empty title="Binary file">
-                This file can&apos;t be edited here ({formatBytes(info.size)}).
-              </Empty>
-            ) : info?.tooLarge ? (
-              <Empty title="File too large to edit here">
-                {formatBytes(info.size)} — open the skill folder to edit it.
-              </Empty>
-            ) : preview && isMd ? (
-              <div className="h-full overflow-y-auto p-5">
-                <Markdown text={content.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\s*\r?\n/, '')} />
-              </div>
-            ) : (
-              <CodeEditor path={openPath} value={content} onChange={setContent} />
-            )}
-          </div>
-        </div>
+        )}
       </div>
     </div>
   )

@@ -1,0 +1,210 @@
+import { useCallback, useEffect, useState } from 'react'
+import { FileCode, ListChecks, Loader2, Pencil, RefreshCw, SquareTerminal, X } from 'lucide-react'
+import type { SkillScript, SkillScriptRun } from '../../../shared/types'
+import { api } from '../lib/hooks'
+import { cx } from '../lib/cls'
+import { Badge, Button, Empty } from './ui'
+
+const AMBER = '#d97706'
+
+/**
+ * Overview of a skill's scripts/: what each script does and how to call it (from its docstring),
+ * which ones have uncommitted changes, and buttons to show a script's --help or run the skill's
+ * self-test. Editing happens in the file editor (onOpen).
+ */
+export function SkillScripts({
+  skillId,
+  onOpen,
+  unsaved
+}: {
+  skillId: string
+  onOpen: (path: string) => void
+  /** Path of a file with unsaved edits, if any (runs use the saved file). */
+  unsaved?: string
+}): React.JSX.Element {
+  const [scripts, setScripts] = useState<SkillScript[] | null>(null)
+  const [run, setRun] = useState<{ title: string; result?: SkillScriptRun; error?: string } | null>(
+    null
+  )
+  const [running, setRunning] = useState(false)
+
+  const load = useCallback(() => {
+    void api
+      .listSkillScripts(skillId)
+      .then(setScripts)
+      .catch(() => setScripts([]))
+  }, [skillId])
+  useEffect(() => {
+    load()
+    return api.on('skills:changed', load)
+  }, [load])
+
+  const start = async (title: string, rel: string, args: string[]): Promise<void> => {
+    setRunning(true)
+    setRun({ title })
+    try {
+      setRun({ title, result: await api.runSkillScript(skillId, rel, args) })
+    } catch (e) {
+      setRun({ title, error: e instanceof Error ? e.message : String(e) })
+    } finally {
+      setRunning(false)
+    }
+  }
+
+  const name = (p: string): string => p.split('/').pop() ?? p
+  const selftest = scripts?.find((s) => name(s.path) === 'selftest.py')
+  const changed = scripts?.filter((s) => s.git).length ?? 0
+
+  if (scripts && scripts.length === 0)
+    return (
+      <Empty icon={<FileCode size={36} />} title="No scripts">
+        This skill has no Python scripts in scripts/.
+      </Empty>
+    )
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-2 border-b border-gray-200 px-3 py-1.5">
+        <span className="text-xs font-medium text-gray-700">
+          {scripts ? `${scripts.length} scripts` : 'Loading scripts...'}
+        </span>
+        {changed > 0 && (
+          <span
+            className="text-xs text-amber-700"
+            title="Uncommitted changes in the skills library's git repository"
+          >
+            {changed} with uncommitted changes
+          </span>
+        )}
+        <span className="flex-1" />
+        {selftest && (
+          <Button
+            size="sm"
+            variant="primary"
+            icon={
+              running ? <Loader2 size={13} className="animate-spin" /> : <ListChecks size={13} />
+            }
+            disabled={running}
+            title="Run scripts/selftest.py: the scripts on the worked examples' dumps, checking their key findings (about 10-60 s)"
+            onClick={() => start('Self-test', selftest.path, [])}
+          >
+            Run self-test
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<RefreshCw size={13} />}
+          onClick={load}
+          title="Reload"
+        >
+          Reload
+        </Button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {scripts?.map((s) => (
+          <div key={s.path} className="border-b border-gray-100 px-4 py-2.5 hover:bg-gray-50">
+            <div className="flex items-center gap-2">
+              <FileCode size={14} className="shrink-0 text-brand-600" />
+              <button
+                className="font-mono text-[13px] font-medium text-gray-800 hover:text-brand-600 hover:underline"
+                onClick={() => onOpen(s.path)}
+                title={`Open ${s.path} in the editor`}
+              >
+                {name(s.path)}
+              </button>
+              {s.module && <Badge>shared module</Badge>}
+              {s.git && (
+                <Badge color={AMBER}>
+                  {s.git === 'new' ? 'new, not committed' : 'changed, not committed'}
+                </Badge>
+              )}
+              {unsaved === s.path && <Badge color={AMBER}>unsaved edits</Badge>}
+              <span className="text-[11px] text-gray-400">{s.lines} lines</span>
+              <span className="flex-1" />
+              {!s.module && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<SquareTerminal size={13} />}
+                  disabled={running}
+                  onClick={() => start(`${name(s.path)} --help`, s.path, ['--help'])}
+                >
+                  --help
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Pencil size={13} />}
+                onClick={() => onOpen(s.path)}
+              >
+                Edit
+              </Button>
+            </div>
+            <p className="mt-1 text-xs text-gray-600">{s.summary || 'No docstring.'}</p>
+            {s.usage.length > 0 && (
+              <div className="mt-1 space-y-0.5">
+                {s.usage.map((u) => (
+                  <code
+                    key={u}
+                    className="block truncate font-mono text-[11px] text-gray-500"
+                    title={u}
+                  >
+                    {u}
+                  </code>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      {run && (
+        <div className="flex max-h-[45%] min-h-32 flex-col border-t border-gray-300 bg-gray-50">
+          <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
+            <span className="font-medium text-gray-700">{run.title}</span>
+            {running && <span className="text-gray-500">running...</span>}
+            {run.result && (
+              <span
+                className={cx(
+                  'font-medium',
+                  run.result.code === 0 && !run.result.timedOut ? 'text-green-700' : 'text-red-700'
+                )}
+              >
+                {run.result.timedOut
+                  ? 'stopped after the time limit'
+                  : `exit code ${run.result.code ?? '-'}`}{' '}
+                ({(run.result.ms / 1000).toFixed(1)} s)
+              </span>
+            )}
+            {run.result && unsaved && (
+              <span className="text-amber-700">unsaved edits in {name(unsaved)} were not used</span>
+            )}
+            <span className="flex-1" />
+            {!running && (
+              <button
+                className="text-gray-500 hover:text-gray-800"
+                title="Close"
+                onClick={() => setRun(null)}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words px-3 pb-2 font-mono text-[11px] text-gray-800">
+            {run.error ??
+              (run.result
+                ? [
+                    `$ ${run.result.command}`,
+                    run.result.stdout.trimEnd(),
+                    run.result.stderr.trim() ? `--- stderr\n${run.result.stderr.trimEnd()}` : ''
+                  ]
+                    .filter(Boolean)
+                    .join('\n')
+                : '')}
+          </pre>
+        </div>
+      )}
+    </div>
+  )
+}

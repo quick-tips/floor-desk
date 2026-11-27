@@ -371,6 +371,31 @@ export interface SkillFileContent {
   size: number
 }
 
+/** A script in a skill's scripts/ folder, described from its module docstring. */
+export interface SkillScript {
+  /** Path inside the skill, e.g. scripts/window.py. */
+  path: string
+  /** First paragraph of the docstring. */
+  summary: string
+  /** Usage lines from the docstring ("python -I window.py <dump> ..."). */
+  usage: string[]
+  lines: number
+  /** Imported by the other scripts rather than run (no `if __name__ == "__main__"`). */
+  module: boolean
+  /** Uncommitted change when the skills library is a git repository: "modified" or "new". */
+  git?: 'modified' | 'new'
+}
+
+/** Result of running a skill script from the Skills page. */
+export interface SkillScriptRun {
+  command: string
+  code: number | null
+  stdout: string
+  stderr: string
+  ms: number
+  timedOut: boolean
+}
+
 export interface ClaudeSkillCandidate {
   id: string
   path: string

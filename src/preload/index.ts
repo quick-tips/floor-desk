@@ -67,6 +67,8 @@ const api: RlaApi = {
   installSkillToClaude: (id, overwrite) => inv('skills:installToClaude', id, overwrite),
   exportSkill: (id) => inv('skills:export', id),
   revealSkill: (id) => inv('skills:reveal', id),
+  listSkillScripts: (id) => inv('skills:scripts', id),
+  runSkillScript: (id, rel, args) => inv('skills:runScript', id, rel, args),
 
   listAnalyses: () => inv('analyses:list'),
   getAnalysis: (id) => inv('analyses:get', id),

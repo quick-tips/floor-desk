@@ -20,6 +20,9 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses **skills** you can vi
   `scripts/`, `references/`), edit them with syntax highlighting and Markdown preview, create,
   duplicate, import from `~/.claude/skills`, export, or install to Claude Code (as a link to the
   library, see [One skill copy for the app, Claude Code and Antigravity](#one-skill-copy-for-the-app-claude-code-and-antigravity)).
+  The **Scripts** view lists a skill's `scripts/` with each script's purpose and usage (from its
+  docstring), shows a script's `--help`, runs the skill's `selftest.py`, and marks scripts with
+  uncommitted changes when the skills library is a git repository.
 
 ## Requirements
 

@@ -16,6 +16,8 @@ import type {
   Settings,
   SkillFile,
   SkillFileContent,
+  SkillScript,
+  SkillScriptRun,
   SkillSummary,
   VosConnectionInput,
   VosDownload,
@@ -33,7 +35,7 @@ import type {
   VosRobotLogResult,
   VosStatus,
   VosTestResult
-} from "./types";
+} from './types'
 
 /** The API exposed to the renderer as `window.api` (see src/preload/index.ts). */
 export interface RlaApi {
@@ -184,6 +186,12 @@ export interface RlaApi {
   exportSkill(id: string): Promise<string | null>
 
   revealSkill(id: string): Promise<void>
+
+  /** The skill's scripts/ with summary and usage from their docstrings, and git status. */
+  listSkillScripts(id: string): Promise<SkillScript[]>
+
+  /** Run one of the skill's Python scripts (python -I, from a temp folder) and return its output. */
+  runSkillScript(id: string, rel: string, args: string[]): Promise<SkillScriptRun>
 
   // analyses
   listAnalyses(): Promise<AnalysisMeta[]>

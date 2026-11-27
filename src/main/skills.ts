@@ -1,11 +1,14 @@
+import { execFile, spawn } from 'child_process'
 import { promises as fsp } from 'fs'
-import { homedir } from 'os'
+import { homedir, tmpdir } from 'os'
 import { basename, join, relative, sep } from 'path'
 import YAML from 'yaml'
 import type {
   ClaudeSkillCandidate,
   SkillFile,
   SkillFileContent,
+  SkillScript,
+  SkillScriptRun,
   SkillSummary
 } from '../shared/types'
 import { broadcast, exists, paths, safeJoin, slugify } from './util'
@@ -249,8 +252,13 @@ export async function discoverClaudeSkills(): Promise<ClaudeSkillCandidate[]> {
   if (!(await exists(root))) return []
   const out: ClaudeSkillCandidate[] = []
   for (const e of await fsp.readdir(root, { withFileTypes: true })) {
-    if (!e.isDirectory()) continue
     const dir = join(root, e.name)
+    // a skill installed as a link (Install to Claude Code) is a symlink entry, not a directory
+    if (
+      !e.isDirectory() &&
+      !(e.isSymbolicLink() && (await fsp.stat(dir).catch(() => null))?.isDirectory())
+    )
+      continue
     const header = await readSkillHeader(dir)
     if (!header) continue
     out.push({
@@ -351,6 +359,120 @@ export async function installSkillsInto(target: string, ids: string[]): Promise<
     installed.push(id)
   }
   return installed
+}
+
+// ---------------------------------------------------------------- scripts
+
+const SCRIPT_RE = /^scripts\/[^/]+\.py$/
+const MAX_OUTPUT = 2 * 1024 * 1024
+const RUN_TIMEOUT_MS = 10 * 60e3
+
+/** The module docstring: the first triple-quoted string before any code. */
+function moduleDocstring(src: string): string {
+  const m = /^(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]*[rRuU]?("""|''')([\s\S]*?)\1/.exec(src)
+  return m ? m[2] : ''
+}
+
+/** Uncommitted changes under the skill folder when the library (or a parent) is a git repo. */
+async function gitChanges(dir: string): Promise<Map<string, 'modified' | 'new'>> {
+  const out = new Map<string, 'modified' | 'new'>()
+  const git = (args: string[]): Promise<string> =>
+    new Promise((resolve) =>
+      execFile(
+        'git',
+        ['-C', dir, ...args],
+        { windowsHide: true, maxBuffer: MAX_OUTPUT },
+        (err, stdout) => resolve(err ? '' : stdout)
+      )
+    )
+  const top = (await git(['rev-parse', '--show-toplevel'])).trim()
+  if (!top) return out
+  // porcelain paths are relative to the repository root, with forward slashes
+  const prefix = relative(top, dir).split(sep).join('/')
+  for (const entry of (await git(['status', '--porcelain=v1', '-z', '--', '.'])).split('\0')) {
+    if (entry.length < 4) continue
+    const code = entry.slice(0, 2)
+    let p = entry.slice(3)
+    if (prefix && p.startsWith(prefix + '/')) p = p.slice(prefix.length + 1)
+    out.set(p, code === '??' || code.includes('A') ? 'new' : 'modified')
+  }
+  return out
+}
+
+export async function listSkillScripts(id: string): Promise<SkillScript[]> {
+  const dir = skillDir(id)
+  const files = (await walk(dir)).filter((f) => !f.isDir && SCRIPT_RE.test(f.path))
+  const git = await gitChanges(dir)
+  const out: SkillScript[] = []
+  for (const f of files) {
+    const src = await fsp.readFile(join(dir, f.path), 'utf8').catch(() => '')
+    const doc = moduleDocstring(src)
+    const summary = (doc.trim().split(/\r?\n\s*\r?\n/)[0] ?? '').replace(/\s+/g, ' ').trim()
+    const usage = doc
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => /^python3? -I\s/.test(l))
+    out.push({
+      path: f.path,
+      summary,
+      usage,
+      lines: src ? src.split('\n').length : 0,
+      module: !/__name__\s*==\s*["']__main__["']/.test(src),
+      git: git.get(f.path)
+    })
+  }
+  // commands first, then the shared modules
+  return out.sort((a, b) => Number(a.module) - Number(b.module) || a.path.localeCompare(b.path))
+}
+
+/**
+ * Run one of the skill's Python scripts the way the skill tells agents to: `python -I <script>`,
+ * from a temp folder (never from inside a dump), with a time limit.
+ */
+export async function runSkillScript(
+  id: string,
+  rel: string,
+  args: string[]
+): Promise<SkillScriptRun> {
+  if (!SCRIPT_RE.test(rel)) throw new Error(`Not a script of this skill: ${rel}`)
+  const script = safeJoin(skillDir(id), rel)
+  if (!(await exists(script))) throw new Error(`${rel} does not exist`)
+  const python = process.platform === 'win32' ? 'python' : 'python3'
+  const argv = ['-I', script, ...args.map(String)]
+  const command = [python, ...argv].map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')
+  const started = Date.now()
+  return new Promise((resolve) => {
+    // keep raw bytes and decode once: a chunk boundary can split a multi-byte character
+    const out: Buffer[] = []
+    const err: Buffer[] = []
+    const keep = (into: Buffer[]) => (b: Buffer) => {
+      if (into.reduce((n, x) => n + x.length, 0) < MAX_OUTPUT) into.push(b)
+    }
+    let timedOut = false
+    let finished = false
+    const p = spawn(python, argv, { cwd: tmpdir(), windowsHide: true })
+    const timer = setTimeout(() => {
+      timedOut = true
+      p.kill()
+    }, RUN_TIMEOUT_MS)
+    p.stdout.on('data', keep(out))
+    p.stderr.on('data', keep(err))
+    const done = (code: number | null, extra = ''): void => {
+      if (finished) return
+      finished = true
+      clearTimeout(timer)
+      resolve({
+        command,
+        code,
+        stdout: Buffer.concat(out).toString('utf8'),
+        stderr: Buffer.concat(err).toString('utf8') + extra,
+        ms: Date.now() - started,
+        timedOut
+      })
+    }
+    p.on('error', (e) => done(null, `${e.message} (is Python 3 on PATH?)`))
+    p.on('close', (code) => done(code))
+  })
 }
 
 /** On the very first launch, import the skills Claude Code already has (the user's existing log skill). */
