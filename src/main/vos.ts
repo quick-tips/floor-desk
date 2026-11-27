@@ -36,7 +36,7 @@ import type {
   VosStatus,
   VosTestResult
 } from '../shared/types'
-import { errorLogKey, faultSpan, VOS_MARGIN_HOURS, wallToMs } from '../shared/vos'
+import { botKindOf, errorLogKey, faultSpan, VOS_MARGIN_HOURS, wallToMs } from '../shared/vos'
 import { getDump, onNewDumps, runJob } from './library'
 import { getSettings } from './settings'
 import { broadcast, exists, nowIso, paths, readJson, writeJson } from './util'
@@ -210,7 +210,7 @@ function unwrap(body: unknown, what: string): Rec {
 const credFile = (): string => join(paths.data, 'vos-credentials.json')
 
 export async function setPassword(password: string): Promise<void> {
-  token = null
+  resetSession()
   if (!password) {
     await fsp.rm(credFile(), { force: true })
     return
@@ -233,10 +233,12 @@ async function readPassword(): Promise<string | null> {
 }
 
 let token: { value: string; expires: number; key: string } | null = null
+let loginPending: { key: string; promise: Promise<string> } | null = null
 
 /** Forget the cached login (after the connection settings change). */
 export function resetSession(): void {
   token = null
+  loginPending = null
 }
 
 function jwtExpiry(t: string): number | null {
@@ -315,9 +317,20 @@ async function getToken(c: Conn, force: boolean): Promise<string> {
   if (!force && !c.password && token?.key === key && token.expires > Date.now() + 60e3) {
     return token.value
   }
-  const t = await login(c)
-  if (!c.password) token = { value: t, expires: jwtExpiry(t) ?? Date.now() + 6 * 3600e3, key }
-  return t
+  if (!force && !c.password && loginPending?.key === key) {
+    return loginPending.promise
+  }
+  const p = login(c).then((t) => {
+    if (!c.password) token = { value: t, expires: jwtExpiry(t) ?? Date.now() + 6 * 3600e3, key }
+    return t
+  })
+  if (!c.password) {
+    loginPending = { key, promise: p }
+    void p.finally(() => {
+      if (loginPending?.promise === p) loginPending = null
+    })
+  }
+  return p
 }
 
 /** Runs `fn` with a login token; logs in again once when the token was rejected. */
@@ -1038,18 +1051,87 @@ export async function downloadRobotLogs(req: VosRobotLogRequest): Promise<VosDow
 
 const EVENT_PAGE_SIZE = 50
 
-/** Every robot VOS knows, with IP and categories (for the event trace filters). */
+const FLEET_INFO_MAX_PAGES = 20
+
+/** Every robot from /faas/sys/getRobotsInfo (paged), for model fields /faas/sys/allip leaves out. */
+async function fetchAllRobotsInfo(c: Conn): Promise<Rec[]> {
+  const first = await call(c, '/faas/sys/getRobotsInfo', {
+    pageNumber: 1,
+    pageSize: PAGE_SIZE,
+    keyword: ''
+  })
+  const rows = rowsOf(first).filter(isRec)
+  const total = totalOf(first)
+  if (!rows.length || total === null || rows.length >= total) return rows
+  const pages = Math.min(FLEET_INFO_MAX_PAGES, Math.ceil(total / rows.length))
+  const rest = await Promise.all(
+    Array.from({ length: pages - 1 }, (_, i) =>
+      call(c, '/faas/sys/getRobotsInfo', {
+        pageNumber: i + 2,
+        pageSize: PAGE_SIZE,
+        keyword: ''
+      }).then((b) => rowsOf(b).filter(isRec))
+    )
+  )
+  return [...rows, ...rest.flat()]
+}
+
+/** Every robot VOS knows, with IP, bot kind (e.g. M5, C56) and categories (for event trace filters). */
 export async function listFleetRobots(): Promise<VosFleetRobot[]> {
   const c = connOrThrow(await getSettings())
-  const b = await call(c, '/faas/sys/allip', undefined)
-  return rowsOf(b)
-    .filter(isRec)
-    .map((r) => ({
-      ip: str(r.ip),
-      code: str(r.code) || undefined,
-      type: str(r.type) || undefined,
-      subType: str(r.subType ?? r.sub_type) || undefined
-    }))
+  const [b, infoRows] = await Promise.all([
+    call(c, '/faas/sys/allip', undefined),
+    fetchAllRobotsInfo(c).catch(() => [] as Rec[])
+  ])
+  const byIp = new Map<string, Rec>()
+  const byCode = new Map<string, Rec>()
+  for (const r of infoRows) {
+    const ip = str(r.ip)
+    const code = str(r.code)
+    if (ip) byIp.set(ip, r)
+    if (code) byCode.set(code, r)
+  }
+  const all = rowsOf(b).filter(isRec)
+  const categories = new Set<string>()
+  for (const r of all) {
+    for (const v of [str(r.type), str(r.subType ?? r.sub_type)]) {
+      if (v) categories.add(v.toUpperCase())
+    }
+  }
+  return all
+    .map((r) => {
+      const ip = str(r.ip)
+      const info = byIp.get(ip) ?? (str(r.code) ? byCode.get(str(r.code)) : undefined)
+      const code = str(r.code) || str(info?.code) || undefined
+      const type = str(r.type) || undefined
+      const subType = str(r.subType ?? r.sub_type) || undefined
+      const kind = botKindOf(
+        {
+          code,
+          modelName: firstStr(
+            r.robotTypeName,
+            r.robot_type_name,
+            info?.robotTypeName,
+            info?.robot_type_name,
+            info?.typeName,
+            info?.type_name
+          ),
+          model: firstStr(
+            info?.model,
+            info?.agvModel,
+            info?.robotTypeCode,
+            info?.robot_type_code,
+            info?.typeCode,
+            info?.type_code,
+            info?.type
+          ),
+          type,
+          subType
+        },
+        categories
+      )
+      return { ip, code, kind, type, subType }
+    })
     .filter((r) => r.ip)
 }
 

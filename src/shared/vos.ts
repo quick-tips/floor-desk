@@ -5,7 +5,7 @@
 // converters below treat a wall time as if it were UTC, so differences come out right without
 // involving this machine's time zone.
 
-import type { VosFault } from "./types";
+import type { VosFault } from './types'
 
 /** Minutes after the collection time still counted as "around the collection". */
 export const VOS_AFTER_MINUTES = 10
@@ -114,4 +114,60 @@ export function faultLine(f: VosFault): string {
     f.desc
   ]
   return parts.filter(Boolean).join(' | ')
+}
+
+const ALNUM_MODEL_RE = /^[A-Za-z]+\d+[A-Za-z0-9]*$/
+const SKU_MODEL_RE = /^([A-Za-z]+\d+)[A-Za-z]*-/
+const GENERIC_PREFIX = new Set(['AGV', 'AMR', 'BOT', 'ROBOT'])
+
+function modelKind(raw: string | undefined, categories: ReadonlySet<string>): string | undefined {
+  const s = raw?.trim()
+  if (!s) return undefined
+  if (ALNUM_MODEL_RE.test(s)) return s.toUpperCase()
+  const sku = SKU_MODEL_RE.exec(s)
+  if (sku) return sku[1].toUpperCase()
+  if (s.includes('-')) {
+    const head = s.split('-')[0].trim()
+    return head && !categories.has(head.toUpperCase()) ? head : undefined
+  }
+  return categories.has(s.toUpperCase()) ? undefined : s
+}
+
+/**
+ * A robot's model kind (e.g. "M5", "C56", "M100") from VOS's robot fields: explicit model name,
+ * `<kind>_<n>` robot code (e.g. "M5_6"), `/faas/sys/getRobotsInfo` type/SKU (e.g. "M5F-XBDQSCX-82"),
+ * or an alphanumeric model in `/faas/sys/allip` categories. Plain chassis categories ("QINGLUAN",
+ * "QL") stay out so they don't duplicate the category dropdowns.
+ */
+export function botKindOf(
+  input: {
+    code?: string
+    modelName?: string
+    model?: string
+    type?: string
+    subType?: string
+  },
+  categories: ReadonlySet<string> = new Set()
+): string | undefined {
+  const explicit = modelKind(input.modelName, categories)
+  if (explicit) return explicit
+
+  const parts = input.code?.trim().split(/[_-]/) ?? []
+  for (let i = parts.length - 2; i >= 0; i--) {
+    if (ALNUM_MODEL_RE.test(parts[i])) return parts[i].toUpperCase()
+  }
+
+  const fromModel = modelKind(input.model, categories)
+  if (fromModel) return fromModel
+
+  for (const cat of [input.subType, input.type]) {
+    const s = cat?.trim()
+    if (s && ALNUM_MODEL_RE.test(s)) return s.toUpperCase()
+  }
+
+  if (parts.length >= 2 && /^[A-Za-z]{2,}$/.test(parts[0]) && /^\d+$/.test(parts[1])) {
+    const p = parts[0].toUpperCase()
+    if (!GENERIC_PREFIX.has(p) && !categories.has(p)) return p
+  }
+  return undefined
 }

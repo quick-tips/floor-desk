@@ -120,9 +120,10 @@ calls:
 - **VOS errors → All robots** (the default) is VOS's Statistical Report → Event Trace: faults
   (started / recovered) on the left, VOS operations and hardware events (e-stop, safety bumper,
   START / RESET buttons, lock, CE mode) on the right, newest first, older events loading as you
-  scroll (also in a robot's **Events**). Filter by window (1 h – 14 d), robot category, one robot,
-  event type and code / action text; **Export** saves VOS's xlsx export to Downloads. **Robot
-  timeline →** on an event opens that robot's timeline with the event's time marked.
+  scroll (also in a robot's **Events**). Filter by window (1 h – 14 d), bot kind (e.g. M5, C56),
+  robot category, one robot, event type and code / action text; **Export** saves VOS's xlsx export
+  to Downloads. **Robot timeline →** on an event opens that robot's timeline with the event's time
+  marked.
 - Pick a robot to see its Error History on a timeline (**Events** shows its event trace for the
   same window): one lane per error code
   (in order of first occurrence), a bar from each error's start to its end (red: still active), and

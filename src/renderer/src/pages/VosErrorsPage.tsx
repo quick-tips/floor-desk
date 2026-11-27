@@ -295,7 +295,10 @@ function RobotPicker({
 
 const FLEET_SPANS: [string, number][] = [...SPANS, ['14 d', 336 * HOUR]]
 
-/** All robots' event trace, filtered by robot category or one robot. */
+const sortNatural = (xs: string[]): string[] =>
+  [...xs].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+
+/** All robots' event trace, filtered by bot kind (e.g. M5, C56), robot category or one robot. */
 function FleetEvents({
   notice,
   refresh,
@@ -314,6 +317,7 @@ function FleetEvents({
   const browsing = useRef(false)
   const [robots, setRobots] = useState<VosFleetRobot[]>([])
   const [robotsError, setRobotsError] = useState('')
+  const [kinds, setKinds] = useState<string[]>([])
   const [type, setType] = useState('')
   const [subType, setSubType] = useState('')
   const [ip, setIp] = useState('')
@@ -341,21 +345,63 @@ function FleetEvents({
   }, [reload])
 
   const uniq = (xs: (string | undefined)[]): string[] =>
-    [...new Set(xs.filter((x): x is string => !!x))].sort()
-  const types = uniq(robots.map((r) => r.type))
-  const subTypes = uniq(robots.filter((r) => !type || r.type === type).map((r) => r.subType))
-  const matching = robots.filter(
-    (r) => (!type || r.type === type) && (!subType || r.subType === subType)
+    sortNatural([...new Set(xs.filter((x): x is string => !!x))])
+
+  const kindCounts = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const r of robots) if (r.kind) m.set(r.kind, (m.get(r.kind) ?? 0) + 1)
+    return m
+  }, [robots])
+  const allKinds = useMemo(() => sortNatural([...kindCounts.keys()]), [kindCounts])
+  const activeKinds = useMemo(() => kinds.filter((k) => kindCounts.has(k)), [kinds, kindCounts])
+  const byKind = useMemo(
+    () =>
+      activeKinds.length === 0
+        ? robots
+        : robots.filter((r) => !!r.kind && activeKinds.includes(r.kind)),
+    [robots, activeKinds]
   )
-  // as VOS: one robot, else the robots of the chosen categories, else all ([])
+  const types = useMemo(() => uniq(byKind.map((r) => r.type)), [byKind])
+  const effType = types.includes(type) ? type : ''
+  const subTypes = useMemo(
+    () => uniq(byKind.filter((r) => !effType || r.type === effType).map((r) => r.subType)),
+    [byKind, effType]
+  )
+  const effSubType = subTypes.includes(subType) ? subType : ''
+  const matching = useMemo(
+    () =>
+      [
+        ...byKind.filter(
+          (r) => (!effType || r.type === effType) && (!effSubType || r.subType === effSubType)
+        )
+      ].sort((a, b) =>
+        (a.code ?? a.ip).localeCompare(b.code ?? b.ip, undefined, {
+          numeric: true,
+          sensitivity: 'base'
+        })
+      ),
+    [byKind, effType, effSubType]
+  )
+  const effIp = matching.some((r) => r.ip === ip) ? ip : ''
+
+  const pickKind = (k: string, multi: boolean): void => {
+    if (!k) {
+      setKinds([])
+    } else if (multi) {
+      setKinds(activeKinds.includes(k) ? activeKinds.filter((x) => x !== k) : [...activeKinds, k])
+    } else {
+      setKinds(activeKinds.length === 1 && activeKinds[0] === k ? [] : [k])
+    }
+    setIp('')
+  }
+
+  // as VOS: one robot, else the robots of the chosen kind / categories, else all ([])
   const ips = useMemo((): string[] | null => {
-    if (ip) return [ip]
-    if (!type && !subType) return []
-    const list = robots
-      .filter((r) => (!type || r.type === type) && (!subType || r.subType === subType))
-      .map((r) => r.ip)
+    if (effIp) return [effIp]
+    if (activeKinds.length === 0 && !effType && !effSubType) return []
+    const list = matching.map((r) => r.ip)
     return list.length ? list : null
-  }, [ip, type, subType, robots])
+  }, [effIp, activeKinds.length, effType, effSubType, matching])
 
   return (
     <>
@@ -390,9 +436,63 @@ function FleetEvents({
           onSpan={setSpan}
           onEnd={setEnd}
         />
+        {allKinds.length > 0 &&
+          (allKinds.length <= 6 ? (
+            <div
+              className="flex rounded-md border border-gray-300 p-0.5"
+              role="group"
+              aria-label="Bot kind"
+            >
+              <button
+                type="button"
+                onClick={() => pickKind('', false)}
+                className={cx(
+                  'rounded px-2 py-0.5 text-xs',
+                  activeKinds.length === 0
+                    ? 'bg-brand-500 text-white'
+                    : 'text-gray-600 hover:text-gray-800'
+                )}
+              >
+                All kinds
+              </button>
+              {allKinds.map((k) => {
+                const on = activeKinds.includes(k)
+                const n = kindCounts.get(k) ?? 0
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    title={`${k} (${n} robot${n === 1 ? '' : 's'}) — Ctrl-click to pick several`}
+                    onClick={(e) => pickKind(k, e.ctrlKey || e.metaKey)}
+                    className={cx(
+                      'flex items-center gap-1 rounded px-2 py-0.5 text-xs tabular-nums',
+                      on ? 'bg-brand-500 text-white' : 'text-gray-600 hover:text-gray-800'
+                    )}
+                  >
+                    <span className="font-mono">{k}</span>
+                    <span className={on ? 'text-white/80' : 'text-gray-400'}>{n}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <select
+              className={cx(inputBase, 'max-w-40 py-1 text-xs')}
+              value={activeKinds[0] ?? ''}
+              title="Bot kind"
+              onChange={(e) => pickKind(e.target.value, false)}
+            >
+              <option value="">All kinds</option>
+              {allKinds.map((k) => (
+                <option key={k} value={k}>
+                  {k} ({kindCounts.get(k) ?? 0})
+                </option>
+              ))}
+            </select>
+          ))}
         <select
           className={cx(inputBase, 'max-w-40 py-1 text-xs')}
-          value={type}
+          value={effType}
           title="Robot primary category"
           onChange={(e) => {
             setType(e.target.value)
@@ -409,7 +509,7 @@ function FleetEvents({
         </select>
         <select
           className={cx(inputBase, 'max-w-40 py-1 text-xs')}
-          value={subType}
+          value={effSubType}
           title="Robot secondary category"
           onChange={(e) => {
             setSubType(e.target.value)
@@ -425,11 +525,14 @@ function FleetEvents({
         </select>
         <select
           className={cx(inputBase, 'max-w-52 py-1 text-xs')}
-          value={ip}
+          value={effIp}
           title="Robot"
           onChange={(e) => setIp(e.target.value)}
         >
-          <option value="">All robots{type || subType ? ` (${matching.length})` : ''}</option>
+          <option value="">
+            All robots
+            {activeKinds.length > 0 || effType || effSubType ? ` (${matching.length})` : ''}
+          </option>
           {matching.map((r) => (
             <option key={r.ip} value={r.ip}>
               {r.code ? `${r.code} (${r.ip})` : r.ip}

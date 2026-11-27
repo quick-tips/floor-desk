@@ -112,10 +112,12 @@ export interface VosErrorRangeQuery {
   fresh?: boolean
 }
 
-/** A robot as /faas/sys/allip lists it (event trace filters). */
+/** A robot as /faas/sys/allip lists it (event trace filters), enriched with its bot kind. */
 export interface VosFleetRobot {
   ip: string
   code?: string
+  /** Bot model kind, e.g. M5, C56, M100. */
+  kind?: string
   /** Primary / secondary category, e.g. QINGLUAN / QL. */
   type?: string
   subType?: string
