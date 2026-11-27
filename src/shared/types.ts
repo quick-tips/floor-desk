@@ -48,6 +48,11 @@ export interface Settings {
   effort: string
   /** Tools the agent may use without asking (headless runs use --permission-mode dontAsk). */
   allowedTools: string[]
+  /**
+   * Default target language for generated reports (report.md). Empty = auto (follow prompt/skills);
+   * otherwise a code from REPORT_LANGUAGES (e.g. 'zh-CN') or a custom language name (e.g. 'Polish').
+   */
+  reportLanguage: string
   /** Extra instructions appended to every analysis' system prompt. */
   extraInstructions: string
   /** The sites logs come from (at least one). Changed with the location calls, not saveSettings. */
@@ -239,6 +244,8 @@ export interface AutoAnalysis {
   /** The message to the agent. */
   prompt: string
   agent: AgentKind
+  /** Target language for report.md ('' = auto; undefined = use Settings.reportLanguage). */
+  reportLanguage?: string
 }
 
 /** What happens after the bytes arrive, for a download with `analyze`. */
@@ -467,6 +474,8 @@ export interface AnalysisMeta {
   agent?: AgentKind
   model: string
   effort: string
+  /** Target language report.md was generated in (code from REPORT_LANGUAGES or custom name); omitted when auto. */
+  reportLanguage?: string
   /** Claude Code session id or agy conversation id, for follow-ups. */
   sessionId?: string
   status: AnalysisStatus
@@ -481,7 +490,7 @@ export interface AnalysisMeta {
   error?: string
 }
 
-/** A language a report can be translated into. */
+/** A language a report can be written in or translated into. */
 export interface ReportLanguage {
   /** File-name safe id: letters, digits and dashes (e.g. zh-CN; x-… for a language typed in). */
   code: string
@@ -507,6 +516,47 @@ export const REPORT_LANGUAGES: ReportLanguage[] = [
   { code: 'th', label: 'ไทย', name: 'Thai' },
   { code: 'id', label: 'Bahasa Indonesia', name: 'Indonesian' }
 ]
+
+/** A file-name safe code for a language typed in by hand. */
+export function customLanguageCode(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 30)
+  if (slug) return `x-${slug}`
+  let h = 5381
+  for (const ch of name) h = ((h * 33) ^ ch.codePointAt(0)!) >>> 0
+  return `x-${h.toString(36)}`
+}
+
+/**
+ * Normalizes a stored report language value: '' for auto, the preset code when it matches a
+ * built-in language (by code, English name, or native label), or the trimmed custom name.
+ */
+export function normalizeReportLanguage(value: string | undefined): string {
+  const v = value?.trim() ?? ''
+  if (!v) return ''
+  const lower = v.toLowerCase()
+  const preset = REPORT_LANGUAGES.find(
+    (l) => l.code.toLowerCase() === lower || l.name.toLowerCase() === lower || l.label === v
+  )
+  return preset ? preset.code : v
+}
+
+/** Resolves a stored report language value into a ReportLanguage, or null when unset (auto). */
+export function resolveReportLanguage(value: string | undefined): ReportLanguage | null {
+  const v = normalizeReportLanguage(value)
+  if (!v) return null
+  const preset = REPORT_LANGUAGES.find((l) => l.code === v)
+  if (preset) return preset
+  return { code: customLanguageCode(v), label: v, name: v }
+}
+
+/** Formats a language for pickers: "简体中文 · Simplified Chinese", or "English" when identical. */
+export function reportLanguageOptionText(l: ReportLanguage): string {
+  return l.label === l.name ? l.label : `${l.label} · ${l.name}`
+}
 
 /** A saved translation of an analysis' report.md (analyses/<id>/translations/<code>.md). */
 export interface ReportTranslation extends ReportLanguage {
@@ -540,6 +590,8 @@ export interface NewAnalysisInput {
   agent: AgentKind
   model: string
   effort: string
+  /** Target language for report.md ('' = auto; undefined = use Settings.reportLanguage). */
+  reportLanguage?: string
 }
 
 /** A model an agent offers, its effort levels, and an agent's version, sign-in and plan usage. */

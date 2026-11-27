@@ -6,6 +6,7 @@ import {
   type AgentKind,
   DEFAULT_PICKS_SERVER,
   type Location,
+  normalizeReportLanguage,
   type Settings
 } from '../shared/types'
 import { broadcast, paths, readJson, slugify, writeJson } from './util'
@@ -81,6 +82,7 @@ function defaults(): Settings {
     model: '',
     effort: '',
     allowedTools: DEFAULT_ALLOWED_TOOLS,
+    reportLanguage: '',
     extraInstructions: '',
     locations: [
       normalizeLocation(
@@ -156,6 +158,7 @@ export async function getSettings(): Promise<Settings> {
     model: stored?.model ?? base.model,
     effort: stored?.effort ?? base.effort,
     allowedTools: stored?.allowedTools ?? base.allowedTools,
+    reportLanguage: normalizeReportLanguage(stored?.reportLanguage ?? base.reportLanguage),
     extraInstructions: stored?.extraInstructions ?? base.extraInstructions,
     locations,
     activeLocationId,
@@ -187,6 +190,9 @@ export async function saveSettings(patch: Partial<Settings>): Promise<Settings> 
   const rest = { ...patch }
   delete rest.locations
   delete rest.activeLocationId
+  if (rest.reportLanguage !== undefined) {
+    rest.reportLanguage = normalizeReportLanguage(rest.reportLanguage)
+  }
   const next: Settings = { ...current, ...rest }
   cache = next
   await writeJson(file(), next)

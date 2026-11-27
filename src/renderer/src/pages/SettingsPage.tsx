@@ -5,9 +5,11 @@ import {
   AGENT_LABELS,
   type AgentKind,
   type AgentStatus,
+  normalizeReportLanguage,
   type PicksSeasonSetting,
   type Settings
 } from '../../../shared/types'
+import { ReportLanguageSelect } from '../components/ReportLanguageSelect'
 import { Button, Field } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useAgentModels, useSettings } from '../lib/hooks'
@@ -59,6 +61,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
         .split(/[,\s]+/)
         .map((x) => x.trim())
         .filter(Boolean),
+      reportLanguage: normalizeReportLanguage(s.reportLanguage),
       extraInstructions: s.extraInstructions,
       copyOnImport: s.copyOnImport,
       agyPath: s.agyPath,
@@ -120,6 +123,17 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
             </div>
           </Field>
           <Field
+            group
+            label="Default report language"
+            hint="Target language the agent writes report.md in from the start (can be overridden per analysis). Auto follows the prompt and skills."
+          >
+            <ReportLanguageSelect
+              value={s.reportLanguage}
+              onChange={(v) => set('reportLanguage', v)}
+              className="w-64"
+            />
+          </Field>
+          <Field
             label="Extra instructions for every analysis"
             hint="Appended to the agent's system prompt across all locations, after the robot type and location notes."
           >
@@ -128,7 +142,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               value={s.extraInstructions}
               onChange={(e) => set('extraInstructions', e.target.value)}
               placeholder={
-                'e.g. Write reports in English and Chinese.\nAlways include a table of fault codes with first/last occurrence.'
+                'e.g. Always include a table of fault codes with first/last occurrence.\nHighlight any recurring issues from the last 24 hours.'
               }
             />
           </Field>

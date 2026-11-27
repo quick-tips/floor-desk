@@ -89,8 +89,8 @@ const api: RlaApi = {
   cancelTranslation: (id) => inv('translations:cancel', id),
   deleteReportTranslation: (id, lang) => inv('translations:delete', id, lang),
   openWorkspace: (id) => inv('analyses:openWorkspace', id),
-  previewSystemPrompt: (dumpId, skills, agent) =>
-    inv('analyses:previewPrompt', dumpId, skills, agent),
+  previewSystemPrompt: (dumpId, skills, agent, reportLanguage) =>
+    inv('analyses:previewPrompt', dumpId, skills, agent, reportLanguage),
 
   on: (channel, listener) => {
     const wrapped = (_e: Electron.IpcRendererEvent, ...args: unknown[]): void => listener(...args)

@@ -14,6 +14,7 @@ import {
 import {
   AGENT_LABELS,
   type AgentKind,
+  normalizeReportLanguage,
   type RobotLogStage,
   type VosLogModules,
   type VosRobot,
@@ -21,6 +22,7 @@ import {
   type VosRobotLogResult
 } from '../../../shared/types'
 import { msToWall, wallMsOf, wallToMs } from '../../../shared/vos'
+import { ReportLanguageSelect } from './ReportLanguageSelect'
 import { Button, Field, Modal } from './ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, locationById, useSettings } from '../lib/hooks'
@@ -128,6 +130,8 @@ export default function RobotLogsDialog({
   const [codes, setCodes] = useState(faultCodes)
   const [agentChoice, setAgentChoice] = useState<AgentKind | null>(null)
   const agent: AgentKind = agentChoice ?? settings?.agent ?? 'claude'
+  const [reportLanguageChoice, setReportLanguageChoice] = useState<string | null>(null)
+  const reportLanguage = reportLanguageChoice ?? settings?.reportLanguage ?? ''
 
   const robotKey = robot ? `${locationId ?? ''}|${robot.no ?? ''}|${robot.ip ?? ''}` : ''
   const mods = loaded?.for === robotKey ? (loaded.mods ?? null) : null
@@ -208,7 +212,14 @@ export default function RobotLogsDialog({
       minutes,
       modules: all.filter((v) => chosen.has(v)),
       key,
-      analyze: analyze ? { title: `${subject} @ ${time.slice(0, 16)}`, prompt, agent } : undefined
+      analyze: analyze
+        ? {
+            title: `${subject} @ ${time.slice(0, 16)}`,
+            prompt,
+            agent,
+            reportLanguage: normalizeReportLanguage(reportLanguage)
+          }
+        : undefined
     })
     if (result?.analysisId && open.current) {
       go({ page: 'analyses', analysisId: result.analysisId })
@@ -440,15 +451,15 @@ export default function RobotLogsDialog({
             }}
             placeholder="Describe the problem, what the operators saw, what you want to know…"
           />
+          <Field label="Fault code(s)" hint="Optional, e.g. MOC002301, NAV020003">
+            <input
+              className={inputCls}
+              disabled={locked}
+              value={codes}
+              onChange={(e) => setCodes(e.target.value)}
+            />
+          </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Fault code(s)" hint="Optional, e.g. MOC002301, NAV020003">
-              <input
-                className={inputCls}
-                disabled={locked}
-                value={codes}
-                onChange={(e) => setCodes(e.target.value)}
-              />
-            </Field>
             <Field label="Agent" hint="Default set in Settings">
               <select
                 className={inputCls}
@@ -462,6 +473,13 @@ export default function RobotLogsDialog({
                   </option>
                 ))}
               </select>
+            </Field>
+            <Field group label="Report language" hint="Default set in Settings">
+              <ReportLanguageSelect
+                value={reportLanguage}
+                onChange={setReportLanguageChoice}
+                disabled={locked}
+              />
             </Field>
           </div>
         </section>

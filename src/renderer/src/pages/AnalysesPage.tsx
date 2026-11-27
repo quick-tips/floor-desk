@@ -20,7 +20,8 @@ import {
   AGENT_LABELS,
   ALL_LOCATIONS,
   type AnalysisEvent,
-  type AnalysisMeta
+  type AnalysisMeta,
+  resolveReportLanguage
 } from '../../../shared/types'
 import { Markdown } from '../components/Markdown'
 import { ReportPane } from '../components/ReportPane'
@@ -230,6 +231,7 @@ function AnalysisView({
   }, [items, liveText, liveTool])
 
   const running = meta.status === 'running'
+  const reportLang = resolveReportLanguage(meta.reportLanguage)
 
   const send = async (): Promise<void> => {
     const text = draft.trim()
@@ -284,6 +286,7 @@ function AnalysisView({
               ))}
               {meta.model && <span>· {meta.model}</span>}
               {meta.effort && <span>· effort {meta.effort}</span>}
+              {reportLang && <span>· report: {reportLang.label}</span>}
             </div>
           </div>
           <div className="flex shrink-0 gap-2">

@@ -4,7 +4,9 @@ import {
   type AnalysisMeta,
   REPORT_LANGUAGES,
   type ReportLanguage,
+  reportLanguageOptionText,
   type ReportTranslations,
+  resolveReportLanguage,
   type TranslationEvent
 } from "../../../shared/types";
 import { Markdown } from "./Markdown";
@@ -24,22 +26,6 @@ function errText(e: unknown): string {
   return m.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 }
 
-/** A file-name safe code for a language typed in by hand. */
-function customCode(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 30)
-  if (slug) return `x-${slug}`
-  let h = 5381
-  for (const ch of name) h = ((h * 33) ^ ch.codePointAt(0)!) >>> 0
-  return `x-${h.toString(36)}`
-}
-
-const optionText = (l: ReportLanguage): string =>
-  l.label === l.name ? l.label : `${l.label} · ${l.name}`
-
 export function ReportPane({
   meta,
   report
@@ -48,6 +34,8 @@ export function ReportPane({
   report: string | null
 }): React.JSX.Element {
   const prompt = usePrompt()
+  const origLang = resolveReportLanguage(meta.reportLanguage)
+  const origCode = origLang?.code ?? ''
   const [state, setState] = useState<ReportTranslations>({ items: [], running: null })
   /** '' = the original report.md; otherwise a language code. */
   const [view, setView] = useState('')
@@ -74,7 +62,11 @@ export function ReportPane({
       if (prefAppliedFor.current !== meta.id) {
         prefAppliedFor.current = meta.id
         const pref = localStorage.getItem(PREF_KEY)
-        if (pref && (s.items.some((t) => t.code === pref) || s.running?.code === pref)) {
+        if (
+          pref &&
+          pref !== origCode &&
+          (s.items.some((t) => t.code === pref) || s.running?.code === pref)
+        ) {
           setView(pref)
           return
         }
@@ -84,7 +76,7 @@ export function ReportPane({
     return () => {
       alive = false
     }
-  }, [meta.id, report])
+  }, [meta.id, origCode, report])
 
   useEffect(
     () =>
@@ -144,7 +136,19 @@ export function ReportPane({
           okLabel: 'Translate'
         })
       )?.trim()
-      if (name) await start({ code: customCode(name), label: name, name })
+      const lang = resolveReportLanguage(name)
+      if (!lang) return
+      if (lang.code === origCode) {
+        choose('')
+        return
+      }
+      const have = state.items.find((t) => t.code === lang.code)
+      if (have && !have.stale) choose(lang.code)
+      else await start(lang)
+      return
+    }
+    if (value === origCode) {
+      choose('')
       return
     }
     const lang = REPORT_LANGUAGES.find((l) => l.code === value)
@@ -157,8 +161,9 @@ export function ReportPane({
   if (report === null) {
     return (
       <Empty icon={<FileText size={36} />} title="No report yet">
-        The agent writes <code>report.md</code> in its workspace when it reaches a conclusion. You
-        can also ask it to in a follow-up.
+        The agent writes <code>report.md</code>
+        {origLang ? ` (in ${origLang.label})` : ''} in its workspace when it reaches a conclusion.
+        You can also ask it to in a follow-up.
       </Empty>
     )
   }
@@ -171,10 +176,16 @@ export function ReportPane({
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
-        {hasTabs && (
+        {hasTabs ? (
           <>
-            <LangPill active={!view} onClick={() => choose('')}>
-              Original
+            <LangPill
+              active={!view}
+              onClick={() => choose('')}
+              title={
+                origLang ? `Original report (${reportLanguageOptionText(origLang)})` : undefined
+              }
+            >
+              {origLang ? `Original (${origLang.label})` : 'Original'}
             </LangPill>
             {state.items.map((t) => {
               const spinning = state.running?.code === t.code
@@ -185,8 +196,8 @@ export function ReportPane({
                   onClick={() => choose(t.code)}
                   title={
                     t.stale
-                      ? `${optionText(t)} — outdated (report changed)`
-                      : `${optionText(t)} — translated ${timeAgo(t.translatedAt)}`
+                      ? `${reportLanguageOptionText(t)} — outdated (report changed)`
+                      : `${reportLanguageOptionText(t)} — translated ${timeAgo(t.translatedAt)}`
                   }
                 >
                   {spinning && <Loader2 size={11} className="animate-spin" />}
@@ -207,9 +218,19 @@ export function ReportPane({
               </LangPill>
             )}
           </>
+        ) : (
+          origLang && (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700"
+              title={`Generated in ${reportLanguageOptionText(origLang)}`}
+            >
+              <Languages size={12} />
+              {origLang.label}
+            </span>
+          )
         )}
         <div className="inline-flex items-center gap-1.5">
-          {!hasTabs && <Languages size={15} className="text-gray-500" />}
+          {!hasTabs && !origLang && <Languages size={15} className="text-gray-500" />}
           <select
             aria-label="Translate report to language"
             className={cx(inputBase, 'py-1 text-xs')}
@@ -221,12 +242,15 @@ export function ReportPane({
             }
           >
             <option value="">Translate to…</option>
-            {REPORT_LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code}>
-                {optionText(l)}
-                {known.has(l.code) ? ' ✓' : ''}
-              </option>
-            ))}
+            {REPORT_LANGUAGES.map((l) => {
+              const isOriginal = origCode === l.code
+              return (
+                <option key={l.code} value={l.code} disabled={isOriginal}>
+                  {reportLanguageOptionText(l)}
+                  {isOriginal ? ' (original)' : known.has(l.code) ? ' ✓' : ''}
+                </option>
+              )
+            })}
             <option value={OTHER}>Other language…</option>
           </select>
         </div>

@@ -244,8 +244,10 @@ export function registerIpc(): void {
     const meta = agent.getMeta(id)
     if (meta) await shell.openPath(join(meta.workspace))
   })
-  h('analyses:previewPrompt', (_e, dumpId: string, skillIds: string[], kind: AgentKind) =>
-    agent.previewSystemPrompt(dumpId, skillIds, kind)
+  h(
+    'analyses:previewPrompt',
+    (_e, dumpId: string, skillIds: string[], kind: AgentKind, reportLanguage?: string) =>
+      agent.previewSystemPrompt(dumpId, skillIds, kind, reportLanguage)
   )
 
   // ---- report translations

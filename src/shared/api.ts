@@ -243,7 +243,12 @@ export interface RlaApi {
 
   openWorkspace(id: string): Promise<void>
 
-  previewSystemPrompt(dumpId: string, skills: string[], agent: AgentKind): Promise<string>
+  previewSystemPrompt(
+    dumpId: string,
+    skills: string[],
+    agent: AgentKind,
+    reportLanguage?: string
+  ): Promise<string>
 
   // events from main
   on(channel: RlaEventChannel, listener: (...args: unknown[]) => void): () => void

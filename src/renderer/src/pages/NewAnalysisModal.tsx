@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Play, Sparkles } from 'lucide-react'
+import { ReportLanguageSelect } from '../components/ReportLanguageSelect'
 import { Badge, Button, Field, Modal } from '../components/ui'
 import { cx, inputCls } from '../lib/cls'
 import { resolveAgyChoice } from '@dawnlit/agent-harness/models'
@@ -17,7 +18,13 @@ import { typeOf } from '../lib/robot'
 import { claudeChoices, effortsFor } from '../lib/constants'
 import type { AnalysisPrefill } from '../lib/nav'
 import { TEMPLATES } from '../lib/templates'
-import { AGENT_LABELS, type AgentKind } from '../../../shared/types'
+import {
+  AGENT_LABELS,
+  type AgentKind,
+  normalizeReportLanguage,
+  reportLanguageOptionText,
+  resolveReportLanguage
+} from '../../../shared/types'
 
 export default function NewAnalysisModal({
   dumpId,
@@ -47,6 +54,7 @@ export default function NewAnalysisModal({
   const [titleTouched, setTitleTouched] = useState(false)
   const [selectedSkills, setSelectedSkills] = useState<string[] | null>(null)
   const [agentChoice, setAgentChoice] = useState<AgentKind | null>(null)
+  const [reportLanguageChoice, setReportLanguageChoice] = useState<string | null>(null)
   const [model, setModel] = useState('')
   const [effort, setEffort] = useState('')
   const [preview, setPreview] = useState<string | null>(null)
@@ -54,8 +62,13 @@ export default function NewAnalysisModal({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  // until the user picks one, the agent chosen in Settings is used
+  // until the user picks one, the agent and report language chosen in Settings are used
   const agent: AgentKind = agentChoice ?? settings?.agent ?? 'claude'
+  const reportLanguage = reportLanguageChoice ?? settings?.reportLanguage ?? ''
+  const defaultReportLang = resolveReportLanguage(settings?.reportLanguage)
+  const defaultReportLangLabel = defaultReportLang
+    ? reportLanguageOptionText(defaultReportLang)
+    : 'Auto (match prompt)'
   const listed = useAgentModels(agent, true)
   // the model and effort Settings give this agent; an analysis that picks neither runs with them
   const saved =
@@ -90,9 +103,14 @@ export default function NewAnalysisModal({
   useEffect(() => {
     if (!previewOpen) return
     void api
-      .previewSystemPrompt(dumpId, chosenKey ? chosenKey.split('|') : [], agent)
+      .previewSystemPrompt(
+        dumpId,
+        chosenKey ? chosenKey.split('|') : [],
+        agent,
+        normalizeReportLanguage(reportLanguage)
+      )
       .then(setPreview)
-  }, [previewOpen, chosenKey, dumpId, agent])
+  }, [previewOpen, chosenKey, dumpId, agent, reportLanguage])
 
   const autoTitle = useMemo(() => {
     const t = TEMPLATES.find((x) => x.id === template)
@@ -134,7 +152,8 @@ export default function NewAnalysisModal({
         skills: chosen,
         agent,
         model,
-        effort: effectiveEffort
+        effort: effectiveEffort,
+        reportLanguage: normalizeReportLanguage(reportLanguage)
       })
       onCreated(meta.id)
     } catch (e) {
@@ -354,6 +373,18 @@ export default function NewAnalysisModal({
             </select>
           </Field>
         </div>
+
+        <Field
+          group
+          label="Report language"
+          hint={`Default in Settings: ${defaultReportLangLabel}`}
+        >
+          <ReportLanguageSelect
+            value={reportLanguage}
+            onChange={setReportLanguageChoice}
+            className="max-w-xs"
+          />
+        </Field>
 
         <details
           className="text-sm"

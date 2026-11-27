@@ -17,7 +17,7 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses **skills** you can vi
   Each robot type has its own set of skills and notes for the agent.
 - **Analyses:** pick a dump, describe the problem (or use a template), choose the agent (Claude Code or
   agy), and the agent investigates using that robot type's skills. Tool calls, camera frames it opens, and its reasoning stream live;
-  it writes a `report.md` (Report tab: translate into Chinese or other languages, export to `.md`). Ask follow-ups in the same session.
+  it writes a `report.md` in your chosen target language (default in Settings → Agent, overridable per analysis; Report tab also translates into other languages and exports to `.md`). Ask follow-ups in the same session.
 - **VOS errors:** connect each location's VOS (Vehicle Operation Suit) server in **Locations** and each dump shows its
   robot's Error History around the collection time. Errors are fetched automatically for new dumps;
   select some to start an analysis about them. The errors close to the collection are also given to

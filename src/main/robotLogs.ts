@@ -41,7 +41,8 @@ export async function downloadRobotLogs(req: VosRobotLogRequest): Promise<VosRob
       agent: req.analyze.agent,
       // the model and effort Settings give that agent
       model: '',
-      effort: ''
+      effort: '',
+      reportLanguage: req.analyze.reportLanguage
     })
     return { ...saved, dumpId: dump.id, analysisId: meta.id }
   } catch (e) {

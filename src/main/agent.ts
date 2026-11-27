@@ -15,6 +15,8 @@ import {
   type AnalysisMeta,
   type Dump,
   type NewAnalysisInput,
+  normalizeReportLanguage,
+  resolveReportLanguage,
   type RobotType,
   type Settings
 } from '../shared/types'
@@ -147,9 +149,11 @@ export async function buildSystemPrompt(
   type: RobotType | undefined,
   skills: string[],
   workspace: string,
-  agent: AgentKind
+  agent: AgentKind,
+  reportLanguage?: string
 ): Promise<string> {
   const settings = await getSettings()
+  const reportLang = resolveReportLanguage(reportLanguage ?? settings.reportLanguage)
   const location = settings.locations.find((l) => l.id === dump.locationId)
   const skillSummaries = (await listSkills()).filter((s) => skills.includes(s.id))
   const r = dump.robot
@@ -199,6 +203,11 @@ export async function buildSystemPrompt(
     '- Write scratch files only inside the working directory.',
     '- Keep log windows narrow; some log lines are huge.',
     '- When you reach a conclusion, write the final report to report.md in the working directory as Markdown: summary, timeline (state the time zone / UTC offset), primary root cause with confidence, contributing problems, evidence (file + time), what was ruled out and why, recommended on-site checks. On follow-up questions, update report.md when the conclusion changes.',
+    ...(reportLang
+      ? [
+          `- Write report.md in ${reportLang.name} (headings, summary, timeline descriptions, root cause, and recommendations), even if the prompt or loaded skills are in another language. Use precise, professional wording a robot support engineer would use in ${reportLang.name}; keep code, inline code, file paths, commands, raw log lines, error codes, identifiers, module/topic names, timestamps, and technical terms without a common translation as-is.`
+        ]
+      : []),
     '- End each reply with a short plain-language summary.'
   )
   lines.push(...(await vosSection(dump, settings.vosHoursBefore)))
@@ -241,14 +250,15 @@ async function vosSection(dump: Dump, hoursBefore: number): Promise<string[]> {
 export async function previewSystemPrompt(
   dumpId: string,
   skills: string[],
-  agent: AgentKind
+  agent: AgentKind,
+  reportLanguage?: string
 ): Promise<string> {
   const dump = await getDump(dumpId)
   if (!dump) return ''
   const types = await getRobotTypes()
   const type = types.find((t) => t.id === effectiveTypeId(dump))
   const workspace = join(paths.analyses, '<analysis-id>', 'workspace')
-  return buildSystemPrompt(dump, type, skills, workspace, agent)
+  return buildSystemPrompt(dump, type, skills, workspace, agent, reportLanguage)
 }
 
 /**
@@ -290,12 +300,14 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
   const typeId = effectiveTypeId(dump)
   const type = types.find((t) => t.id === typeId)
 
+  const settings = await getSettings()
   const id = newAnalysisId()
   const kind: AgentKind = input.agent === 'agy' ? 'agy' : 'claude'
+  const reportLanguage = normalizeReportLanguage(input.reportLanguage ?? settings.reportLanguage)
   const workspace = join(dirOf(id), 'workspace')
   await fsp.mkdir(workspace, { recursive: true })
   const skills = await installSkillsInto(skillsDirFor(workspace, kind), input.skills)
-  const systemPrompt = await buildSystemPrompt(dump, type, skills, workspace, kind)
+  const systemPrompt = await buildSystemPrompt(dump, type, skills, workspace, kind, reportLanguage)
   await fsp.writeFile(promptFile(id), systemPrompt, 'utf8')
   if (kind === 'agy') await writeAgyRules(id, workspace, systemPrompt)
 
@@ -312,6 +324,7 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
     agent: kind,
     model: input.model,
     effort: input.effort,
+    ...(reportLanguage ? { reportLanguage } : {}),
     status: 'running',
     createdAt: nowIso(),
     updatedAt: nowIso(),
