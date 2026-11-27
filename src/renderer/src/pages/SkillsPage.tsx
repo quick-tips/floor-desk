@@ -260,21 +260,21 @@ function SkillEditor({
             <Button
               size="sm"
               icon={<Upload size={13} />}
-              title="Copy this skill to ~/.claude/skills so Claude Code in the terminal uses this version too"
+              title="Link this skill into ~/.claude/skills (a folder link, not a copy), so Claude Code in the terminal always uses this library version"
               onClick={async () => {
                 let r = await api.installSkillToClaude(skill.id, false)
                 if (!r.ok && r.exists) {
                   if (
                     !(await api.confirm(
-                      `Overwrite ${r.path}?`,
-                      'The copy in ~/.claude/skills is replaced with this version.',
-                      'Overwrite'
+                      `Replace ${r.path}?`,
+                      'The folder in ~/.claude/skills is replaced by a link to this library version. Edits from Claude Code then change the library copy.',
+                      'Replace'
                     ))
                   )
                     return
                   r = await api.installSkillToClaude(skill.id, true)
                 }
-                if (r.ok) setStatus(`Installed to ${r.path}`)
+                if (r.ok) setStatus(`Linked ${r.path} to the library`)
               }}
             >
               Install to Claude Code

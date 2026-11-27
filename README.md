@@ -18,7 +18,8 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses **skills** you can vi
   every analysis of that dump.
 - **Skills:** the app keeps its own skills library. You can browse a skill's files (`SKILL.md`,
   `scripts/`, `references/`), edit them with syntax highlighting and Markdown preview, create,
-  duplicate, import from `~/.claude/skills`, export, or install back to Claude Code.
+  duplicate, import from `~/.claude/skills`, export, or install to Claude Code (as a link to the
+  library, see [One skill copy for the app, Claude Code and Antigravity](#one-skill-copy-for-the-app-claude-code-and-antigravity)).
 
 ## Requirements
 
@@ -27,7 +28,7 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses **skills** you can vi
   - [Claude Code](https://code.claude.com): run `claude` in a terminal once.
   - Antigravity CLI (`agy`, tested with 1.5.15): run `agy` in a terminal once. Settings → Agent picks
     which one new analyses use; each analysis can still pick the other.
-- Python 3 on PATH (the Quicktron skill's `agvlog.py` uses it)
+- Python 3 on PATH (the Quicktron skill's scripts use it)
 - [agent-harness](../agent-harness) checked out next to this folder, with `npm install` run in it
   first: it finds the agent CLIs and asks them for their version, sign-in, usage and models, and
   Patchbay shares it.
@@ -176,6 +177,30 @@ calls:
   `data\vos-credentials.json`.
 - **raw** in the dump panel opens the first page of VOS's answer, to check the parsing if a VOS
   update changes the format.
+
+## One skill copy for the app, Claude Code and Antigravity
+
+The app's skills library (`%APPDATA%\robot-log-analyzer\skills`) is the only real copy. Claude
+Code and Antigravity read it directly, so an edit made anywhere (the Skills page, a Claude Code or
+agy session, a text editor) is seen by all three, and there is nothing to sync.
+
+- **Claude Code**: **Install to Claude Code** on the Skills page puts a link (a directory junction,
+  no admin rights needed) at `~/.claude/skills/<skill>` pointing into the library. An existing
+  folder there is replaced after confirmation. By hand:
+  `New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\<skill>" -Target "$env:APPDATA\robot-log-analyzer\skills\<skill>"`.
+- **Antigravity**: `~/.gemini/config/skills.json` lists the library folder, so agy sees every
+  library skill:
+
+  ```json
+  { "entries": [ { "path": "C:/Users/<you>/AppData/Roaming/robot-log-analyzer/skills" } ] }
+  ```
+
+  Use an absolute path: agy 1.5.15 on Windows logs `must be an absolute path` for `~/...`.
+- Analyses are unaffected: each still runs on its own snapshot copied into its workspace, which
+  takes precedence over the global skill in both tools.
+- Import and export recognise links: importing a linked skill back, or exporting onto the link or
+  into the library itself, does nothing instead of deleting the library copy. Deleting a skill in
+  the app leaves a dangling link in `~/.claude/skills`; delete that link too.
 
 ## Data locations (`%APPDATA%\robot-log-analyzer`)
 

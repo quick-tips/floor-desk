@@ -159,7 +159,7 @@ export function registerIpc(): void {
   h('skills:discover', () => skills.discoverClaudeSkills())
   h('skills:import', (_e, src: string, overwrite: boolean) => skills.importSkill(src, overwrite))
   h('skills:installToClaude', (_e, id: string, overwrite: boolean) =>
-    skills.exportSkillTo(id, skills.claudeSkillsDir(), overwrite)
+    skills.linkSkillInto(id, skills.claudeSkillsDir(), overwrite)
   )
   h('skills:export', async (_e, id: string) => {
     const w = win()

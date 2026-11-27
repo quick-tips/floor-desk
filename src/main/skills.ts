@@ -15,6 +15,28 @@ const SKIP_DIRS = new Set(['__pycache__', '.git', 'node_modules', '.venv'])
 
 export const claudeSkillsDir = (): string => join(homedir(), '.claude', 'skills')
 
+/** True for a symlink or (on Windows) a directory junction. */
+async function isLink(p: string): Promise<boolean> {
+  try {
+    return (await fsp.lstat(p)).isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+
+/** Do both paths lead to the same folder (following links)? Missing paths compare as written. */
+async function samePlace(a: string, b: string): Promise<boolean> {
+  const real = async (p: string): Promise<string> => {
+    try {
+      return await fsp.realpath(p)
+    } catch {
+      return p
+    }
+  }
+  const [x, y] = [await real(a), await real(b)]
+  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y
+}
+
 function skillDir(id: string): string {
   if (!id || id !== basename(id) || id.startsWith('.')) throw new Error(`Invalid skill id: ${id}`)
   return join(paths.skills, id)
@@ -251,6 +273,9 @@ export async function importSkill(
   }
   const id = basename(srcPath)
   const dst = skillDir(id)
+  // The source may be a link to this very library folder (Install to Claude Code links it):
+  // deleting dst first would delete the source too.
+  if (await samePlace(srcPath, dst)) return { ok: true, id }
   if (await exists(dst)) {
     if (!overwrite) return { ok: false, exists: true, id }
     await fsp.rm(dst, { recursive: true, force: true })
@@ -269,15 +294,44 @@ export async function exportSkillTo(
   overwrite: boolean
 ): Promise<{ ok: boolean; exists?: boolean; path?: string }> {
   const dst = join(destParent, id)
-  if (await exists(dst)) {
+  // Exporting onto the library folder itself, or onto a link to it, would delete the skill.
+  if (await samePlace(dst, skillDir(id))) return { ok: true, path: dst }
+  const link = await isLink(dst)
+  if (link || (await exists(dst))) {
     if (!overwrite) return { ok: false, exists: true, path: dst }
-    await fsp.rm(dst, { recursive: true, force: true })
+    if (link)
+      await fsp.unlink(dst) // remove the link only, never the folder it points to
+    else await fsp.rm(dst, { recursive: true, force: true })
   }
   await fsp.mkdir(destParent, { recursive: true })
   await fsp.cp(skillDir(id), dst, {
     recursive: true,
     filter: (s) => !s.split(/[\\/]/).some((part) => SKIP_DIRS.has(part))
   })
+  return { ok: true, path: dst }
+}
+
+/**
+ * Put a link to the library skill into destParent (a directory junction on Windows, which needs no
+ * admin rights; a symlink elsewhere), so the tool reading destParent always sees the library version
+ * and edits from either side land in the same files. Used for ~/.claude/skills.
+ */
+export async function linkSkillInto(
+  id: string,
+  destParent: string,
+  overwrite: boolean
+): Promise<{ ok: boolean; exists?: boolean; path?: string }> {
+  const src = skillDir(id)
+  const dst = join(destParent, id)
+  if (await samePlace(dst, src)) return { ok: true, path: dst } // already linked
+  const link = await isLink(dst)
+  if (link || (await exists(dst))) {
+    if (!overwrite) return { ok: false, exists: true, path: dst }
+    if (link) await fsp.unlink(dst)
+    else await fsp.rm(dst, { recursive: true, force: true })
+  }
+  await fsp.mkdir(destParent, { recursive: true })
+  await fsp.symlink(src, dst, process.platform === 'win32' ? 'junction' : 'dir')
   return { ok: true, path: dst }
 }
 
