@@ -513,7 +513,7 @@ function SkillEditor({
                 icon={<Save size={13} />}
                 disabled={!dirty}
                 onClick={save}
-                title="Ctrl+S"
+                title={api.platform === 'darwin' ? '⌘S' : 'Ctrl+S'}
               >
                 Save
               </Button>

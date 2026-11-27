@@ -1,7 +1,6 @@
 import { app, BrowserWindow, shell } from 'electron'
 import { join } from 'path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
-import icon from '../../resources/icon.png?asset'
 import { stopAll } from './agent'
 import { registerIpc } from './ipc'
 import { rescan } from './library'
@@ -24,7 +23,6 @@ function createWindow(): void {
     title: 'Robot Log Analyzer',
     backgroundColor: '#ffffff',
     autoHideMenuBar: true,
-    ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false

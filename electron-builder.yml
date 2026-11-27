@@ -14,8 +14,6 @@ files:
   # The Agent SDK's platform packages each hold a copy of Claude Code (~370 MB): the app asks the
   # Claude Code installed on the machine, so none is shipped.
   - '!node_modules/@anthropic-ai/claude-agent-sdk-*{,/**}'
-asarUnpack:
-  - resources/**
 win:
   executableName: robot-log-analyzer
 nsis:
@@ -26,21 +24,10 @@ nsis:
 mac:
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
-    - NSCameraUsageDescription: Application requests access to the device's camera.
-    - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
     - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
     - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
   notarize: false
 dmg:
-  artifactName: ${name}-${version}.${ext}
-linux:
-  target:
-    - AppImage
-    - snap
-    - deb
-  maintainer: electronjs.org
-  category: Utility
-appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
 publish:

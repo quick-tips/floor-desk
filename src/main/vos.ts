@@ -299,19 +299,27 @@ function jwtExpiry(t: string): number | null {
  * app is picked up without restarting. '' when the VOS app isn't found.
  */
 async function vosClientVersion(): Promise<string> {
-  const roots = [
-    join(process.env.LOCALAPPDATA || join(app.getPath('home'), 'AppData', 'Local'), 'Programs'),
-    process.env.ProgramFiles,
-    process.env['ProgramFiles(x86)']
-  ]
-  for (const root of roots) {
-    if (!root) continue
-    for (const dir of ['VehicleOperationSuit', 'Vehicle Operation Suit']) {
-      for (const res of ['app', 'app.asar']) {
-        const file = join(root, dir, 'resources', res, '.release', 'main', 'version', 'info')
-        const v = (await fsp.readFile(file, 'utf8').catch(() => '')).trim()
-        if (/^\d+(\.\d+)+$/.test(v)) return v
-      }
+  const dirs = ['VehicleOperationSuit', 'Vehicle Operation Suit']
+  const resourceDirs =
+    process.platform === 'darwin'
+      ? ['/Applications', join(app.getPath('home'), 'Applications')].flatMap((root) =>
+          dirs.map((d) => join(root, `${d}.app`, 'Contents', 'Resources'))
+        )
+      : [
+          join(
+            process.env.LOCALAPPDATA || join(app.getPath('home'), 'AppData', 'Local'),
+            'Programs'
+          ),
+          process.env.ProgramFiles,
+          process.env['ProgramFiles(x86)']
+        ]
+          .filter((r): r is string => !!r)
+          .flatMap((root) => dirs.map((d) => join(root, d, 'resources')))
+  for (const resRoot of resourceDirs) {
+    for (const res of ['app', 'app.asar']) {
+      const file = join(resRoot, res, '.release', 'main', 'version', 'info')
+      const v = (await fsp.readFile(file, 'utf8').catch(() => '')).trim()
+      if (/^\d+(\.\d+)+$/.test(v)) return v
     }
   }
   return ''

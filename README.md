@@ -47,7 +47,8 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses **skills** you can vi
 ```powershell
 npm install
 npm run dev          # development, hot reload
-npm run build:win    # installer in dist/
+npm run build:win    # Windows installer in dist/
+npm run build:mac    # macOS dmg in dist/
 ```
 
 Use a separate profile (settings, skills, analyses) for testing:
@@ -182,7 +183,7 @@ calls:
   own client id (`data\vos-client.json`), not the VOS app's.
 - VOS servers use a self-signed HTTPS certificate. **Test connection** shows its fingerprint;
   after you trust it, the app accepts exactly that certificate for VOS and nothing else.
-- The password is encrypted with Windows' DPAPI (Electron `safeStorage`) in
+- The password is encrypted with Electron `safeStorage` (Windows DPAPI / macOS Keychain) in
   `data\vos-credentials.json`.
 - **raw** in the dump panel opens the first page of VOS's answer, to check the parsing if a VOS
   update changes the format.
@@ -193,9 +194,9 @@ The app's skills library (`%APPDATA%\robot-log-analyzer\skills`) is the only rea
 Code and Antigravity read it directly, so an edit made anywhere (the Skills page, a Claude Code or
 agy session, a text editor) is seen by all three, and there is nothing to sync.
 
-- **Claude Code**: **Install to Claude Code** on the Skills page puts a link (a directory junction,
-  no admin rights needed) at `~/.claude/skills/<skill>` pointing into the library. An existing
-  folder there is replaced after confirmation. By hand:
+- **Claude Code**: **Install to Claude Code** on the Skills page puts a link (a directory junction
+  on Windows, no admin rights needed; a symlink on macOS) at `~/.claude/skills/<skill>` pointing
+  into the library. An existing folder there is replaced after confirmation. By hand on Windows:
   `New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\<skill>" -Target "$env:APPDATA\robot-log-analyzer\skills\<skill>"`.
 - **Antigravity**: `~/.gemini/config/skills.json` lists the library folder, so agy sees every
   library skill:
@@ -211,7 +212,7 @@ agy session, a text editor) is seen by all three, and there is nothing to sync.
   into the library itself, does nothing instead of deleting the library copy. Deleting a skill in
   the app leaves a dangling link in `~/.claude/skills`; delete that link too.
 
-## Data locations (`%APPDATA%\robot-log-analyzer`)
+## Data locations (`%APPDATA%\robot-log-analyzer` on Windows, `~/Library/Application Support/robot-log-analyzer` on macOS)
 
 | Path                    | Contents                                                                           |
 |-------------------------|------------------------------------------------------------------------------------|

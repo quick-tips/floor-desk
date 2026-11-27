@@ -1,6 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from 'child_process'
 import { appendFileSync, promises as fsp } from 'fs'
-import { join } from 'path'
+import { join, sep } from 'path'
 import {
   AGY_NOT_INSTALLED,
   CLAUDE_NOT_INSTALLED,
@@ -181,7 +181,7 @@ export async function buildSystemPrompt(
     lines.push(
       `Skills for this robot type are installed in ${skillsDir}: ${skillSummaries.map((s) => s.id).join(', ')}.`,
       'Load the matching skill before you start and follow its workflow.',
-      `If a skill's text points at a path under ~/.claude/skills/<skill>/, use the copy under ${skillsDir}\\<skill>\\ instead - that copy is the version the user maintains in this app.`,
+      `If a skill's text points at a path under ~/.claude/skills/<skill>/, use the copy under ${skillsDir}${sep}<skill>${sep} instead - that copy is the version the user maintains in this app.`,
       "Suggestions to improve a skill are welcome: a script that crashed, gave a wrong or confusing result or lacked an option you needed, a parser or grep you had to write yourself, a new failure mode, a wrong assumption, harmless noise, a manual check that could be automated. Describe each proposed change in a 'Suggested skill updates' section at the end of your reply (what to change, why, and the new code or text when you can). Do not edit the skill copies in the working directory: the user edits skills in the app's Skills page, and copies are not kept."
     )
   } else {

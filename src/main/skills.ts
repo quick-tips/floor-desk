@@ -321,7 +321,7 @@ export async function exportSkillTo(
 
 /**
  * Put a link to the library skill into destParent (a directory junction on Windows, which needs no
- * admin rights; a symlink elsewhere), so the tool reading destParent always sees the library version
+ * admin rights; a symlink on macOS), so the tool reading destParent always sees the library version
  * and edits from either side land in the same files. Used for ~/.claude/skills.
  */
 export async function linkSkillInto(

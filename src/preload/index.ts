@@ -4,7 +4,7 @@ import type { RlaApi } from '../shared/api'
 const inv = ipcRenderer.invoke.bind(ipcRenderer)
 
 const api: RlaApi = {
-  platform: process.platform,
+  platform: process.platform === 'darwin' ? 'darwin' : 'win32',
   pathForFile: (file) => webUtils.getPathForFile(file),
 
   getSettings: () => inv('settings:get'),

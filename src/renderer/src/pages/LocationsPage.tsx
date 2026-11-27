@@ -397,7 +397,8 @@ function LocationEditor({
             hint={
               vosStatus?.hasPassword ? (
                 <>
-                  A password is saved for this location (encrypted with your Windows login).{' '}
+                  A password is saved for this location (encrypted with{' '}
+                  {api.platform === 'darwin' ? 'your macOS Keychain' : 'your Windows login'}).{' '}
                   <button
                     type="button"
                     className="text-brand-600 hover:underline"
@@ -409,6 +410,8 @@ function LocationEditor({
                     Forget it
                   </button>
                 </>
+              ) : api.platform === 'darwin' ? (
+                'Saved encrypted in your macOS Keychain when you click Save.'
               ) : (
                 'Saved encrypted with your Windows login when you click Save.'
               )

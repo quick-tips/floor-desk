@@ -9,14 +9,15 @@
 // The converter below turns these into the Claude Code stream-json shapes the app already stores
 // and renders (system/init, assistant text + tool_use, user tool_result, result, stream_event).
 
-import { randomUUID } from "crypto";
-import { realpathSync } from "fs";
-import type { AnalysisEvent } from "../shared/types";
+import { randomUUID } from 'crypto'
+import { realpathSync } from 'fs'
+import { sep } from 'path'
+import type { AnalysisEvent } from '../shared/types'
 
 /** agy reads its rules from AGENTS.md; it truncates a rule file above this size. */
 export const AGY_RULE_FILE_LIMIT = 24_000
 
-/** Long Windows path (agy matches permission rules against resolved paths, not 8.3 names). */
+/** Real path on disk (agy matches permission rules against resolved paths, e.g. long Windows paths). */
 function resolved(p: string): string {
   try {
     return realpathSync.native(p)
@@ -32,7 +33,6 @@ export function agySessionSettings(
   deny: string[]
 ): Record<string, unknown> {
   const dump = resolved(dumpPath).replace(/[\\/]+$/, '')
-  const sep = process.platform === 'win32' ? '\\' : '/'
   return {
     permissions: {
       allow: allow.filter((r) => r.trim()),

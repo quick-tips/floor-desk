@@ -522,7 +522,7 @@ function FleetEvents({
                   <button
                     key={k}
                     type="button"
-                    title={`${k} (${n} robot${n === 1 ? '' : 's'}) — Ctrl-click to pick several`}
+                    title={`${k} (${n} robot${n === 1 ? '' : 's'}) — ${api.platform === 'darwin' ? '⌘-click' : 'Ctrl-click'} to pick several`}
                     onClick={(e) => pickKind(k, e.ctrlKey || e.metaKey)}
                     className={cx(
                       'flex items-center gap-1 rounded px-2 py-0.5 text-xs tabular-nums',

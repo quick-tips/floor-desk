@@ -481,10 +481,10 @@ export async function redetect(): Promise<void> {
 // ---------------------------------------------------------------- import
 
 function tarBinary(): string {
-  // Windows' bundled bsdtar reads .tar.gz, .zip and .7z; Git's GNU tar (often first on PATH) does not read .7z.
+  // Windows and macOS both bundle bsdtar (reads .tar.gz, .zip and .7z); full paths avoid GNU tar on PATH.
   if (process.platform === 'win32')
     return join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
-  return 'tar'
+  return '/usr/bin/tar'
 }
 
 function extractArchive(archive: string, dest: string): Promise<Job> {

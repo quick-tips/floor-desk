@@ -40,7 +40,7 @@ import type {
 
 /** The API exposed to the renderer as `window.api` (see src/preload/index.ts). */
 export interface RlaApi {
-  platform: string
+  platform: 'darwin' | 'win32'
 
   pathForFile(file: File): string
 
