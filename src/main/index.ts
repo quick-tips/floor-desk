@@ -14,6 +14,7 @@ import { cancelAll as cancelTranslations } from './translate'
 if (process.env.RLA_USER_DATA) app.setPath('userData', process.env.RLA_USER_DATA)
 
 function createWindow(): void {
+  const isMac = process.platform === 'darwin'
   const mainWindow = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -21,8 +22,17 @@ function createWindow(): void {
     minHeight: 640,
     show: false,
     title: 'Robot Log Analyzer',
-    backgroundColor: '#ffffff',
     autoHideMenuBar: true,
+    ...(isMac
+      ? {
+          titleBarStyle: 'hiddenInset' as const,
+          trafficLightPosition: { x: 16, y: 18 },
+          vibrancy: 'sidebar' as const,
+          visualEffectState: 'active' as const
+        }
+      : {
+          backgroundColor: '#f5f5f7'
+        }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false

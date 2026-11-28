@@ -18,7 +18,7 @@ import {
   VOS_MARGIN_HOURS,
   wallToMs
 } from '../../../shared/vos'
-import { Button } from './ui'
+import { Button, SegmentedControl } from './ui'
 import ErrorLogButton from './ErrorLogButton'
 import { cx, inputCls } from '../lib/cls'
 import { api, locationById, useSettings } from '../lib/hooks'
@@ -126,16 +126,17 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
   }
 
   const heading = (
-    <div className="mb-1.5 flex items-center gap-2">
-      <h3 className="flex-1 text-xs font-medium uppercase tracking-wide text-gray-500">
+    <div className="mb-2 flex items-center gap-2">
+      <h3 className="flex-1 text-[11.5px] font-semibold text-gray-500">
         VOS errors{data?.robot && ` (${inWindow.length})`}
       </h3>
       {configured && (
         <Button
           size="sm"
           variant="ghost"
+          className="h-6 px-2 text-[11.5px]"
           disabled={busy}
-          icon={<RefreshCw size={12} className={busy ? 'animate-spin' : ''} />}
+          icon={<RefreshCw size={11} className={busy ? 'animate-spin' : ''} />}
           onClick={() => fetchNow()}
         >
           {data ? 'Refresh' : 'Fetch'}
@@ -144,19 +145,19 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
     </div>
   )
 
-  if (!settings || !loaded) return <section>{heading}</section>
+  if (!settings || !loaded) return <section className="mac-card p-3.5">{heading}</section>
 
   if (!configured) {
     return (
-      <section>
+      <section className="mac-card p-3.5">
         {heading}
-        <p className="text-xs text-gray-500">
+        <p className="text-[12px] leading-relaxed text-gray-500">
           Connect VOS (Vehicle Operation Suit) for {loc?.name ?? 'this location'} to see this
           robot&apos;s Error History here and give it to the agent.
         </p>
         <Button
           size="sm"
-          className="mt-1.5"
+          className="mt-2"
           icon={<SettingsIcon size={12} />}
           onClick={() => go({ page: 'locations', locationId: dump.locationId })}
         >
@@ -170,14 +171,14 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
   const robot = data?.robot ?? null
 
   return (
-    <section>
+    <section className="mac-card p-3.5">
       {heading}
 
       {!data && (
-        <p className="flex items-center gap-1.5 text-xs text-gray-500">
+        <p className="flex items-center gap-1.5 text-[12px] text-gray-500">
           {busy ? (
             <>
-              <Loader2 size={12} className="animate-spin" /> Fetching from VOS…
+              <Loader2 size={12} className="animate-spin text-brand-500" /> Fetching from VOS…
             </>
           ) : (
             'Not fetched yet.'
@@ -186,15 +187,15 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
       )}
 
       {data?.robot && (
-        <div className="mb-1.5 flex flex-wrap items-center gap-x-2 text-xs text-gray-600 selectable">
+        <div className="selectable mb-2 flex flex-wrap items-center gap-x-2 text-[11.5px] text-gray-600">
           <span>
-            VIN <span className="font-mono text-gray-800">{data.robot.vin}</span>
+            VIN <span className="font-mono font-medium text-gray-900">{data.robot.vin}</span>
           </span>
           {data.robot.code && <span className="font-mono">{data.robot.code}</span>}
           {data.robot.ip && <span className="font-mono">{data.robot.ip}</span>}
           {data.vinOverride && <span className="text-amber-700">set by hand</span>}
           <button
-            className="text-brand-600 hover:underline"
+            className="font-medium text-brand-600 hover:underline"
             onClick={() => {
               setVin(data.vinOverride ?? '')
               setEditVin(!editVin)
@@ -204,7 +205,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
           </button>
           <span className="flex-1" />
           <button
-            className="inline-flex items-center gap-1 text-brand-600 hover:underline"
+            className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline"
             title="This robot's Error History on a timeline, marked at this dump's collection time"
             onClick={async () => {
               if (settings.activeLocationId !== dump.locationId) {
@@ -219,7 +220,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
       )}
 
       {data?.error && (
-        <div className="mb-1.5 flex gap-1.5 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-700">
+        <div className="mb-2 flex gap-1.5 rounded-[8px] border border-red-500/20 bg-red-500/[0.06] p-2.5 text-[12px] text-red-700">
           <AlertTriangle size={13} className="mt-0.5 shrink-0" />
           <div className="min-w-0 flex-1">
             <div className="selectable">{data.error}</div>
@@ -228,7 +229,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
             )}
             {/Settings|Locations/.test(data.error) && (
               <button
-                className="mt-1 text-brand-600 hover:underline"
+                className="mt-1 font-medium text-brand-600 hover:underline"
                 onClick={() => go({ page: 'locations', locationId: dump.locationId })}
               >
                 Open Locations
@@ -247,7 +248,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
           }}
         >
           <input
-            className={cx(inputCls, 'py-1 font-mono text-xs')}
+            className={cx(inputCls, 'h-7 py-0.5 font-mono text-[12px]')}
             placeholder="Robot VIN as shown in VOS"
             value={vin}
             onChange={(e) => setVin(e.target.value)}
@@ -266,42 +267,35 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
       {data && robot && (
         <>
           {win && (
-            <div className="mb-1.5 flex gap-1">
-              {(
-                [
-                  ['window', `−${hours} h … +${VOS_AFTER_MINUTES} min`, inWindow.length],
-                  ['all', `±${VOS_MARGIN_HOURS} h`, all.length]
-                ] as const
-              ).map(([id, label, n]) => (
-                <button
-                  key={id}
-                  onClick={() => setScope(id)}
-                  className={cx(
-                    'rounded-full border px-2 py-0.5 text-[11px]',
-                    scope === id
-                      ? 'border-brand-400 bg-brand-50 text-brand-700'
-                      : 'border-gray-300 text-gray-600 hover:text-gray-800'
-                  )}
-                  title={
-                    id === 'window'
-                      ? 'Errors active between these times around the collection'
-                      : 'Everything fetched around the collection'
+            <div className="mb-2">
+              <SegmentedControl
+                size="sm"
+                value={scope}
+                onChange={setScope}
+                options={[
+                  {
+                    value: 'window',
+                    label: `−${hours} h … +${VOS_AFTER_MINUTES} min · ${inWindow.length}`,
+                    title: 'Errors active between these times around the collection'
+                  },
+                  {
+                    value: 'all',
+                    label: `±${VOS_MARGIN_HOURS} h · ${all.length}`,
+                    title: 'Everything fetched around the collection'
                   }
-                >
-                  {label} · {n}
-                </button>
-              ))}
+                ]}
+              />
             </div>
           )}
 
           {shown.length === 0 ? (
-            <p className="text-xs text-gray-500">
+            <p className="text-[12px] leading-relaxed text-gray-500">
               {all.length === 0
                 ? `VOS recorded no errors for this robot${collected !== null ? ` from ${msToWall(collected - (hours + VOS_MARGIN_HOURS) * 3600e3)} to ${msToWall(collected + VOS_MARGIN_HOURS * 3600e3)}` : ''}.`
                 : `No errors close to the collection time, but ${all.length} within ±${VOS_MARGIN_HOURS} h. If the VOS clock is in another time zone, look at all of them.`}
             </p>
           ) : (
-            <div className="max-h-80 overflow-y-auto rounded-md border border-gray-200">
+            <div className="max-h-80 overflow-y-auto rounded-[8px] border border-black/[0.08] bg-canvas/50">
               {shown.map((f, i) => (
                 <div key={faultKey(f)}>
                   {i === markerAt && <CollectedMarker time={dump.collectedAt} />}
@@ -320,38 +314,38 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
           )}
 
           {total > shown.length && (
-            <p className="mt-1 text-[11px] text-gray-500">
+            <p className="mt-1.5 text-[11px] text-gray-500 tabular-nums">
               Showing the newest {shown.length} of {total}.
             </p>
           )}
           {data.truncated && (
-            <p className="mt-1 text-[11px] text-amber-700">
+            <p className="mt-1.5 text-[11px] text-amber-700">
               VOS has more newer errors than the app pages through; the oldest part of the range may
               be missing.
             </p>
           )}
 
-          <div className="mt-2 flex items-center gap-2">
+          <div className="mt-2.5 flex items-center gap-2">
             {pickedFaults.length > 0 ? (
               <>
                 <Button
                   size="sm"
                   variant="primary"
-                  icon={<Play size={12} />}
+                  icon={<Play size={11} />}
                   onClick={analyzePicked}
                 >
                   Analyze {pickedFaults.length} selected
                 </Button>
                 <button
-                  className="text-xs text-gray-500 hover:text-gray-700"
+                  className="text-[11.5px] font-medium text-gray-500 hover:text-gray-800"
                   onClick={() => setPicked(new Set())}
                 >
-                  clear
+                  Clear
                 </button>
               </>
             ) : (
               shown.length > 0 && (
-                <span className="text-[11px] text-gray-500">
+                <span className="text-[11px] leading-snug text-gray-500">
                   Select errors to start an analysis about them. Errors close to the collection are
                   given to every analysis of this dump.
                 </span>
@@ -362,12 +356,12 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
       )}
 
       {data && (
-        <div className="mt-1.5 flex items-center gap-2 text-[11px] text-gray-500">
+        <div className="mt-2 flex items-center gap-2 border-t border-black/[0.06] pt-2 text-[11px] text-gray-400 tabular-nums">
           <span>Fetched {timeAgo(data.fetchedAt)}</span>
           {data.total !== undefined && <span>· {data.total} in VOS overall</span>}
           {data.robot && !data.error && (
             <button
-              className="ml-auto inline-flex items-center gap-1 hover:text-gray-700"
+              className="ml-auto inline-flex items-center gap-1 text-gray-500 hover:text-gray-800"
               title="Open the first page of VOS's answer, to check what the app read"
               onClick={() => api.openVosRaw(dump.id)}
             >
@@ -382,10 +376,10 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
 
 function CollectedMarker({ time }: { time?: string }): React.JSX.Element {
   return (
-    <div className="flex items-center gap-2 bg-brand-50 px-2 py-0.5 text-[11px] text-brand-600">
-      <span className="h-px flex-1 bg-brand-200" />
+    <div className="flex items-center gap-2 bg-brand-500/[0.1] px-2.5 py-0.5 text-[10.5px] font-medium text-brand-700 tabular-nums">
+      <span className="h-px flex-1 bg-brand-500/25" />
       dump collected {time?.slice(11)}
-      <span className="h-px flex-1 bg-brand-200" />
+      <span className="h-px flex-1 bg-brand-500/25" />
     </div>
   )
 }
@@ -409,8 +403,8 @@ function FaultRow({
   return (
     <label
       className={cx(
-        'flex cursor-pointer items-start gap-2 border-t border-gray-200 px-2 py-1.5 first:border-t-0',
-        picked ? 'bg-brand-50' : 'hover:bg-gray-100'
+        'flex cursor-pointer items-start gap-2 border-t border-black/[0.06] px-2.5 py-1.5 transition-colors first:border-t-0',
+        picked ? 'bg-brand-500/[0.11]' : 'bg-white hover:bg-black/[0.03]'
       )}
       title={[
         `${f.startTime ?? '?'}${f.endTime ? ` → ${f.endTime}` : ''}`,
@@ -422,27 +416,34 @@ function FaultRow({
     >
       <input type="checkbox" className="mt-[3px] shrink-0" checked={picked} onChange={onToggle} />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2 text-xs">
-          <span className="font-mono text-gray-600">{shortTime(f.startTime, day)}</span>
-          <span className="truncate font-mono text-gray-800">{f.code || '—'}</span>
+        <div className="flex items-center gap-1.5 text-[12px]">
+          <span className="font-mono text-gray-500 tabular-nums">
+            {shortTime(f.startTime, day)}
+          </span>
+          <span className="truncate font-mono font-medium text-gray-900">{f.code || '—'}</span>
           <span className="flex-1" />
           {f.level && (
-            <span className="rounded bg-gray-100 px-1 text-[10px] text-gray-700">
+            <span className="rounded-full bg-black/[0.05] px-1.5 py-[1px] text-[10px] font-medium text-gray-600">
               {/^\d+$/.test(f.level) ? `L${f.level}` : f.level}
             </span>
           )}
           {state && (
-            <span className={cx('text-[10px]', f.state === 1 ? 'text-red-600' : 'text-gray-500')}>
+            <span
+              className={cx(
+                'text-[10.5px] font-medium',
+                f.state === 1 ? 'text-red-600' : 'text-gray-400'
+              )}
+            >
               {state}
             </span>
           )}
           <ErrorLogButton robot={robot} fault={f} locationId={locationId} compact />
         </div>
         {(f.desc || f.duration) && (
-          <div className="flex gap-2 text-[11px] text-gray-500">
+          <div className="mt-0.5 flex gap-2 text-[11px] text-gray-500">
             <span className="truncate">{f.desc}</span>
             <span className="flex-1" />
-            {f.duration && <span className="shrink-0">{f.duration}</span>}
+            {f.duration && <span className="shrink-0 tabular-nums">{f.duration}</span>}
           </div>
         )}
       </div>

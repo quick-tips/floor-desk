@@ -36,7 +36,7 @@ import type {
   VosRobotLogResult,
   VosStatus,
   VosTestResult
-} from './types'
+} from "./types";
 
 /** The API exposed to the renderer as `window.api` (see src/preload/index.ts). */
 export interface RlaApi {

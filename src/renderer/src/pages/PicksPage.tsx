@@ -111,8 +111,8 @@ function useAnimatedCount(target: number, active: boolean): number {
 }
 
 const CHART_LIGHT_THEME = {
-  text: '#4f534d',
-  grid: '#e9eae5',
+  text: '#6e6e73',
+  grid: 'rgba(0, 0, 0, 0.06)',
   fontSize: 11.5
 }
 
@@ -122,23 +122,29 @@ export default function PicksPage(): React.JSX.Element {
 
   if (!settings) {
     return (
-      <Empty icon={<Loader2 size={36} className="animate-spin" />} title="Loading Quicktron Picks…" />
+      <Empty
+        icon={<Loader2 size={28} className="animate-spin" />}
+        title="Loading Quicktron Picks…"
+      />
     )
   }
 
   if (settings.activeLocationId === ALL_LOCATIONS) {
     return (
-      <Empty icon={<MapPin size={40} />} title="Choose a location for Quicktron Picks">
+      <Empty
+        icon={<MapPin size={30} strokeWidth={1.6} />}
+        title="Choose a location for Quicktron Picks"
+      >
         Quicktron Picks shows one warehouse at a time. Pick a location to view its live dashboard.
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           {settings.locations.map((loc) => (
             <Button
               key={loc.id}
-              icon={<MapPin size={14} />}
+              icon={<MapPin size={13} />}
               onClick={() => void api.setActiveLocation(loc.id)}
             >
               <span>{loc.name}</span>
-              <span className="font-mono text-xs text-gray-500">
+              <span className="font-mono text-[11.5px] text-gray-400">
                 {loc.picksServer.trim() || 'not set up'}
               </span>
             </Button>
@@ -152,7 +158,7 @@ export default function PicksPage(): React.JSX.Element {
   if (!activeLoc || !activeLoc.picksServer.trim()) {
     return (
       <Empty
-        icon={<BarChart3 size={40} />}
+        icon={<BarChart3 size={30} strokeWidth={1.6} />}
         title={
           activeLoc
             ? `Quicktron Picks is disabled for ${activeLoc.name}`
@@ -164,7 +170,8 @@ export default function PicksPage(): React.JSX.Element {
         inventory, picks, Floor screen, and Big TV views.
         <div className="mt-3">
           <Button
-            icon={<SettingsIcon size={14} />}
+            variant="primary"
+            icon={<SettingsIcon size={13} />}
             onClick={() => go({ page: 'locations', locationId: activeLoc?.id })}
           >
             Set up Quicktron Picks
@@ -174,7 +181,13 @@ export default function PicksPage(): React.JSX.Element {
     )
   }
 
-  return <PicksView key={`${activeLoc.id}|${activeLoc.picksServer}`} location={activeLoc} settings={settings} />
+  return (
+    <PicksView
+      key={`${activeLoc.id}|${activeLoc.picksServer}`}
+      location={activeLoc}
+      settings={settings}
+    />
+  )
 }
 
 function PicksView({
@@ -343,7 +356,7 @@ function PicksView({
 
   if (loading && !data) {
     return (
-      <Empty icon={<Loader2 size={36} className="animate-spin" />} title="Loading Quicktron Picks…">
+      <Empty icon={<Loader2 size={28} className="animate-spin" />} title="Loading Quicktron Picks…">
         Fetching live inventory and pick counts…
       </Empty>
     )
@@ -351,14 +364,14 @@ function PicksView({
 
   if (!data || !model) {
     return (
-      <Empty icon={<BarChart3 size={40} />} title="Can't reach Quicktron Picks">
+      <Empty icon={<BarChart3 size={30} strokeWidth={1.6} />} title="Can't reach Quicktron Picks">
         <span className="selectable">{res?.error ?? 'No response from the Picks server.'}</span>
         <div className="mt-3 flex justify-center gap-2">
-          <Button icon={<RefreshCw size={14} />} onClick={() => void fetchPicks(true)}>
+          <Button icon={<RefreshCw size={13} />} onClick={() => void fetchPicks(true)}>
             Retry
           </Button>
           <Button
-            icon={<SettingsIcon size={14} />}
+            icon={<SettingsIcon size={13} />}
             onClick={() => go({ page: 'locations', locationId })}
           >
             Location settings
@@ -573,7 +586,7 @@ function OfficeDashboard({
     d === today ? 'Today' : `${withOff || manyDaily ? '' : `${DOW[dayOf(d)]} `}${shortDay(d)}`
   )
   const dailyColors = filteredDaily.map(([d]) =>
-    d === today ? '#4a3aa7' : isOff(d) ? '#c9c5e3' : '#4a3aa7'
+    d === today ? '#5856d6' : isOff(d) ? '#c7c7eb' : '#5856d6'
   )
 
   // ---- Hourly chart & comparison
@@ -868,7 +881,7 @@ function OfficeDashboard({
             refLine={{
               label: 'Sun–Thu average',
               values: filteredDaily.map(() => Math.round(avg.avg)),
-              color: '#4f534d',
+              color: '#86868b',
               width: 1.5,
               dash: [5, 4]
             }}
@@ -1066,25 +1079,25 @@ function OfficeDashboard({
                     {
                       label: dayShortLbl(effHourDay),
                       values: hArr.slice(hrA, hrB + 1),
-                      color: '#4a3aa7',
+                      color: '#5856d6',
                       maxBarThickness: 16,
-                      topRadius: 3
+                      topRadius: 4
                     },
                     {
                       label: dayShortLbl(effCmpDay),
                       values: chArr.slice(hrA, hrB + 1),
-                      color: '#1b8f7c',
+                      color: '#00a396',
                       maxBarThickness: 16,
-                      topRadius: 3
+                      topRadius: 4
                     }
                   ]
                 : [
                     {
                       label: dayShortLbl(effHourDay),
                       values: hArr.slice(hrA, hrB + 1),
-                      color: '#4a3aa7',
+                      color: '#5856d6',
                       maxBarThickness: 28,
-                      topRadius: 3
+                      topRadius: 4
                     }
                   ]
             }
@@ -1094,12 +1107,12 @@ function OfficeDashboard({
             tooltipLines={(i) => {
               const v1 = hArr[hrA + i] || 0
               if (!effCmpDay || !chArr) {
-                return [{ color: '#4a3aa7', text: `${dayShortLbl(effHourDay)}: ${fmt(v1)} picks` }]
+                return [{ color: '#5856d6', text: `${dayShortLbl(effHourDay)}: ${fmt(v1)} picks` }]
               }
               const v2 = chArr[hrA + i] || 0
               return [
-                { color: '#4a3aa7', text: `${dayShortLbl(effHourDay)}: ${fmt(v1)} picks` },
-                { color: '#1b8f7c', text: `${dayShortLbl(effCmpDay)}: ${fmt(v2)} picks` }
+                { color: '#5856d6', text: `${dayShortLbl(effHourDay)}: ${fmt(v1)} picks` },
+                { color: '#00a396', text: `${dayShortLbl(effCmpDay)}: ${fmt(v2)} picks` }
               ]
             }}
             tooltipFooter={
@@ -1385,16 +1398,16 @@ function ShelfBinDetailRow({
                 {
                   label: 'Shelves',
                   values: sh.slice(a, b + 1),
-                  color: '#eb6834',
+                  color: '#f56c00',
                   maxBarThickness: stacked ? 28 : 16,
-                  topRadius: stacked ? 0 : 3
+                  topRadius: stacked ? 0 : 4
                 },
                 {
                   label: 'Bins',
                   values: bn.slice(a, b + 1),
-                  color: '#2a78d6',
+                  color: '#007aff',
                   maxBarThickness: stacked ? 28 : 16,
-                  topRadius: stacked ? 0 : 3
+                  topRadius: stacked ? 0 : 4
                 }
               ]}
               stacked={stacked}
@@ -1402,8 +1415,8 @@ function ShelfBinDetailRow({
               theme={CHART_LIGHT_THEME}
               ariaLabel={`Shelf and bin picks per hour on ${day}`}
               tooltipLines={(i) => [
-                { color: '#eb6834', text: `Shelves: ${fmt(sh[a + i] || 0)}` },
-                { color: '#2a78d6', text: `Bins: ${fmt(bn[a + i] || 0)}` }
+                { color: '#f56c00', text: `Shelves: ${fmt(sh[a + i] || 0)}` },
+                { color: '#007aff', text: `Bins: ${fmt(bn[a + i] || 0)}` }
               ]}
               tooltipFooter={(i) => {
                 const sv = sh[a + i] || 0

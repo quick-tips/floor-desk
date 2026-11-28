@@ -160,7 +160,7 @@ export function ReportPane({
 
   if (report === null) {
     return (
-      <Empty icon={<FileText size={36} />} title="No report yet">
+      <Empty icon={<FileText size={30} strokeWidth={1.6} />} title="No report yet">
         The agent writes <code>report.md</code>
         {origLang ? ` (in ${origLang.label})` : ''} in its workspace when it reaches a conclusion.
         You can also ask it to in a follow-up.
@@ -174,10 +174,10 @@ export function ReportPane({
   const hasTabs = state.items.length > 0 || !!state.running
 
   return (
-    <>
-      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+    <div className="space-y-3.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         {hasTabs ? (
-          <>
+          <div className="inline-flex flex-wrap items-center rounded-[8px] bg-black/[0.06] p-[2px]">
             <LangPill
               active={!view}
               onClick={() => choose('')}
@@ -200,7 +200,7 @@ export function ReportPane({
                       : `${reportLanguageOptionText(t)} — translated ${timeAgo(t.translatedAt)}`
                   }
                 >
-                  {spinning && <Loader2 size={11} className="animate-spin" />}
+                  {spinning && <Loader2 size={11} className="animate-spin text-brand-500" />}
                   {t.label}
                   {t.stale && !spinning && (
                     <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
@@ -213,15 +213,15 @@ export function ReportPane({
                 active={view === state.running.code}
                 onClick={() => choose(state.running!.code)}
               >
-                <Loader2 size={11} className="animate-spin" />
+                <Loader2 size={11} className="animate-spin text-brand-500" />
                 {state.running.label}
               </LangPill>
             )}
-          </>
+          </div>
         ) : (
           origLang && (
             <span
-              className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700"
+              className="inline-flex items-center gap-1.5 rounded-full border border-brand-500/20 bg-brand-500/[0.08] px-2.5 py-1 text-[12px] font-medium text-brand-700"
               title={`Generated in ${reportLanguageOptionText(origLang)}`}
             >
               <Languages size={12} />
@@ -230,10 +230,10 @@ export function ReportPane({
           )
         )}
         <div className="inline-flex items-center gap-1.5">
-          {!hasTabs && !origLang && <Languages size={15} className="text-gray-500" />}
+          {!hasTabs && !origLang && <Languages size={14} className="text-gray-400" />}
           <select
             aria-label="Translate report to language"
-            className={cx(inputBase, 'py-1 text-xs')}
+            className={cx(inputBase, 'h-7 py-0.5 text-[12px]')}
             value=""
             disabled={busy}
             onChange={(e) => void pickTarget(e.target.value)}
@@ -257,13 +257,13 @@ export function ReportPane({
         <div className="flex-1" />
         {current && !runningHere && (
           <>
-            <span className="text-xs text-gray-500">
+            <span className="text-[11.5px] text-gray-400 tabular-nums">
               translated {timeAgo(current.translatedAt)}
             </span>
             <Button
               size="sm"
               variant="ghost"
-              icon={<RefreshCw size={13} />}
+              icon={<RefreshCw size={12} />}
               disabled={busy}
               onClick={() => void start(current)}
               title="Translate the current report again"
@@ -273,6 +273,7 @@ export function ReportPane({
             <Button
               size="sm"
               variant="ghost"
+              className="text-gray-500 hover:text-red-600"
               icon={<Trash2 size={13} />}
               title="Delete this translation"
               onClick={async () => {
@@ -294,15 +295,15 @@ export function ReportPane({
       </div>
 
       {error && (
-        <div className="selectable mb-3 flex gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="selectable flex gap-2 rounded-[10px] border border-red-500/20 bg-red-500/[0.06] px-3.5 py-2.5 text-[13px] text-red-700">
           <AlertTriangle size={15} className="mt-0.5 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {runningHere && (
-        <div className="mb-3 flex items-center gap-2 rounded-md border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-600">
-          <Loader2 size={14} className="animate-spin" />
+        <div className="flex items-center gap-2 rounded-[10px] border border-brand-500/20 bg-brand-500/[0.07] px-3.5 py-2.5 text-[13px] text-brand-700">
+          <Loader2 size={14} className="animate-spin text-brand-500" />
           <span className="flex-1">
             Translating to {viewing?.label}… The {meta.agent === 'agy' ? 'agy' : 'Claude'} agent
             translates outside the conversation.
@@ -310,7 +311,7 @@ export function ReportPane({
           <Button
             size="sm"
             variant="danger"
-            icon={<Square size={12} />}
+            icon={<Square size={11} />}
             onClick={() => api.cancelTranslation(meta.id)}
           >
             Cancel
@@ -319,7 +320,7 @@ export function ReportPane({
       )}
 
       {current?.stale && !runningHere && (
-        <div className="mb-3 flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <div className="flex items-center gap-2 rounded-[10px] border border-amber-500/25 bg-amber-500/[0.08] px-3.5 py-2.5 text-[13px] text-amber-800">
           <AlertTriangle size={14} className="shrink-0" />
           <span className="flex-1">The report changed after this translation was made.</span>
           <Button
@@ -333,22 +334,24 @@ export function ReportPane({
         </div>
       )}
 
-      {!view ? (
-        <Markdown text={report} className="prose-base" />
-      ) : runningHere ? (
-        live ? (
-          <Markdown text={live} className="prose-base" />
+      <div className="mac-card p-6 sm:p-7">
+        {!view ? (
+          <Markdown text={report} className="prose-base" />
+        ) : runningHere ? (
+          live ? (
+            <Markdown text={live} className="prose-base" />
+          ) : (
+            <p className="text-[13px] text-gray-500">Waiting for the agent…</p>
+          )
+        ) : text !== null ? (
+          <Markdown text={text} className="prose-base" />
         ) : (
-          <p className="text-sm text-gray-500">Waiting for the agent…</p>
-        )
-      ) : text !== null ? (
-        <Markdown text={text} className="prose-base" />
-      ) : (
-        <div className="flex items-center gap-2 text-sm text-gray-500">
-          <Loader2 size={14} className="animate-spin" /> Loading…
-        </div>
-      )}
-    </>
+          <div className="flex items-center gap-2 text-[13px] text-gray-500">
+            <Loader2 size={14} className="animate-spin text-brand-500" /> Loading…
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -369,10 +372,10 @@ function LangPill({
       onClick={onClick}
       title={title}
       className={cx(
-        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors',
+        'inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-[background-color,color,box-shadow]',
         active
-          ? 'border-brand-500 bg-brand-50 font-medium text-brand-700'
-          : 'border-gray-300 text-gray-600 hover:text-gray-800'
+          ? 'bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
+          : 'text-gray-600 hover:text-gray-900'
       )}
     >
       {children}

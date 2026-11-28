@@ -29,14 +29,21 @@ export function WindowControls({
   const spanLabel = spans.find(([, s]) => s === span)?.[0] ?? ''
   return (
     <>
-      <div className="flex rounded-md border border-gray-300 p-0.5" role="group">
+      <div
+        className="inline-flex items-center rounded-[8px] bg-black/[0.06] p-[2px]"
+        role="group"
+        aria-label="Time span"
+      >
         {spans.map(([label, s]) => (
           <button
             key={label}
+            type="button"
             onClick={() => onSpan(s)}
             className={cx(
-              'rounded px-2 py-0.5 text-xs tabular-nums',
-              span === s ? 'bg-brand-500 text-white' : 'text-gray-600 hover:text-gray-800'
+              'rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium tabular-nums transition-[background-color,color,box-shadow]',
+              span === s
+                ? 'bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
+                : 'text-gray-600 hover:text-gray-900'
             )}
           >
             {label}
@@ -47,6 +54,7 @@ export function WindowControls({
         <Button
           size="sm"
           variant="ghost"
+          className="px-1.5"
           title={`${spanLabel} earlier`}
           aria-label={`${spanLabel} earlier`}
           icon={<ChevronLeft size={14} />}
@@ -54,7 +62,7 @@ export function WindowControls({
         />
         <input
           type="datetime-local"
-          className={cx(inputBase, 'py-1 text-xs')}
+          className={cx(inputBase, 'h-7 py-0.5 text-[12px] tabular-nums')}
           title="End of the window"
           value={msToWall(end).slice(0, 16).replace(' ', 'T')}
           onChange={(e) => {
@@ -65,13 +73,14 @@ export function WindowControls({
         <Button
           size="sm"
           variant="ghost"
+          className="px-1.5"
           title={`${spanLabel} later`}
           aria-label={`${spanLabel} later`}
           disabled={end >= now}
           icon={<ChevronRight size={14} />}
           onClick={() => onEnd(end + span)}
         />
-        <Button size="sm" variant="ghost" onClick={() => onEnd(wallMsOf(new Date()))}>
+        <Button size="sm" variant="secondary" onClick={() => onEnd(wallMsOf(new Date()))}>
           Now
         </Button>
         {children}

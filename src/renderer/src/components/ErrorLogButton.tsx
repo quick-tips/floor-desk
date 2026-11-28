@@ -81,13 +81,17 @@ export default function ErrorLogButton({
       e.stopPropagation()
       fn()
     }
-  const btn = 'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] whitespace-nowrap'
+  const btn =
+    'inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[11.5px] font-medium whitespace-nowrap transition-colors'
 
   if (s?.status === 'running') {
     const pct = s.total ? Math.min(99, Math.floor((s.got / s.total) * 100)) : null
     return (
-      <span className={cx(btn, 'text-gray-600')} title="Downloading the error log from VOS">
-        <Loader2 size={12} className="animate-spin" />
+      <span
+        className={cx(btn, 'text-gray-500 tabular-nums')}
+        title="Downloading the error log from VOS"
+      >
+        <Loader2 size={12} className="animate-spin text-brand-500" />
         {pct !== null ? `${pct}%` : s.got ? formatBytes(s.got) : compact ? '' : 'Starting…'}
       </span>
     )
@@ -97,13 +101,13 @@ export default function ErrorLogButton({
     return (
       <span className="inline-flex items-center gap-0.5">
         <span
-          className={cx(btn, 'px-0.5 text-green-600')}
+          className={cx(btn, 'px-0.5 text-emerald-600')}
           title={`Saved ${s.file} (${formatBytes(s.bytes)})`}
         >
           <Check size={12} />
         </span>
         <button
-          className={cx(btn, 'text-brand-600 hover:bg-gray-100')}
+          className={cx(btn, 'text-brand-600 hover:bg-brand-500/[0.09]')}
           title={`Show ${s.file} in its folder`}
           onClick={act(() => void api.showItem(s.file))}
         >
@@ -111,7 +115,7 @@ export default function ErrorLogButton({
           {!compact && 'Show'}
         </button>
         <button
-          className={cx(btn, 'text-brand-600 hover:bg-gray-100 disabled:text-gray-500')}
+          className={cx(btn, 'text-brand-600 hover:bg-brand-500/[0.09] disabled:text-gray-400')}
           disabled={s.added}
           title={
             s.added
@@ -135,7 +139,7 @@ export default function ErrorLogButton({
     <button
       className={cx(
         btn,
-        failed ? 'text-red-600 hover:bg-red-50' : 'text-brand-600 hover:bg-gray-100'
+        failed ? 'text-red-600 hover:bg-red-500/[0.09]' : 'text-brand-600 hover:bg-brand-500/[0.09]'
       )}
       title={failed ? `${s.error}\n\nClick to try again.` : TIP}
       onClick={act(() => void start(robot, fault, locationId))}
@@ -148,7 +152,7 @@ export default function ErrorLogButton({
   return (
     <span className="inline-flex min-w-0 items-center gap-1">
       {button}
-      <span className="max-w-56 truncate text-[11px] text-red-600 selectable" title={s.error}>
+      <span className="selectable max-w-56 truncate text-[11px] text-red-600" title={s.error}>
         {s.error}
       </span>
     </span>

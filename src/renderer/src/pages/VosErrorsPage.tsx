@@ -39,8 +39,8 @@ import ErrorTimeline, {
   COLOR_CLEARED,
   TimelineLegend
 } from '../components/ErrorTimeline'
-import { Button, Empty } from '../components/ui'
-import { cx, inputBase, inputCls } from '../lib/cls'
+import { Button, Empty, SegmentedControl } from '../components/ui'
+import { cx, inputBase, searchInputCls } from '../lib/cls'
 import { activeLocationOf, api, useAutoRefresh, useSettings } from '../lib/hooks'
 import { useNav } from '../lib/nav'
 import { logsRobotOf } from '../lib/robot'
@@ -52,8 +52,8 @@ const ipcError = (e: unknown): string =>
   )
 
 const STATUS: Record<number, [string, string]> = {
-  0: ['offline', 'bg-gray-400'],
-  1: ['online', 'bg-green-500'],
+  0: ['offline', 'bg-gray-300'],
+  1: ['online', 'bg-emerald-500'],
   2: ['under repair', 'bg-amber-500']
 }
 
@@ -116,23 +116,23 @@ export default function VosErrorsPage({
 
   if (!settings) {
     return (
-      <Empty icon={<Loader2 size={32} className="animate-spin" />} title="Loading VOS errors…" />
+      <Empty icon={<Loader2 size={28} className="animate-spin" />} title="Loading VOS errors…" />
     )
   }
 
   if (isAll) {
     return (
-      <Empty icon={<MapPin size={40} />} title="Choose a location for VOS errors">
+      <Empty icon={<MapPin size={30} strokeWidth={1.6} />} title="Choose a location for VOS errors">
         VOS connects to one site at a time. Pick a location to browse its robots and Error History.
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           {settings.locations.map((loc) => (
             <Button
               key={loc.id}
-              icon={<MapPin size={14} />}
+              icon={<MapPin size={13} />}
               onClick={() => void api.setActiveLocation(loc.id)}
             >
               <span>{loc.name}</span>
-              <span className="font-mono text-xs text-gray-500">
+              <span className="font-mono text-[11.5px] text-gray-400">
                 {loc.vosServer.trim() || 'not set up'}
               </span>
             </Button>
@@ -145,14 +145,15 @@ export default function VosErrorsPage({
   if (!activeLoc || !activeLoc.vosServer.trim()) {
     return (
       <Empty
-        icon={<History size={40} />}
+        icon={<History size={30} strokeWidth={1.6} />}
         title={activeLoc ? `VOS is not connected for ${activeLoc.name}` : 'VOS is not connected'}
       >
         Connect VOS (Vehicle Operation Suit) in Locations to browse robots&apos; Error History and
         download their error logs.
         <div className="mt-3">
           <Button
-            icon={<SettingsIcon size={14} />}
+            variant="primary"
+            icon={<SettingsIcon size={13} />}
             onClick={() => go({ page: 'locations', locationId: activeLoc?.id })}
           >
             Set up VOS
@@ -165,7 +166,7 @@ export default function VosErrorsPage({
   const locationId = activeLoc.id
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full bg-white">
       <RobotPicker
         locationId={locationId}
         locationName={settings.locations.length > 1 ? activeLoc.name : undefined}
@@ -176,7 +177,7 @@ export default function VosErrorsPage({
         onFleet={() => setSel({ kind: 'fleet' })}
         onSelect={(robot) => setSel({ kind: 'robot', robot })}
       />
-      <section className="flex min-w-0 flex-1 flex-col">
+      <section className="flex min-w-0 flex-1 flex-col bg-white">
         {sel.kind === 'fleet' ? (
           <FleetEvents
             locationId={locationId}
@@ -254,18 +255,21 @@ function RobotPicker({
   }, [q, reload, locationId])
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-r border-gray-200">
-      <header className="space-y-2 border-b border-gray-200 px-3 py-3">
+    <aside className="flex w-72 shrink-0 flex-col border-r border-black/[0.08] bg-canvas">
+      <header className="app-drag space-y-2.5 border-b border-black/[0.07] bg-canvas/90 px-3.5 py-3 backdrop-blur-xl">
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg font-semibold leading-tight">VOS errors</h1>
+            <h1 className="text-[15px] font-semibold leading-tight tracking-[-0.015em] text-gray-900">
+              VOS errors
+            </h1>
             {locationName && (
-              <div className="truncate text-xs text-gray-500">{locationName}</div>
+              <div className="truncate text-[11.5px] text-gray-500">{locationName}</div>
             )}
           </div>
           <Button
             size="sm"
             variant="ghost"
+            className="h-7 w-7 px-0"
             disabled={busy}
             title="Reload the robot list"
             icon={<RefreshCw size={12} className={busy ? 'animate-spin' : ''} />}
@@ -273,76 +277,105 @@ function RobotPicker({
           />
         </div>
         <div className="relative">
-          <Search size={14} className="absolute left-2.5 top-2.5 text-gray-500" />
+          <Search
+            size={13}
+            className="pointer-events-none absolute left-2.5 top-2.5 text-gray-400"
+          />
           <input
-            className={cx(inputCls, 'pl-8')}
+            className={cx(searchInputCls, 'h-8 py-1')}
             placeholder="IP, robot code or VIN"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
         <button
           onClick={onFleet}
           className={cx(
-            'flex w-full items-center gap-2.5 border-b border-gray-200 px-3 py-2.5 text-left',
-            fleet ? 'bg-brand-50' : 'hover:bg-gray-100'
+            'flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left transition-colors',
+            fleet
+              ? 'bg-brand-500/[0.12] shadow-[inset_0_0_0_0.5px_rgba(245,108,0,0.18)]'
+              : 'hover:bg-black/[0.045]'
           )}
         >
-          <Network size={16} className="shrink-0 text-gray-600" />
+          <span
+            className={cx(
+              'flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px]',
+              fleet ? 'bg-brand-500/15 text-brand-600' : 'bg-black/[0.05] text-gray-500'
+            )}
+          >
+            <Network size={14} />
+          </span>
           <span className="min-w-0">
-            <span className="block text-sm text-gray-800">All robots</span>
-            <span className="block text-[11px] text-gray-500">
+            <span
+              className={cx(
+                'block text-[13px]',
+                fleet ? 'font-semibold text-brand-900' : 'font-medium text-gray-900'
+              )}
+            >
+              All robots
+            </span>
+            <span className="block truncate text-[11px] text-gray-500">
               Event trace: faults, operations, hardware
             </span>
           </span>
         </button>
+
+        <div className="my-1.5 border-t border-black/[0.06]" />
+
         {error && (
-          <div className="m-2 flex gap-1.5 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-700 selectable">
+          <div className="selectable flex gap-1.5 rounded-[8px] border border-red-500/20 bg-red-500/[0.06] p-2.5 text-[12px] text-red-700">
             <AlertTriangle size={13} className="mt-0.5 shrink-0" />
             {error}
           </div>
         )}
         {robots === null && busy && (
-          <p className="flex items-center gap-1.5 p-3 text-xs text-gray-500">
-            <Loader2 size={12} className="animate-spin" /> Loading robots from VOS…
+          <p className="flex items-center gap-1.5 p-2.5 text-[12px] text-gray-500">
+            <Loader2 size={12} className="animate-spin text-brand-500" /> Loading robots from VOS…
           </p>
         )}
         {robots?.length === 0 && (
-          <p className="p-3 text-xs text-gray-500">No robot in VOS matches “{q}”.</p>
+          <p className="p-2.5 text-[12px] text-gray-500">No robot in VOS matches “{q}”.</p>
         )}
         {robots?.map((r) => {
           const [statusLabel, dot] = STATUS[r.status ?? -1] ?? ['', '']
+          const isSelected = selected?.vin === r.vin
           return (
             <button
               key={r.vin}
               onClick={() => onSelect(r)}
               className={cx(
-                'block w-full border-b border-gray-200 px-3 py-2 text-left',
-                selected?.vin === r.vin ? 'bg-brand-50' : 'hover:bg-gray-100'
+                'block w-full rounded-[8px] px-2.5 py-2 text-left transition-colors',
+                isSelected
+                  ? 'bg-brand-500/[0.12] shadow-[inset_0_0_0_0.5px_rgba(245,108,0,0.18)]'
+                  : 'hover:bg-black/[0.045]'
               )}
             >
-              <div className="flex items-center gap-2 text-sm">
+              <div className="flex items-center gap-2 text-[13px]">
                 {dot && (
-                  <span
-                    className={cx('h-1.5 w-1.5 shrink-0 rounded-full', dot)}
-                    title={statusLabel}
-                  />
+                  <span className={cx('h-2 w-2 shrink-0 rounded-full', dot)} title={statusLabel} />
                 )}
-                <span className="truncate font-mono text-gray-800">{r.code || r.vin}</span>
+                <span
+                  className={cx(
+                    'truncate font-mono text-[12.5px]',
+                    isSelected ? 'font-semibold text-brand-900' : 'font-medium text-gray-900'
+                  )}
+                >
+                  {r.code || r.vin}
+                </span>
                 <span className="flex-1" />
-                {r.type && <span className="truncate text-[11px] text-gray-500">{r.type}</span>}
+                {r.type && <span className="truncate text-[11px] text-gray-400">{r.type}</span>}
               </div>
-              <div className="flex gap-2 font-mono text-[11px] text-gray-500">
+              <div className="mt-0.5 flex gap-2 pl-4 font-mono text-[11px] text-gray-500">
                 {r.ip && <span>{r.ip}</span>}
-                {r.code && <span className="truncate">{r.vin}</span>}
+                {r.code && <span className="truncate text-gray-400">{r.vin}</span>}
               </div>
             </button>
           )
         })}
         {robots && robots.length >= 100 && (
-          <p className="p-3 text-[11px] text-gray-500">
+          <p className="p-2.5 text-[11px] text-gray-400">
             Showing the first 100. Search to narrow the list.
           </p>
         )}
@@ -465,17 +498,20 @@ function FleetEvents({
 
   return (
     <>
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 px-4 py-3">
+      <header className="app-drag flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-2 border-b border-black/[0.08] bg-white/90 px-4 py-2.5 backdrop-blur-xl">
         <div className="min-w-0">
-          <div className="text-sm text-gray-800">All robots</div>
-          <div className="text-[11px] text-gray-500">
+          <div className="text-[14.5px] font-semibold tracking-[-0.015em] text-gray-900">
+            All robots
+          </div>
+          <div className="text-[11.5px] text-gray-500">
             Faults, VOS operations and hardware events (e-stop, safety bumper, buttons) on one
             timeline, as VOS&apos;s Statistical Report → Event Trace
           </div>
         </div>
         <div className="flex-1" />
         <Button
-          icon={<RefreshCw size={15} />}
+          size="sm"
+          icon={<RefreshCw size={13} />}
           onClick={() => {
             const t = wallMsOf(new Date())
             setNow(t)
@@ -487,7 +523,7 @@ function FleetEvents({
         </Button>
       </header>
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 px-4 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-black/[0.07] bg-canvas/60 px-4 py-2">
         <WindowControls
           span={span}
           end={end}
@@ -499,7 +535,7 @@ function FleetEvents({
         {allKinds.length > 0 &&
           (allKinds.length <= 6 ? (
             <div
-              className="flex rounded-md border border-gray-300 p-0.5"
+              className="inline-flex items-center rounded-[8px] bg-black/[0.06] p-[2px]"
               role="group"
               aria-label="Bot kind"
             >
@@ -507,10 +543,10 @@ function FleetEvents({
                 type="button"
                 onClick={() => pickKind('', false)}
                 className={cx(
-                  'rounded px-2 py-0.5 text-xs',
+                  'rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium transition-[background-color,color,box-shadow]',
                   activeKinds.length === 0
-                    ? 'bg-brand-500 text-white'
-                    : 'text-gray-600 hover:text-gray-800'
+                    ? 'bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
+                    : 'text-gray-600 hover:text-gray-900'
                 )}
               >
                 All kinds
@@ -525,19 +561,21 @@ function FleetEvents({
                     title={`${k} (${n} robot${n === 1 ? '' : 's'}) — ${api.platform === 'darwin' ? '⌘-click' : 'Ctrl-click'} to pick several`}
                     onClick={(e) => pickKind(k, e.ctrlKey || e.metaKey)}
                     className={cx(
-                      'flex items-center gap-1 rounded px-2 py-0.5 text-xs tabular-nums',
-                      on ? 'bg-brand-500 text-white' : 'text-gray-600 hover:text-gray-800'
+                      'flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium tabular-nums transition-[background-color,color,box-shadow]',
+                      on
+                        ? 'bg-white text-brand-700 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
+                        : 'text-gray-600 hover:text-gray-900'
                     )}
                   >
                     <span className="font-mono">{k}</span>
-                    <span className={on ? 'text-white/80' : 'text-gray-400'}>{n}</span>
+                    <span className={on ? 'text-brand-500' : 'text-gray-400'}>{n}</span>
                   </button>
                 )
               })}
             </div>
           ) : (
             <select
-              className={cx(inputBase, 'max-w-40 py-1 text-xs')}
+              className={cx(inputBase, 'h-7 max-w-40 py-0.5 text-[12px]')}
               value={activeKinds[0] ?? ''}
               title="Bot kind"
               onChange={(e) => pickKind(e.target.value, false)}
@@ -551,7 +589,7 @@ function FleetEvents({
             </select>
           ))}
         <select
-          className={cx(inputBase, 'max-w-40 py-1 text-xs')}
+          className={cx(inputBase, 'h-7 max-w-40 py-0.5 text-[12px]')}
           value={effType}
           title="Robot primary category"
           onChange={(e) => {
@@ -568,7 +606,7 @@ function FleetEvents({
           ))}
         </select>
         <select
-          className={cx(inputBase, 'max-w-40 py-1 text-xs')}
+          className={cx(inputBase, 'h-7 max-w-40 py-0.5 text-[12px]')}
           value={effSubType}
           title="Robot secondary category"
           onChange={(e) => {
@@ -584,7 +622,7 @@ function FleetEvents({
           ))}
         </select>
         <select
-          className={cx(inputBase, 'max-w-52 py-1 text-xs')}
+          className={cx(inputBase, 'h-7 max-w-52 py-0.5 text-[12px]')}
           value={effIp}
           title="Robot"
           onChange={(e) => setIp(e.target.value)}
@@ -602,7 +640,7 @@ function FleetEvents({
       </div>
 
       {(notice || robotsError) && (
-        <div className="mx-4 mt-3 flex gap-1.5 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-700 selectable">
+        <div className="selectable mx-4 mt-3 flex gap-1.5 rounded-[9px] border border-red-500/20 bg-red-500/[0.06] p-2.5 text-[12px] text-red-700">
           <AlertTriangle size={13} className="mt-0.5 shrink-0" />
           {notice || `Robot list: ${robotsError}`}
         </div>
@@ -628,10 +666,10 @@ const hhmmss = (ms: number): string => msToWall(ms).slice(11, 19)
 
 type View = 'timeline' | 'events' | 'list'
 
-const VIEWS: [View, string, typeof List][] = [
-  ['timeline', 'Timeline', GanttChart],
-  ['events', 'Events', Activity],
-  ['list', 'List', List]
+const VIEWS: { value: View; label: string; icon: React.ReactNode }[] = [
+  { value: 'timeline', label: 'Timeline', icon: <GanttChart size={13} /> },
+  { value: 'events', label: 'Events', icon: <Activity size={13} /> },
+  { value: 'list', label: 'List', icon: <List size={13} /> }
 ]
 
 /**
@@ -720,10 +758,12 @@ function ErrorHistory({
 
   return (
     <>
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 px-4 py-3">
+      <header className="app-drag flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-2 border-b border-black/[0.08] bg-white/90 px-4 py-2.5 backdrop-blur-xl">
         <div className="min-w-0">
-          <div className="font-mono text-sm text-gray-800">{robot.code || robot.vin}</div>
-          <div className="flex gap-2 font-mono text-[11px] text-gray-500 selectable">
+          <div className="font-mono text-[14px] font-semibold text-gray-900">
+            {robot.code || robot.vin}
+          </div>
+          <div className="selectable flex gap-2 font-mono text-[11px] text-gray-500">
             <span>VIN {robot.vin}</span>
             {robot.ip && <span>{robot.ip}</span>}
             {robot.type && <span>{robot.type}</span>}
@@ -731,30 +771,23 @@ function ErrorHistory({
         </div>
         <div className="flex-1" />
         <Button
-          icon={<Download size={15} />}
+          size="sm"
+          icon={<Download size={13} />}
           title={`The robot's own logs around a time you pick (default: ${focus ? `the ${focus.label} time` : 'now'}), as Robot Logs → Download; optionally analyzed as soon as they arrive`}
           onClick={() => setLogs({ at: focus?.at ?? msToWall(wallMsOf(new Date())) })}
         >
           Download logs
         </Button>
-        <div className="flex rounded-md border border-gray-300 p-0.5">
-          {VIEWS.map(([v, label, Icon]) => (
-            <button
-              key={v}
-              onClick={() => setView(v)}
-              className={cx(
-                'flex items-center gap-1.5 rounded px-2 py-1 text-xs',
-                view === v ? 'bg-brand-500 text-white' : 'text-gray-600 hover:text-gray-800'
-              )}
-            >
-              <Icon size={13} />
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          value={view}
+          onChange={setView}
+          options={VIEWS}
+          ariaLabel="Error history view"
+        />
         <Button
+          size="sm"
           disabled={view !== 'events' && busy}
-          icon={<RefreshCw size={15} className={view !== 'events' && busy ? 'animate-spin' : ''} />}
+          icon={<RefreshCw size={13} className={view !== 'events' && busy ? 'animate-spin' : ''} />}
           onClick={() => {
             fresh.current = true
             catchUp()
@@ -766,7 +799,7 @@ function ErrorHistory({
       </header>
 
       {/* one filter row: the time window (all views) and the error search (timeline and list) */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 px-4 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-black/[0.07] bg-canvas/60 px-4 py-2">
         <WindowControls span={span} end={end} now={now} onSpan={setSpan} onEnd={setEnd}>
           {atMs !== null && focus && (
             <Button
@@ -787,9 +820,12 @@ function ErrorHistory({
               setKeyword(search.trim())
             }}
           >
-            <Search size={14} className="absolute left-2.5 top-2 text-gray-500" />
+            <Search
+              size={13}
+              className="pointer-events-none absolute left-2.5 top-2 text-gray-400"
+            />
             <input
-              className={cx(inputCls, 'py-1 pl-8 text-xs')}
+              className={cx(searchInputCls, 'h-7 py-0.5 text-[12px]')}
               placeholder="Search errors (Enter)"
               value={search}
               onChange={(e) => {
@@ -814,22 +850,22 @@ function ErrorHistory({
             onBrowsing={(b) => (browsing.current = b)}
           />
         ) : (
-          <p className="p-4 text-sm text-gray-500">
+          <p className="p-4 text-[13px] text-gray-500">
             VOS lists no IP for this robot, and its event trace is looked up by IP.
           </p>
         )
       ) : (
         <>
           {error && (
-            <div className="mx-4 mt-3 flex gap-1.5 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-700 selectable">
+            <div className="selectable mx-4 mt-3 flex gap-1.5 rounded-[9px] border border-red-500/20 bg-red-500/[0.06] p-2.5 text-[12px] text-red-700">
               <AlertTriangle size={13} className="mt-0.5 shrink-0" />
               {error}
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pb-1 pt-2 text-[11px] text-gray-500">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pb-1 pt-2.5 text-[11.5px] text-gray-500">
             <span className="flex items-center gap-1.5 tabular-nums">
-              {busy && <Loader2 size={11} className="animate-spin" />}
+              {busy && <Loader2 size={11} className="animate-spin text-brand-500" />}
               {data
                 ? `${data.faults.length} error${data.faults.length === 1 ? '' : 's'}`
                 : 'Loading'}{' '}
@@ -841,7 +877,7 @@ function ErrorHistory({
             )}
           </div>
           {data?.truncated && (
-            <p className="px-4 pb-1 text-[11px] text-amber-700">
+            <p className="px-4 pb-1 text-[11.5px] text-amber-700">
               VOS has more newer errors than the app pages through, so the start of this window may
               be missing. Search to narrow it down.
             </p>
@@ -854,12 +890,13 @@ function ErrorHistory({
             )}
           >
             {!data && busy && (
-              <p className="flex items-center gap-1.5 p-4 text-xs text-gray-500">
-                <Loader2 size={12} className="animate-spin" /> Loading Error History from VOS…
+              <p className="flex items-center gap-1.5 p-4 text-[12px] text-gray-500">
+                <Loader2 size={12} className="animate-spin text-brand-500" /> Loading Error History
+                from VOS…
               </p>
             )}
             {data && data.faults.length === 0 && (
-              <p className="p-4 text-sm text-gray-500">
+              <p className="p-4 text-[13px] text-gray-500">
                 {keyword
                   ? `No errors match "${keyword}" in this window.`
                   : 'VOS recorded no errors for this robot in this window.'}{' '}
@@ -935,39 +972,42 @@ function SelectedError({
   const active = f.state === 1 && !f.endTime
   const state = faultStateLabel(f.state)
   return (
-    <footer className="flex items-start gap-3 border-t border-gray-200 bg-gray-50 px-4 py-2 text-xs">
+    <footer className="flex items-start gap-3 border-t border-black/[0.08] bg-canvas/95 px-4 py-2.5 text-[12px] backdrop-blur-md">
       <span
-        className="mt-1 h-2.5 w-4 shrink-0 rounded-[3px]"
+        className="mt-1 h-2.5 w-4 shrink-0 rounded-[4px]"
         style={{ background: active ? COLOR_ACTIVE : COLOR_CLEARED }}
       />
-      <div className="min-w-0 flex-1 selectable">
+      <div className="selectable min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2.5">
-          <span className="font-mono text-gray-800">{f.code || '(no code)'}</span>
+          <span className="font-mono font-semibold text-gray-900">{f.code || '(no code)'}</span>
           <span className="font-mono text-gray-700 tabular-nums">
             {f.startTime?.slice(0, 19) ?? '?'} → {f.endTime?.slice(11, 19) ?? 'still active'}
           </span>
-          {f.duration && <span className="text-gray-600">{f.duration}</span>}
+          {f.duration && <span className="text-gray-500 tabular-nums">{f.duration}</span>}
           {f.level && (
-            <span className="rounded bg-gray-100 px-1 text-[10px] text-gray-700">
+            <span className="rounded-full bg-black/[0.06] px-1.5 py-[1px] text-[10px] font-medium text-gray-700">
               {/^\d+$/.test(f.level) ? `L${f.level}` : f.level}
             </span>
           )}
           {state && (
             <span
-              className={cx('flex items-center gap-1', active ? 'text-red-600' : 'text-gray-500')}
+              className={cx(
+                'flex items-center gap-1 font-medium',
+                active ? 'text-red-600' : 'text-gray-500'
+              )}
             >
               {active && <AlertTriangle size={11} />}
               {state}
             </span>
           )}
-          {f.x && f.y && <span className="text-gray-500">at {`${f.x}, ${f.y}`}</span>}
+          {f.x && f.y && <span className="text-gray-400">at {`${f.x}, ${f.y}`}</span>}
         </div>
-        {f.desc && <div className="text-gray-600">{f.desc}</div>}
+        {f.desc && <div className="mt-0.5 text-gray-600">{f.desc}</div>}
       </div>
       <ErrorLogButton robot={robot} fault={f} locationId={locationId} />
       {f.startTime && (
         <button
-          className="inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] text-brand-600 hover:bg-gray-100"
+          className="inline-flex items-center gap-1 whitespace-nowrap rounded-[6px] px-2 py-1 text-[11.5px] font-medium text-brand-600 transition-colors hover:bg-brand-500/[0.09]"
           title="The robot's own logs around this error's start (as Robot Logs → Download), and analyze them"
           onClick={() => onLogs(f)}
         >
@@ -975,8 +1015,12 @@ function SelectedError({
           Robot logs
         </button>
       )}
-      <button className="text-gray-500 hover:text-gray-800" aria-label="Close" onClick={onClose}>
-        <X size={14} />
+      <button
+        className="flex h-6 w-6 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-black/[0.06] hover:text-gray-800"
+        aria-label="Close"
+        onClick={onClose}
+      >
+        <X size={13} />
       </button>
     </footer>
   )
@@ -992,47 +1036,54 @@ function ErrorTable({
   locationId: string
 }): React.JSX.Element {
   return (
-    <table className="w-full text-xs">
-      <thead className="sticky top-0 bg-gray-100 text-left text-[11px] uppercase tracking-wide text-gray-500">
+    <table className="w-full border-collapse text-[12px]">
+      <thead className="sticky top-0 z-10 border-b border-black/[0.08] bg-[#fafafa]/95 text-left text-[11px] font-semibold text-gray-500 backdrop-blur-md">
         <tr>
-          <th className="px-4 py-2 font-medium">Start</th>
-          <th className="px-2 py-2 font-medium">End</th>
-          <th className="px-2 py-2 font-medium">Code</th>
-          <th className="px-2 py-2 font-medium">Description</th>
-          <th className="px-2 py-2 font-medium">Level</th>
-          <th className="px-2 py-2 font-medium">State</th>
-          <th className="px-2 py-2 font-medium">Duration</th>
-          <th className="px-2 py-2 font-medium">Position</th>
-          <th className="px-2 py-2 font-medium">Error log</th>
+          <th className="px-4 py-2 font-semibold">Start</th>
+          <th className="px-2.5 py-2 font-semibold">End</th>
+          <th className="px-2.5 py-2 font-semibold">Code</th>
+          <th className="px-2.5 py-2 font-semibold">Description</th>
+          <th className="px-2.5 py-2 font-semibold">Level</th>
+          <th className="px-2.5 py-2 font-semibold">State</th>
+          <th className="px-2.5 py-2 font-semibold">Duration</th>
+          <th className="px-2.5 py-2 font-semibold">Position</th>
+          <th className="px-2.5 py-2 font-semibold">Error log</th>
         </tr>
       </thead>
       <tbody className="selectable">
         {faults.map((f, i) => (
           <tr
             key={`${f.logId ?? ''}|${f.code}|${f.startTime}|${i}`}
-            className="border-t border-gray-200 align-top hover:bg-gray-50"
+            className="border-b border-black/[0.045] align-top transition-colors even:bg-black/[0.015] hover:bg-black/[0.04]"
           >
-            <td className="whitespace-nowrap px-4 py-1.5 font-mono text-gray-700">
+            <td className="whitespace-nowrap px-4 py-2 font-mono text-gray-700 tabular-nums">
               {f.startTime?.slice(0, 19) ?? '—'}
             </td>
-            <td className="whitespace-nowrap px-2 py-1.5 font-mono text-gray-500">
+            <td className="whitespace-nowrap px-2.5 py-2 font-mono text-gray-500 tabular-nums">
               {f.endTime?.slice(0, 19) ?? ''}
             </td>
-            <td className="whitespace-nowrap px-2 py-1.5 font-mono text-gray-800">
+            <td className="whitespace-nowrap px-2.5 py-2 font-mono font-medium text-gray-900">
               {f.code || '—'}
             </td>
-            <td className="px-2 py-1.5 text-gray-700">{f.desc}</td>
-            <td className="px-2 py-1.5 text-gray-600">
+            <td className="px-2.5 py-2 text-gray-700">{f.desc}</td>
+            <td className="px-2.5 py-2 text-gray-600">
               {f.level && (/^\d+$/.test(f.level) ? `L${f.level}` : f.level)}
             </td>
-            <td className={cx('px-2 py-1.5', f.state === 1 ? 'text-red-600' : 'text-gray-500')}>
+            <td
+              className={cx(
+                'px-2.5 py-2 font-medium',
+                f.state === 1 ? 'text-red-600' : 'text-gray-500'
+              )}
+            >
               {faultStateLabel(f.state)}
             </td>
-            <td className="whitespace-nowrap px-2 py-1.5 text-gray-600">{f.duration}</td>
-            <td className="whitespace-nowrap px-2 py-1.5 font-mono text-gray-500">
+            <td className="whitespace-nowrap px-2.5 py-2 text-gray-600 tabular-nums">
+              {f.duration}
+            </td>
+            <td className="whitespace-nowrap px-2.5 py-2 font-mono text-gray-500 tabular-nums">
               {f.x && f.y ? `${f.x}, ${f.y}` : ''}
             </td>
-            <td className="px-2 py-1">
+            <td className="px-2.5 py-1.5">
               <ErrorLogButton robot={robot} fault={f} locationId={locationId} />
             </td>
           </tr>

@@ -5,7 +5,7 @@ import { api } from '../lib/hooks'
 import { cx } from '../lib/cls'
 import { Badge, Button, Empty } from './ui'
 
-const AMBER = '#d97706'
+const AMBER = '#ff9f0a'
 
 /**
  * Overview of a skill's scripts/: what each script does and how to call it (from its docstring),
@@ -57,20 +57,20 @@ export function SkillScripts({
 
   if (scripts && scripts.length === 0)
     return (
-      <Empty icon={<FileCode size={36} />} title="No scripts">
+      <Empty icon={<FileCode size={30} strokeWidth={1.6} />} title="No scripts">
         This skill has no Python scripts in scripts/.
       </Empty>
     )
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-gray-200 px-3 py-1.5">
-        <span className="text-xs font-medium text-gray-700">
-          {scripts ? `${scripts.length} scripts` : 'Loading scripts...'}
+    <div className="flex h-full flex-col bg-white">
+      <div className="flex items-center gap-2 border-b border-black/[0.07] bg-[#fafafa] px-4 py-2">
+        <span className="text-[12px] font-semibold text-gray-800">
+          {scripts ? `${scripts.length} scripts` : 'Loading scripts…'}
         </span>
         {changed > 0 && (
           <span
-            className="text-xs text-amber-700"
+            className="text-[11.5px] font-medium text-amber-700"
             title="Uncommitted changes in the skills library's git repository"
           >
             {changed} with uncommitted changes
@@ -82,7 +82,7 @@ export function SkillScripts({
             size="sm"
             variant="primary"
             icon={
-              running ? <Loader2 size={13} className="animate-spin" /> : <ListChecks size={13} />
+              running ? <Loader2 size={12} className="animate-spin" /> : <ListChecks size={12} />
             }
             disabled={running}
             title="Run scripts/selftest.py: the scripts on the worked examples' dumps, checking their key findings (about 10-60 s)"
@@ -94,7 +94,7 @@ export function SkillScripts({
         <Button
           size="sm"
           variant="ghost"
-          icon={<RefreshCw size={13} />}
+          icon={<RefreshCw size={12} />}
           onClick={load}
           title="Reload"
         >
@@ -103,11 +103,14 @@ export function SkillScripts({
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {scripts?.map((s) => (
-          <div key={s.path} className="border-b border-gray-100 px-4 py-2.5 hover:bg-gray-50">
+          <div
+            key={s.path}
+            className="border-b border-black/[0.055] px-4 py-3 transition-colors hover:bg-black/[0.02]"
+          >
             <div className="flex items-center gap-2">
-              <FileCode size={14} className="shrink-0 text-brand-600" />
+              <FileCode size={14} className="shrink-0 text-brand-500" />
               <button
-                className="font-mono text-[13px] font-medium text-gray-800 hover:text-brand-600 hover:underline"
+                className="font-mono text-[13px] font-semibold text-gray-900 hover:text-brand-600 hover:underline"
                 onClick={() => onOpen(s.path)}
                 title={`Open ${s.path} in the editor`}
               >
@@ -120,13 +123,13 @@ export function SkillScripts({
                 </Badge>
               )}
               {unsaved === s.path && <Badge color={AMBER}>unsaved edits</Badge>}
-              <span className="text-[11px] text-gray-400">{s.lines} lines</span>
+              <span className="text-[11px] text-gray-400 tabular-nums">{s.lines} lines</span>
               <span className="flex-1" />
               {!s.module && (
                 <Button
                   size="sm"
                   variant="ghost"
-                  icon={<SquareTerminal size={13} />}
+                  icon={<SquareTerminal size={12} />}
                   disabled={running}
                   onClick={() => start(`${name(s.path)} --help`, s.path, ['--help'])}
                 >
@@ -136,19 +139,21 @@ export function SkillScripts({
               <Button
                 size="sm"
                 variant="ghost"
-                icon={<Pencil size={13} />}
+                icon={<Pencil size={12} />}
                 onClick={() => onOpen(s.path)}
               >
                 Edit
               </Button>
             </div>
-            <p className="mt-1 text-xs text-gray-600">{s.summary || 'No docstring.'}</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-gray-600">
+              {s.summary || 'No docstring.'}
+            </p>
             {s.usage.length > 0 && (
-              <div className="mt-1 space-y-0.5">
+              <div className="mt-1.5 space-y-0.5 rounded-[7px] bg-canvas px-2.5 py-1.5">
                 {s.usage.map((u) => (
                   <code
                     key={u}
-                    className="block truncate font-mono text-[11px] text-gray-500"
+                    className="block truncate font-mono text-[11px] text-gray-600"
                     title={u}
                   >
                     {u}
@@ -160,15 +165,17 @@ export function SkillScripts({
         ))}
       </div>
       {run && (
-        <div className="flex max-h-[45%] min-h-32 flex-col border-t border-gray-300 bg-gray-50">
-          <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
-            <span className="font-medium text-gray-700">{run.title}</span>
-            {running && <span className="text-gray-500">running...</span>}
+        <div className="flex max-h-[45%] min-h-32 flex-col border-t border-black/[0.1] bg-canvas">
+          <div className="flex items-center gap-2 border-b border-black/[0.06] px-4 py-2 text-[12px]">
+            <span className="font-semibold text-gray-900">{run.title}</span>
+            {running && <span className="text-gray-500">running…</span>}
             {run.result && (
               <span
                 className={cx(
-                  'font-medium',
-                  run.result.code === 0 && !run.result.timedOut ? 'text-green-700' : 'text-red-700'
+                  'font-medium tabular-nums',
+                  run.result.code === 0 && !run.result.timedOut
+                    ? 'text-emerald-700'
+                    : 'text-red-700'
                 )}
               >
                 {run.result.timedOut
@@ -183,15 +190,15 @@ export function SkillScripts({
             <span className="flex-1" />
             {!running && (
               <button
-                className="text-gray-500 hover:text-gray-800"
+                className="flex h-6 w-6 items-center justify-center rounded-full text-gray-400 hover:bg-black/[0.06] hover:text-gray-800"
                 title="Close"
                 onClick={() => setRun(null)}
               >
-                <X size={14} />
+                <X size={13} />
               </button>
             )}
           </div>
-          <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words px-3 pb-2 font-mono text-[11px] text-gray-800">
+          <pre className="selectable min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words px-4 py-2.5 font-mono text-[11.5px] text-gray-800">
             {run.error ??
               (run.result
                 ? [

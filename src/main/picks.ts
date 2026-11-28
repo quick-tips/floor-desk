@@ -1,11 +1,11 @@
 // Client for the Quicktron Picks dashboard server (e.g. http://192.168.54.148:7001):
 //   GET  /data.json?t=<ms>   -> PicksData JSON (falls back to parsing `let DATA = ...` from GET /)
 
-import { promises as fsp } from 'fs'
-import { join } from 'path'
-import type { PicksData, PicksResult, PicksTestResult } from '../shared/types'
-import { DEFAULT_LOCATION_ID, getSettings, resolveLocation } from './settings'
-import { nowIso, paths, readJson, writeJson } from './util'
+import { promises as fsp } from "fs";
+import { join } from "path";
+import type { PicksData, PicksResult, PicksTestResult } from "../shared/types";
+import { DEFAULT_LOCATION_ID, getSettings, resolveLocation } from "./settings";
+import { nowIso, paths, readJson, writeJson } from "./util";
 
 const TIMEOUT_MS = 15000
 

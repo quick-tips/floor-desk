@@ -5,7 +5,7 @@
 // converters below treat a wall time as if it were UTC, so differences come out right without
 // involving this machine's time zone.
 
-import type { VosFault } from './types'
+import type { VosFault } from "./types";
 
 /** Minutes after the collection time still counted as "around the collection". */
 export const VOS_AFTER_MINUTES = 10

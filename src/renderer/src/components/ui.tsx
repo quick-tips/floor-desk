@@ -21,14 +21,16 @@ export function Button({
     <button
       {...rest}
       className={cx(
-        'inline-flex items-center gap-1.5 rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap',
-        size === 'sm' ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm',
-        variant === 'primary' && 'bg-brand-500 text-white hover:bg-brand-400',
+        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[7px] font-medium whitespace-nowrap transition-[background-color,border-color,box-shadow,color,filter] active:scale-[0.99] disabled:pointer-events-none disabled:opacity-45',
+        size === 'sm' ? 'h-7 px-2.5 text-[12px]' : 'h-8 px-3 text-[13px]',
+        variant === 'primary' &&
+          'bg-gradient-to-b from-[#ff7d1a] to-[#ec6800] text-white shadow-[0_1px_2px_rgba(236,104,0,0.28),inset_0_0.5px_0_rgba(255,255,255,0.28)] hover:brightness-[1.04] active:brightness-95',
         variant === 'secondary' &&
-          'bg-white text-gray-800 border border-gray-300 hover:border-brand-500 hover:text-brand-600',
-        variant === 'ghost' && 'text-gray-700 hover:bg-gray-100 hover:text-gray-900',
+          'border border-black/[0.11] bg-white text-gray-900 shadow-[0_0.5px_1px_rgba(0,0,0,0.06)] hover:bg-gray-50 active:bg-gray-100',
+        variant === 'ghost' &&
+          'text-gray-600 hover:bg-black/[0.05] hover:text-gray-900 active:bg-black/[0.08]',
         variant === 'danger' &&
-          'bg-white text-red-600 border border-red-300 hover:border-red-500 hover:bg-red-50',
+          'border border-red-500/25 bg-red-500/[0.07] text-red-600 hover:border-red-500/40 hover:bg-red-500/[0.12] active:bg-red-500/[0.16]',
         className
       )}
     >
@@ -50,14 +52,134 @@ export function Badge({
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-1 rounded border px-1.5 py-px text-[11px] font-medium',
-        !color && 'border-gray-300 bg-gray-50 text-gray-700',
+        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-tight',
+        !color && 'border-black/[0.07] bg-black/[0.045] text-gray-700',
         className
       )}
       style={color ? tagStyle(color) : undefined}
     >
       {children}
     </span>
+  )
+}
+
+/** Authentic macOS segmented control (elevated white thumb inside a soft recessed pill track). */
+export function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+  size = 'md',
+  className,
+  ariaLabel
+}: {
+  options: { value: T; label: ReactNode; title?: string; icon?: ReactNode }[]
+  value: T
+  onChange: (value: T) => void
+  size?: 'sm' | 'md'
+  className?: string
+  ariaLabel?: string
+}): React.JSX.Element {
+  return (
+    <div
+      role="tablist"
+      aria-label={ariaLabel}
+      className={cx('inline-flex items-center rounded-[8px] bg-black/[0.06] p-[2px]', className)}
+    >
+      {options.map((opt) => {
+        const active = opt.value === value
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            title={opt.title}
+            onClick={() => onChange(opt.value)}
+            className={cx(
+              'inline-flex items-center justify-center gap-1.5 rounded-[6px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow]',
+              size === 'sm' ? 'px-2 py-0.5 text-[11.5px]' : 'px-2.5 py-1 text-[12px]',
+              active
+                ? 'bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
+                : 'text-gray-600 hover:text-gray-900'
+            )}
+          >
+            {opt.icon}
+            {opt.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Authentic macOS System Settings toggle switch. */
+export function Toggle({
+  checked,
+  onChange,
+  disabled,
+  ariaLabel
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  disabled?: boolean
+  ariaLabel?: string
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cx(
+        'relative inline-flex h-[20px] w-[35px] shrink-0 items-center rounded-full p-[2px] transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-500/25 disabled:cursor-not-allowed disabled:opacity-45',
+        checked
+          ? 'bg-brand-500 shadow-[inset_0_0.5px_1px_rgba(0,0,0,0.12)]'
+          : 'bg-black/[0.15] shadow-[inset_0_0.5px_1px_rgba(0,0,0,0.08)]'
+      )}
+    >
+      <span
+        className={cx(
+          'block h-[16px] w-[16px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.22),0_0_0_0.5px_rgba(0,0,0,0.04)] transition-transform duration-150',
+          checked ? 'translate-x-[15px]' : 'translate-x-0'
+        )}
+      />
+    </button>
+  )
+}
+
+/** System Settings-style grouped inset white card container. */
+export function SettingsCard({
+  title,
+  description,
+  action,
+  children,
+  className
+}: {
+  title?: ReactNode
+  description?: ReactNode
+  action?: ReactNode
+  children: ReactNode
+  className?: string
+}): React.JSX.Element {
+  return (
+    <section className={cx('space-y-2', className)}>
+      {(title || description || action) && (
+        <div className="flex items-end justify-between gap-3 px-1">
+          <div className="min-w-0">
+            {title && (
+              <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-gray-900">
+                {title}
+              </h2>
+            )}
+            {description && <p className="mt-0.5 text-[12px] text-gray-500">{description}</p>}
+          </div>
+          {action && <div className="shrink-0">{action}</div>}
+        </div>
+      )}
+      <div className="mac-card divide-y divide-black/[0.06]">{children}</div>
+    </section>
   )
 }
 
@@ -75,19 +197,17 @@ export function Field({
 }): React.JSX.Element {
   const body = (
     <>
-      <span className="block text-xs font-medium uppercase tracking-wide text-gray-600">
-        {label}
-      </span>
+      <span className="block text-[12px] font-medium text-gray-700">{label}</span>
       {children}
-      {hint && <span className="block text-xs text-gray-500">{hint}</span>}
+      {hint && <span className="block text-[11.5px] leading-snug text-gray-500">{hint}</span>}
     </>
   )
   return group ? (
-    <div role="group" aria-label={label} className="block space-y-1">
+    <div role="group" aria-label={label} className="block space-y-1.5">
       {body}
     </div>
   ) : (
-    <label className="block space-y-1">{body}</label>
+    <label className="block space-y-1.5">{body}</label>
   )
 }
 
@@ -113,29 +233,31 @@ export function Modal({
   }, [onClose])
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-6 backdrop-blur-[3px]"
       onMouseDown={onClose}
     >
       <div
         className={cx(
-          'flex max-h-full w-full flex-col rounded-lg border border-gray-200 bg-white shadow-2xl',
+          'mac-sheet flex max-h-full w-full flex-col overflow-hidden rounded-[14px] bg-white/[0.97] backdrop-blur-2xl',
           width
         )}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3">
-          <h2 className="text-base font-semibold">{title}</h2>
+        <div className="flex items-center justify-between border-b border-black/[0.07] px-5 py-3.5">
+          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">{title}</h2>
           <button
-            className="text-gray-600 hover:text-gray-900"
+            className="flex h-6 w-6 items-center justify-center rounded-full bg-black/[0.05] text-gray-500 transition-colors hover:bg-black/[0.1] hover:text-gray-900"
             onClick={onClose}
             aria-label="Close"
           >
-            <X size={18} />
+            <X size={14} />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {footer && (
-          <div className="flex justify-end gap-2 border-t border-gray-200 px-4 py-3">{footer}</div>
+          <div className="flex items-center justify-end gap-2 border-t border-black/[0.07] bg-gray-50/80 px-5 py-3">
+            {footer}
+          </div>
         )}
       </div>
     </div>
@@ -152,10 +274,16 @@ export function Empty({
   children?: ReactNode
 }): React.JSX.Element {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center text-gray-600">
-      {icon && <div className="text-gray-400">{icon}</div>}
-      <div className="text-sm font-medium text-gray-700">{title}</div>
-      {children && <div className="max-w-md text-sm">{children}</div>}
+    <div className="flex h-full flex-col items-center justify-center gap-2.5 p-8 text-center">
+      {icon && (
+        <div className="mb-1 flex h-14 w-14 items-center justify-center rounded-2xl bg-black/[0.035] text-gray-400">
+          {icon}
+        </div>
+      )}
+      <div className="text-[15px] font-semibold tracking-[-0.015em] text-gray-800">{title}</div>
+      {children && (
+        <div className="max-w-md text-[13px] leading-relaxed text-gray-500">{children}</div>
+      )}
     </div>
   )
 }
@@ -205,7 +333,7 @@ export function PromptProvider({ children }: { children: ReactNode }): React.JSX
           width="max-w-md"
           footer={
             <>
-              <Button variant="ghost" onClick={() => close(null)}>
+              <Button variant="secondary" onClick={() => close(null)}>
                 Cancel
               </Button>
               <Button variant="primary" onClick={() => close(state.value)}>

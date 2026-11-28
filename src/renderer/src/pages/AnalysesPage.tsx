@@ -25,8 +25,8 @@ import {
 } from '../../../shared/types'
 import { Markdown } from '../components/Markdown'
 import { ReportPane } from '../components/ReportPane'
-import { Badge, Button, Empty } from '../components/ui'
-import { cx, inputCls } from '../lib/cls'
+import { Badge, Button, Empty, SegmentedControl } from '../components/ui'
+import { cx, searchInputCls } from '../lib/cls'
 import { usePrompt } from '../lib/prompt'
 import { activeLocationOf, api, useAnalyses, useLibrary, useSettings } from '../lib/hooks'
 import { formatCost, formatDuration, timeAgo } from '../lib/format'
@@ -53,16 +53,11 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
   const isAll = settings?.activeLocationId === ALL_LOCATIONS
   const showLocBadge = isAll && locations.length > 1
   const locById = useMemo(() => new Map(locations.map((l) => [l.id, l])), [locations])
-  const dumpLocMap = useMemo(
-    () => new Map(lib.dumps.map((d) => [d.id, d.locationId])),
-    [lib.dumps]
-  )
+  const dumpLocMap = useMemo(() => new Map(lib.dumps.map((d) => [d.id, d.locationId])), [lib.dumps])
   const locIdOf = (a: AnalysisMeta): string =>
     a.locationId ?? dumpLocMap.get(a.dumpId) ?? defaultLocId
 
-  const locAnalyses = activeLoc
-    ? analyses.filter((a) => locIdOf(a) === activeLoc.id)
-    : analyses
+  const locAnalyses = activeLoc ? analyses.filter((a) => locIdOf(a) === activeLoc.id) : analyses
 
   const needle = q.trim().toLowerCase()
   const filtered = locAnalyses.filter((a) => {
@@ -75,30 +70,33 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
   const selected = locAnalyses.find((a) => a.id === analysisId)
 
   return (
-    <div className="flex h-full">
-      <section className="flex w-80 shrink-0 flex-col border-r border-gray-200">
-        <header className="space-y-2 border-b border-gray-200 p-3">
-          <h1 className="text-lg font-semibold">Analyses</h1>
+    <div className="flex h-full bg-white">
+      <section className="flex w-80 shrink-0 flex-col border-r border-black/[0.08] bg-canvas">
+        <header className="app-drag space-y-2.5 border-b border-black/[0.07] bg-canvas/90 px-3.5 py-3 backdrop-blur-xl">
+          <h1 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">Analyses</h1>
           <div className="relative">
-            <Search size={14} className="absolute left-2.5 top-2.5 text-gray-500" />
+            <Search
+              size={13}
+              className="pointer-events-none absolute left-2.5 top-2.5 text-gray-400"
+            />
             <input
-              className={cx(inputCls, 'pl-8')}
+              className={cx(searchInputCls, 'h-8 py-1')}
               placeholder="Search…"
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
           </div>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
           {filtered.length === 0 && (
-            <div className="space-y-2 p-4 text-sm text-gray-500">
+            <div className="space-y-2 p-3 text-[13px] leading-relaxed text-gray-500">
               <p>
                 {locAnalyses.length === 0 && activeLoc && locations.length > 1
                   ? `No analyses in ${activeLoc.name} yet.`
                   : 'No analyses yet.'}{' '}
                 Open a dump on the{' '}
                 <button
-                  className="text-brand-600 hover:underline"
+                  className="font-medium text-brand-600 hover:underline"
                   onClick={() => go({ page: 'logs' })}
                 >
                   Log dumps
@@ -107,7 +105,7 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
               </p>
               {locAnalyses.length === 0 && activeLoc && analyses.length > 0 && (
                 <button
-                  className="text-xs text-brand-600 hover:underline"
+                  className="text-[12px] font-medium text-brand-600 hover:underline"
                   onClick={() => void api.setActiveLocation(ALL_LOCATIONS)}
                 >
                   Show all {analyses.length} analyses across all locations
@@ -117,33 +115,50 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
           )}
           {filtered.map((a) => {
             const locName = locById.get(locIdOf(a))?.name
+            const isSelected = a.id === analysisId
             return (
               <button
                 key={a.id}
                 onClick={() => go({ page: 'analyses', analysisId: a.id })}
                 className={cx(
-                  'block w-full border-b border-gray-200 px-3 py-2.5 text-left',
-                  a.id === analysisId ? 'bg-brand-50' : 'hover:bg-gray-100'
+                  'block w-full rounded-[9px] px-3 py-2.5 text-left transition-colors',
+                  isSelected
+                    ? 'bg-brand-500/[0.12] shadow-[inset_0_0_0_0.5px_rgba(245,108,0,0.18)]'
+                    : 'hover:bg-black/[0.045]'
                 )}
               >
                 <div className="flex items-center gap-2">
                   <StatusDot status={a.status} />
-                  <span className="flex-1 truncate text-sm text-gray-800">{a.title}</span>
-                  {a.hasReport && <FileText size={13} className="text-green-600" />}
+                  <span
+                    className={cx(
+                      'flex-1 truncate text-[13px]',
+                      isSelected ? 'font-semibold text-brand-900' : 'font-medium text-gray-900'
+                    )}
+                  >
+                    {a.title}
+                  </span>
+                  {a.hasReport && (
+                    <FileText
+                      size={13}
+                      className={isSelected ? 'text-brand-600' : 'text-emerald-600'}
+                    />
+                  )}
                 </div>
-                <div className="mt-0.5 flex items-center gap-2 pl-4 text-xs text-gray-500">
+                <div className="mt-1 flex items-center gap-2 pl-4 text-[11.5px] text-gray-500">
                   <span className="truncate font-mono">{a.dumpName}</span>
                   {showLocBadge && locName && (
                     <Badge className="shrink-0 py-0 text-[10px]">{locName}</Badge>
                   )}
-                  <span className="ml-auto shrink-0">{timeAgo(a.createdAt)}</span>
+                  <span className="ml-auto shrink-0 tabular-nums text-gray-400">
+                    {timeAgo(a.createdAt)}
+                  </span>
                 </div>
               </button>
             )
           })}
         </div>
       </section>
-      <section className="min-w-0 flex-1">
+      <section className="min-w-0 flex-1 bg-white">
         {selected ? (
           <AnalysisView
             key={selected.id}
@@ -151,7 +166,7 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
             locationName={locations.length > 1 ? locById.get(locIdOf(selected))?.name : undefined}
           />
         ) : (
-          <Empty icon={<ScrollText size={40} />} title="Pick an analysis">
+          <Empty icon={<ScrollText size={30} strokeWidth={1.6} />} title="Pick an analysis">
             Or start a new one from a dump on the Log dumps page.
           </Empty>
         )}
@@ -248,13 +263,15 @@ function AnalysisView({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="border-b border-gray-200 px-5 py-3">
+      <header className="app-drag border-b border-black/[0.08] bg-white/90 px-5 py-3.5 backdrop-blur-xl">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <h2 className="truncate text-lg font-semibold">{meta.title}</h2>
+              <h2 className="truncate text-[16px] font-semibold tracking-[-0.015em] text-gray-900">
+                {meta.title}
+              </h2>
               <button
-                className="text-gray-500 hover:text-gray-800"
+                className="rounded-md p-1 text-gray-400 transition-colors hover:bg-black/[0.05] hover:text-gray-800"
                 title="Rename"
                 onClick={async () => {
                   const t = await prompt('Rename analysis', {
@@ -264,13 +281,13 @@ function AnalysisView({
                   if (t) await api.renameAnalysis(meta.id, t)
                 }}
               >
-                <Pencil size={14} />
+                <Pencil size={13} />
               </button>
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-600">
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[12px] text-gray-500">
               <StatusBadge status={meta.status} />
               <button
-                className="font-mono text-brand-600 hover:underline"
+                className="font-mono text-[12px] font-medium text-brand-600 hover:underline"
                 onClick={() => go({ page: 'logs', dumpId: meta.dumpId })}
               >
                 {meta.dumpName}
@@ -280,7 +297,7 @@ function AnalysisView({
               <span>· {AGENT_LABELS[meta.agent ?? 'claude']}</span>
               {meta.skills.map((s) => (
                 <Badge key={s}>
-                  <Sparkles size={10} />
+                  <Sparkles size={10} className="text-brand-500" />
                   {s}
                 </Badge>
               ))}
@@ -289,26 +306,30 @@ function AnalysisView({
               {reportLang && <span>· report: {reportLang.label}</span>}
             </div>
           </div>
-          <div className="flex shrink-0 gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             {running && (
               <Button
+                size="sm"
                 variant="danger"
-                icon={<Square size={14} />}
+                icon={<Square size={12} />}
                 onClick={() => api.stopAnalysis(meta.id)}
               >
                 Stop
               </Button>
             )}
             <Button
-              icon={<FolderOpen size={15} />}
+              size="sm"
+              icon={<FolderOpen size={13} />}
               onClick={() => api.openWorkspace(meta.id)}
               title="Open the agent's working folder"
             >
               Workspace
             </Button>
             <Button
+              size="sm"
               variant="ghost"
-              icon={<Trash2 size={15} />}
+              className="text-gray-500 hover:text-red-600"
+              icon={<Trash2 size={14} />}
               title="Delete analysis"
               onClick={async () => {
                 if (
@@ -325,30 +346,42 @@ function AnalysisView({
             />
           </div>
         </div>
-        <div className="mt-3 flex gap-1">
-          <TabButton
-            active={tab === 'chat'}
-            onClick={() => setTab('chat')}
-            icon={<MessageSquare size={14} />}
-          >
-            Conversation
-          </TabButton>
-          <TabButton
-            active={tab === 'report'}
-            onClick={() => setTab('report')}
-            icon={<FileText size={14} />}
-          >
-            Report{' '}
-            {report !== null && <span className="ml-1 h-1.5 w-1.5 rounded-full bg-green-500" />}
-          </TabButton>
+        <div className="mt-3 flex items-center gap-3">
+          <SegmentedControl
+            value={tab}
+            onChange={setTab}
+            ariaLabel="Analysis view"
+            options={[
+              {
+                value: 'chat',
+                label: 'Conversation',
+                icon: <MessageSquare size={13} />
+              },
+              {
+                value: 'report',
+                icon: <FileText size={13} />,
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    Report
+                    {report !== null && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    )}
+                  </span>
+                )
+              }
+            ]}
+          />
           <div className="flex-1" />
           {meta.agent === 'agy' ? (
-            <div className="self-center text-xs text-gray-500" title="agy does not report a cost">
+            <div
+              className="text-[11.5px] text-gray-400 tabular-nums"
+              title="agy does not report a cost"
+            >
               {meta.turns} turns · {formatDuration(meta.durationMs)}
             </div>
           ) : (
             <div
-              className="self-center text-xs text-gray-500"
+              className="text-[11.5px] text-gray-400 tabular-nums"
               title="Cost as reported by Claude Code (API-equivalent when on a subscription plan)"
             >
               {meta.turns} turns · {formatDuration(meta.durationMs)} · {formatCost(meta.costUsd)}
@@ -361,33 +394,33 @@ function AnalysisView({
         <>
           <div
             ref={scrollRef}
-            className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
+            className="min-h-0 flex-1 overflow-y-auto px-6 py-5"
             onScroll={(e) => {
               const el = e.currentTarget
               stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
             }}
           >
-            <div className="mx-auto max-w-4xl space-y-3">
+            <div className="mx-auto max-w-4xl space-y-3.5">
               {items.map((it) => (
                 <TranscriptRow key={it.key} item={it} />
               ))}
               {running && liveText && (
-                <div className="rounded-lg">
+                <div className="rounded-xl">
                   <Markdown text={liveText} />
                 </div>
               )}
               {running && (
-                <div className="flex items-center gap-2 text-sm text-gray-600">
-                  <Loader2 size={14} className="animate-spin text-brand-600" />
+                <div className="inline-flex items-center gap-2 rounded-full bg-brand-500/[0.08] px-3 py-1.5 text-[12.5px] font-medium text-brand-700">
+                  <Loader2 size={13} className="animate-spin text-brand-500" />
                   {liveTool ? `Calling ${liveTool}…` : liveText ? 'Writing…' : 'Working…'}
                 </div>
               )}
             </div>
           </div>
-          <div className="border-t border-gray-200 px-5 py-3">
-            <div className="mx-auto flex max-w-4xl gap-2">
+          <div className="border-t border-black/[0.07] bg-white/90 px-6 py-3.5 backdrop-blur-xl">
+            <div className="mx-auto flex max-w-4xl items-end gap-2 rounded-[12px] border border-black/[0.12] bg-canvas/55 p-2 shadow-[inset_0_0.5px_1px_rgba(0,0,0,0.03)] transition focus-within:border-brand-500 focus-within:bg-white focus-within:ring-3 focus-within:ring-brand-500/20">
               <textarea
-                className={cx(inputCls, 'h-16 resize-none')}
+                className="h-14 min-w-0 flex-1 resize-none bg-transparent px-2 py-1 text-[13px] text-gray-900 placeholder:text-gray-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                 placeholder={
                   running
                     ? 'The agent is working…'
@@ -404,22 +437,23 @@ function AnalysisView({
                 }}
               />
               <Button
+                size="sm"
                 variant="primary"
-                icon={<Send size={15} />}
+                icon={<Send size={13} />}
                 disabled={running || !draft.trim()}
                 onClick={send}
-                className="self-end"
+                className="mb-0.5 mr-0.5"
               >
                 Send
               </Button>
             </div>
             {sendError && (
-              <p className="mx-auto mt-1 max-w-4xl text-xs text-red-600">{sendError}</p>
+              <p className="mx-auto mt-1.5 max-w-4xl text-[12px] text-red-600">{sendError}</p>
             )}
           </div>
         </>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <div className="min-h-0 flex-1 overflow-y-auto bg-canvas/50 px-6 py-5">
           <div className="mx-auto max-w-4xl">
             <ReportPane meta={meta} report={report} />
           </div>
@@ -429,37 +463,12 @@ function AnalysisView({
   )
 }
 
-function TabButton({
-  active,
-  onClick,
-  icon,
-  children
-}: {
-  active: boolean
-  onClick: () => void
-  icon: React.ReactNode
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <button
-      onClick={onClick}
-      className={cx(
-        'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm',
-        active ? 'bg-brand-50 text-brand-600' : 'text-gray-600 hover:text-gray-800'
-      )}
-    >
-      {icon}
-      {children}
-    </button>
-  )
-}
-
 function StatusBadge({ status }: { status: AnalysisMeta['status'] }): React.JSX.Element {
   const map = {
-    running: ['#1677ff', 'Running'],
-    done: ['#52c41a', 'Done'],
-    error: ['#ff4d4f', 'Error'],
-    stopped: ['#faad14', 'Stopped']
+    running: ['#007aff', 'Running'],
+    done: ['#28cd41', 'Done'],
+    error: ['#ff3b30', 'Error'],
+    stopped: ['#ff9f0a', 'Stopped']
   } as const
   const [color, label] = map[status]
   return <Badge color={color}>{label}</Badge>
@@ -469,16 +478,16 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
   switch (item.kind) {
     case 'user':
       return (
-        <div className="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3">
-          <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-brand-600">
-            You
+        <div className="rounded-[12px] border border-brand-500/20 bg-brand-50/75 px-4 py-3">
+          <div className="mb-1 text-[11px] font-semibold tracking-[0.01em] text-brand-700">You</div>
+          <div className="selectable whitespace-pre-wrap text-[13.5px] leading-relaxed text-gray-900">
+            {item.text}
           </div>
-          <div className="selectable whitespace-pre-wrap text-sm text-gray-800">{item.text}</div>
         </div>
       )
     case 'text':
       return (
-        <div className={cx(item.nested && 'ml-6 border-l border-gray-200 pl-3 opacity-80')}>
+        <div className={cx(item.nested && 'ml-6 border-l-2 border-black/[0.08] pl-3.5 opacity-85')}>
           <Markdown text={item.text} />
         </div>
       )
@@ -486,19 +495,19 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
       return <ToolRow item={item} />
     case 'skill-loaded':
       return (
-        <details className="text-xs text-gray-500">
-          <summary className="flex cursor-pointer items-center gap-1.5">
-            <Sparkles size={12} className="text-brand-600" />
+        <details className="text-[12px] text-gray-500">
+          <summary className="flex cursor-pointer items-center gap-1.5 font-medium hover:text-gray-800">
+            <Sparkles size={12} className="text-brand-500" />
             Skill instructions loaded
           </summary>
-          <pre className="selectable mt-1 max-h-72 overflow-auto whitespace-pre-wrap rounded bg-gray-50 p-2">
+          <pre className="selectable mt-1.5 max-h-72 overflow-auto whitespace-pre-wrap rounded-[9px] border border-black/[0.07] bg-canvas p-2.5 text-[11.5px] text-gray-700">
             {item.text}
           </pre>
         </details>
       )
     case 'init':
       return (
-        <div className="text-xs text-gray-500">
+        <div className="text-[11.5px] text-gray-400">
           Session started · {item.model}
           {item.skills.length > 0 && (
             <>
@@ -513,8 +522,8 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
       return (
         <div
           className={cx(
-            'flex items-center gap-2 text-xs',
-            item.isError ? 'text-red-600' : 'text-gray-500'
+            'flex items-center gap-2 text-[11.5px] tabular-nums',
+            item.isError ? 'text-red-600' : 'text-gray-400'
           )}
         >
           {item.isError && <AlertTriangle size={13} />}
@@ -527,7 +536,7 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
       )
     case 'error':
       return (
-        <div className="selectable flex gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="selectable flex gap-2 rounded-[10px] border border-red-500/20 bg-red-500/[0.06] px-3.5 py-2.5 text-[13px] text-red-700">
           <AlertTriangle size={15} className="mt-0.5 shrink-0" />
           <pre className="whitespace-pre-wrap font-sans">{item.text}</pre>
         </div>
@@ -579,33 +588,33 @@ function ToolRow({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> }):
   return (
     <div
       className={cx(
-        'rounded-md border text-sm',
-        isErr ? 'border-red-200' : 'border-gray-200',
+        'overflow-hidden rounded-[9px] border text-[13px] transition-colors',
+        isErr ? 'border-red-500/25 bg-red-500/[0.03]' : 'border-black/[0.08] bg-canvas/60',
         item.nested && 'ml-6'
       )}
     >
       <button
-        className="flex w-full items-center gap-2 px-3 py-1.5 text-left"
+        className="flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-black/[0.03]"
         onClick={() => setOpen(!open)}
       >
         <ChevronRight
           size={13}
-          className={cx('shrink-0 text-gray-500 transition-transform', open && 'rotate-90')}
+          className={cx('shrink-0 text-gray-400 transition-transform', open && 'rotate-90')}
         />
         <span className={cx('shrink-0', isErr ? 'text-red-500' : 'text-brand-600')}>
           {toolIcon(item.name)}
         </span>
-        <span className="shrink-0 font-medium text-gray-800">{item.name}</span>
-        <span className="min-w-0 flex-1 truncate font-mono text-xs text-gray-600">
+        <span className="shrink-0 font-medium text-gray-900">{item.name}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-gray-500">
           {toolSummary(item.name, item.input)}
         </span>
-        {pending && <Loader2 size={13} className="shrink-0 animate-spin text-gray-500" />}
+        {pending && <Loader2 size={13} className="shrink-0 animate-spin text-brand-500" />}
         {hasImages && <Badge>{item.result!.images.length} image(s)</Badge>}
       </button>
       {hasImages && !open && <ImageStrip result={item.result!} />}
       {open && (
-        <div className="space-y-2 border-t border-gray-200 px-3 py-2">
-          <pre className="selectable max-h-60 overflow-auto whitespace-pre-wrap rounded bg-gray-50 p-2 font-mono text-xs text-gray-700">
+        <div className="space-y-2 border-t border-black/[0.06] bg-white px-3 py-2.5">
+          <pre className="selectable max-h-60 overflow-auto whitespace-pre-wrap rounded-[7px] bg-canvas p-2.5 font-mono text-[11.5px] text-gray-700">
             {JSON.stringify(item.input, null, 2)}
           </pre>
           {item.result && <ResultBody result={item.result} />}
@@ -617,12 +626,12 @@ function ToolRow({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> }):
 
 function ImageStrip({ result }: { result: ToolResult }): React.JSX.Element {
   return (
-    <div className="flex flex-wrap gap-2 px-3 pb-2">
+    <div className="flex flex-wrap gap-2 px-3 pb-2.5">
       {result.images.map((img, i) => (
         <img
           key={i}
           src={`data:${img.mediaType};base64,${img.data}`}
-          className="max-h-48 rounded border border-gray-200"
+          className="max-h-48 rounded-[8px] border border-black/[0.08]"
         />
       ))}
     </div>
@@ -638,14 +647,14 @@ function ResultBody({ result }: { result: ToolResult }): React.JSX.Element {
       {result.text && (
         <pre
           className={cx(
-            'selectable max-h-96 overflow-auto whitespace-pre-wrap rounded bg-gray-50 p-2 font-mono text-xs',
+            'selectable max-h-96 overflow-auto whitespace-pre-wrap rounded-[7px] bg-canvas p-2.5 font-mono text-[11.5px]',
             result.isError ? 'text-red-600' : 'text-gray-600'
           )}
         >
           {text}
           {!full && result.text.length > LIMIT && (
             <button
-              className="mt-1 block text-brand-600 hover:underline"
+              className="mt-1.5 block font-sans font-medium text-brand-600 hover:underline"
               onClick={() => setFull(true)}
             >
               Show all ({result.text.length.toLocaleString()} chars)

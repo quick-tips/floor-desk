@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RlaEventChannel } from '../../../shared/api'
 import {
-  ALL_LOCATIONS,
   type AgentKind,
   type AgentModel,
+  ALL_LOCATIONS,
   type AnalysisMeta,
   type Job,
   type LibraryState,

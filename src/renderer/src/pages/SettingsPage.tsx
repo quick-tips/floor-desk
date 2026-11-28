@@ -10,7 +10,7 @@ import {
   type Settings
 } from '../../../shared/types'
 import { ReportLanguageSelect } from '../components/ReportLanguageSelect'
-import { Button, Field } from '../components/ui'
+import { Button, Field, SegmentedControl, SettingsCard, Toggle } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useAgentModels, useSettings } from '../lib/hooks'
 import { claudeChoices, effortRequired, effortsFor } from '../lib/constants'
@@ -18,7 +18,7 @@ import { useNav } from '../lib/nav'
 
 export default function SettingsPage(): React.JSX.Element {
   const loaded = useSettings()
-  if (!loaded) return <div className="p-6 text-sm text-gray-500">Loading…</div>
+  if (!loaded) return <div className="p-6 text-[13px] text-gray-500">Loading…</div>
   return <SettingsForm initial={loaded} />
 }
 
@@ -84,392 +84,408 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   }
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl space-y-8 p-6">
-        <div className="flex items-center gap-3">
-          <h1 className="flex-1 text-lg font-semibold">Settings</h1>
-          <span className="text-sm text-green-600">{msg}</span>
-          <Button variant="primary" icon={<Save size={15} />} onClick={save}>
-            Save
-          </Button>
-        </div>
+    <div className="flex h-full flex-col bg-canvas">
+      <header className="app-drag sticky top-0 z-10 flex min-h-[52px] items-center gap-3 border-b border-black/[0.08] bg-canvas/85 px-6 py-2.5 backdrop-blur-xl">
+        <h1 className="flex-1 text-[16px] font-semibold tracking-[-0.015em] text-gray-900">
+          Settings
+        </h1>
+        {msg && <span className="text-[12.5px] font-medium text-emerald-600">{msg}</span>}
+        <Button size="sm" variant="primary" icon={<Save size={13} />} onClick={save}>
+          Save
+        </Button>
+      </header>
 
-        <section className="space-y-4">
-          <h2 className="text-sm font-semibold text-gray-800">Agent</h2>
-          <Field
-            group
-            label="Run new analyses with"
-            hint="The other agent can still be picked in New analysis. Follow-ups use the agent the analysis started with."
-          >
-            <div className="flex gap-1.5">
-              {(Object.keys(AGENT_LABELS) as AgentKind[]).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => {
-                    set('agent', k)
-                    if (k === 'agy') setAgyModelsWanted(true)
-                  }}
-                  className={cx(
-                    'rounded-full border px-3 py-1 text-xs',
-                    s.agent === k
-                      ? 'border-brand-500 bg-brand-50 text-brand-700'
-                      : 'border-gray-300 text-gray-600 hover:text-gray-800'
-                  )}
-                >
-                  {AGENT_LABELS[k]}
-                </button>
-              ))}
-            </div>
-          </Field>
-          <Field
-            group
-            label="Default report language"
-            hint="Target language the agent writes report.md in from the start (can be overridden per analysis). Auto follows the prompt and skills."
-          >
-            <ReportLanguageSelect
-              value={s.reportLanguage}
-              onChange={(v) => set('reportLanguage', v)}
-              className="w-64"
-            />
-          </Field>
-          <Field
-            label="Extra instructions for every analysis"
-            hint="Appended to the agent's system prompt across all locations, after the robot type and location notes."
-          >
-            <textarea
-              className={cx(inputCls, 'h-28 resize-y font-mono text-xs')}
-              value={s.extraInstructions}
-              onChange={(e) => set('extraInstructions', e.target.value)}
-              placeholder={
-                'e.g. Always include a table of fault codes with first/last occurrence.\nHighlight any recurring issues from the last 24 hours.'
-              }
-            />
-          </Field>
-        </section>
-
-        <section className="space-y-4">
-          <h2 className="text-sm font-semibold text-gray-800">Claude Code</h2>
-          <AgentPathField
-            kind="claude"
-            label="Claude Code CLI"
-            hint="Analyses run it headless (claude -p) with your existing login: run `claude` once in a terminal to sign in."
-            value={s.claudePath}
-            onSaved={(p) => setS((cur) => ({ ...cur, claudePath: p }))}
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <Field
-              label="Default model"
-              hint={
-                claude.loading
-                  ? 'Loading models from Claude Code…'
-                  : claude.error
-                    ? `Could not list models: ${claude.error}`
-                    : 'The models your Claude login offers.'
-              }
-            >
-              <select
-                className={inputCls}
-                value={s.model}
-                onChange={(e) => {
-                  const nextModel = e.target.value
-                  const nextEfforts = effortsFor(claude.models, nextModel)
-                  setS({
-                    ...s,
-                    model: nextModel,
-                    effort: nextEfforts.includes(s.effort) ? s.effort : ''
-                  })
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-3xl space-y-6 p-6">
+          <SettingsCard title="Agent">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-medium text-gray-900">Run new analyses with</div>
+                <div className="mt-0.5 text-[11.5px] text-gray-500">
+                  The other agent can still be picked in New analysis. Follow-ups use the agent the
+                  analysis started with.
+                </div>
+              </div>
+              <SegmentedControl
+                value={s.agent}
+                onChange={(k) => {
+                  set('agent', k)
+                  if (k === 'agy') setAgyModelsWanted(true)
                 }}
+                options={(Object.keys(AGENT_LABELS) as AgentKind[]).map((k) => ({
+                  value: k,
+                  label: AGENT_LABELS[k]
+                }))}
+              />
+            </div>
+            <div className="p-4">
+              <Field
+                group
+                label="Default report language"
+                hint="Target language the agent writes report.md in from the start (can be overridden per analysis). Auto follows the prompt and skills."
               >
-                <option value="">Claude Code&apos;s configured model</option>
-                {claudeModels.map((m) => (
-                  <option key={m.id} value={m.id} title={m.description}>
-                    {m.label}
-                  </option>
-                ))}
-                {s.model && !claudeModels.some((m) => m.id === s.model) && (
-                  <option value={s.model}>{s.model}</option>
-                )}
-              </select>
-            </Field>
-            <Field
-              label="Default effort"
-              hint={!claudeEffortAdjustable ? 'Not adjustable for this model.' : undefined}
-            >
-              <select
-                className={inputCls}
-                value={claudeEfforts.includes(s.effort) ? s.effort : ''}
-                disabled={!claudeEffortAdjustable}
-                onChange={(e) => set('effort', e.target.value)}
+                <ReportLanguageSelect
+                  value={s.reportLanguage}
+                  onChange={(v) => set('reportLanguage', v)}
+                  className="w-64"
+                />
+              </Field>
+            </div>
+            <div className="p-4">
+              <Field
+                label="Extra instructions for every analysis"
+                hint="Appended to the agent's system prompt across all locations, after the robot type and location notes."
               >
-                <option value="">
-                  {claudeEffortAdjustable ? 'Claude Code default' : 'Not adjustable'}
-                </option>
-                {claudeEfforts.map((x) => (
-                  <option key={x} value={x}>
-                    {x}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          <Field
-            label="Allowed tools"
-            hint="Runs use --permission-mode dontAsk: only these tools work, anything else is refused instead of prompting. The dump folder is added read-only by instruction; the agent works in its own workspace folder."
-          >
-            <input
-              className={cx(inputCls, 'font-mono')}
-              value={toolsText ?? s.allowedTools.join(', ')}
-              onChange={(e) => setToolsText(e.target.value)}
-            />
-          </Field>
-        </section>
+                <textarea
+                  className={cx(inputCls, 'h-28 resize-y font-mono text-[12px]')}
+                  value={s.extraInstructions}
+                  onChange={(e) => set('extraInstructions', e.target.value)}
+                  placeholder={
+                    'e.g. Always include a table of fault codes with first/last occurrence.\nHighlight any recurring issues from the last 24 hours.'
+                  }
+                />
+              </Field>
+            </div>
+          </SettingsCard>
 
-        <section className="space-y-4">
-          <h2 className="text-sm font-semibold text-gray-800">Antigravity (agy)</h2>
-          <AgentPathField
-            kind="agy"
-            label="agy CLI"
-            hint="Analyses run it headless (agy --print, stream-json) with your existing login: run `agy` once in a terminal to sign in."
-            value={s.agyPath}
-            onSaved={(p) => setS((cur) => ({ ...cur, agyPath: p }))}
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <Field
-              label="Default model"
-              hint={
-                agy.loading
-                  ? 'Loading models from agy…'
-                  : agy.error
-                    ? `Could not list models: ${agy.error}`
-                    : 'From `agy models`.'
-              }
-            >
-              <div className="flex gap-2">
+          <SettingsCard title="Claude Code">
+            <div className="p-4">
+              <AgentPathField
+                kind="claude"
+                label="Claude Code CLI"
+                hint="Analyses run it headless (claude -p) with your existing login: run `claude` once in a terminal to sign in."
+                value={s.claudePath}
+                onSaved={(p) => setS((cur) => ({ ...cur, claudePath: p }))}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4 p-4">
+              <Field
+                label="Default model"
+                hint={
+                  claude.loading
+                    ? 'Loading models from Claude Code…'
+                    : claude.error
+                      ? `Could not list models: ${claude.error}`
+                      : 'The models your Claude login offers.'
+                }
+              >
                 <select
                   className={inputCls}
-                  value={agySelection.model}
-                  onFocus={() => setAgyModelsWanted(true)}
+                  value={s.model}
                   onChange={(e) => {
                     const nextModel = e.target.value
-                    const nextEfforts = effortsFor(agy.models, nextModel)
+                    const nextEfforts = effortsFor(claude.models, nextModel)
                     setS({
                       ...s,
-                      agyModel: nextModel,
-                      agyEffort: nextEfforts.includes(agySelection.effort)
-                        ? agySelection.effort
-                        : ''
+                      model: nextModel,
+                      effort: nextEfforts.includes(s.effort) ? s.effort : ''
                     })
                   }}
                 >
-                  <option value="">agy&apos;s configured model</option>
-                  {agy.models.map((m) => (
-                    <option key={m.id} value={m.id}>
+                  <option value="">Claude Code&apos;s configured model</option>
+                  {claudeModels.map((m) => (
+                    <option key={m.id} value={m.id} title={m.description}>
                       {m.label}
                     </option>
                   ))}
-                  {agySelection.model && !agy.models.some((m) => m.id === agySelection.model) && (
-                    <option value={agySelection.model}>{agySelection.model}</option>
+                  {s.model && !claudeModels.some((m) => m.id === s.model) && (
+                    <option value={s.model}>{s.model}</option>
                   )}
                 </select>
-                <Button
-                  title="List the models again"
-                  icon={<RefreshCw size={14} className={cx(agy.loading && 'animate-spin')} />}
-                  onClick={() => {
-                    setAgyModelsWanted(true)
-                    agy.refresh()
-                  }}
+              </Field>
+              <Field
+                label="Default effort"
+                hint={!claudeEffortAdjustable ? 'Not adjustable for this model.' : undefined}
+              >
+                <select
+                  className={inputCls}
+                  value={claudeEfforts.includes(s.effort) ? s.effort : ''}
+                  disabled={!claudeEffortAdjustable}
+                  onChange={(e) => set('effort', e.target.value)}
+                >
+                  <option value="">
+                    {claudeEffortAdjustable ? 'Claude Code default' : 'Not adjustable'}
+                  </option>
+                  {claudeEfforts.map((x) => (
+                    <option key={x} value={x}>
+                      {x}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <div className="p-4">
+              <Field
+                label="Allowed tools"
+                hint="Runs use --permission-mode dontAsk: only these tools work, anything else is refused instead of prompting. The dump folder is added read-only by instruction; the agent works in its own workspace folder."
+              >
+                <input
+                  className={cx(inputCls, 'font-mono')}
+                  value={toolsText ?? s.allowedTools.join(', ')}
+                  onChange={(e) => setToolsText(e.target.value)}
                 />
-              </div>
-            </Field>
-            <Field
-              label="Default effort"
-              hint={!agyEffortAdjustable ? 'Not adjustable for this model.' : undefined}
-            >
-              <select
-                className={inputCls}
-                value={agyEffortAdjustable ? agySelection.effort : ''}
-                disabled={!agyEffortAdjustable}
-                onFocus={() => setAgyModelsWanted(true)}
-                onChange={(e) =>
-                  setS({ ...s, agyModel: agySelection.model, agyEffort: e.target.value })
+              </Field>
+            </div>
+          </SettingsCard>
+
+          <SettingsCard title="Antigravity (agy)">
+            <div className="p-4">
+              <AgentPathField
+                kind="agy"
+                label="agy CLI"
+                hint="Analyses run it headless (agy --print, stream-json) with your existing login: run `agy` once in a terminal to sign in."
+                value={s.agyPath}
+                onSaved={(p) => setS((cur) => ({ ...cur, agyPath: p }))}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4 p-4">
+              <Field
+                label="Default model"
+                hint={
+                  agy.loading
+                    ? 'Loading models from agy…'
+                    : agy.error
+                      ? `Could not list models: ${agy.error}`
+                      : 'From `agy models`.'
                 }
               >
-                {/* a model listed by level has no default one: agy refuses it without a level */}
-                {!agyLevelRequired && (
-                  <option value="">{agyEffortAdjustable ? 'agy default' : 'Not adjustable'}</option>
-                )}
-                {agyEfforts.map((x) => (
-                  <option key={x} value={x}>
-                    {x}
-                  </option>
-                ))}
+                <div className="flex gap-2">
+                  <select
+                    className={inputCls}
+                    value={agySelection.model}
+                    onFocus={() => setAgyModelsWanted(true)}
+                    onChange={(e) => {
+                      const nextModel = e.target.value
+                      const nextEfforts = effortsFor(agy.models, nextModel)
+                      setS({
+                        ...s,
+                        agyModel: nextModel,
+                        agyEffort: nextEfforts.includes(agySelection.effort)
+                          ? agySelection.effort
+                          : ''
+                      })
+                    }}
+                  >
+                    <option value="">agy&apos;s configured model</option>
+                    {agy.models.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                    {agySelection.model && !agy.models.some((m) => m.id === agySelection.model) && (
+                      <option value={agySelection.model}>{agySelection.model}</option>
+                    )}
+                  </select>
+                  <Button
+                    title="List the models again"
+                    icon={<RefreshCw size={13} className={cx(agy.loading && 'animate-spin')} />}
+                    onClick={() => {
+                      setAgyModelsWanted(true)
+                      agy.refresh()
+                    }}
+                  />
+                </div>
+              </Field>
+              <Field
+                label="Default effort"
+                hint={!agyEffortAdjustable ? 'Not adjustable for this model.' : undefined}
+              >
+                <select
+                  className={inputCls}
+                  value={agyEffortAdjustable ? agySelection.effort : ''}
+                  disabled={!agyEffortAdjustable}
+                  onFocus={() => setAgyModelsWanted(true)}
+                  onChange={(e) =>
+                    setS({ ...s, agyModel: agySelection.model, agyEffort: e.target.value })
+                  }
+                >
+                  {/* a model listed by level has no default one: agy refuses it without a level */}
+                  {!agyLevelRequired && (
+                    <option value="">
+                      {agyEffortAdjustable ? 'agy default' : 'Not adjustable'}
+                    </option>
+                  )}
+                  {agyEfforts.map((x) => (
+                    <option key={x} value={x}>
+                      {x}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <div className="space-y-3 p-4">
+              <div className="grid grid-cols-2 gap-4">
+                <Field
+                  label="Allow rules"
+                  hint="agy permission rules, one per line, e.g. command(*) or command(python). Headless runs cannot ask, so actions that need approval are refused."
+                >
+                  <textarea
+                    className={cx(inputCls, 'h-24 resize-y font-mono text-[12px]')}
+                    value={agyAllowText ?? s.agyAllow.join('\n')}
+                    onChange={(e) => setAgyAllowText(e.target.value)}
+                  />
+                </Field>
+                <Field
+                  label="Deny rules"
+                  hint="Always refused. Writing into the dump folder is always denied as well."
+                >
+                  <textarea
+                    className={cx(inputCls, 'h-24 resize-y font-mono text-[12px]')}
+                    value={agyDenyText ?? s.agyDeny.join('\n')}
+                    onChange={(e) => setAgyDenyText(e.target.value)}
+                  />
+                </Field>
+              </div>
+              <p className="text-[11.5px] leading-relaxed text-gray-500">
+                Unlike Claude Code, agy also loads your global customizations (~/.gemini/config:
+                skills, rules, MCP servers) next to the skills copied into the workspace. agy
+                reports no cost.
+              </p>
+            </div>
+          </SettingsCard>
+
+          <SettingsCard
+            title="Log library"
+            description="Each location has its own library folder configured on the Locations page."
+            action={
+              <Button
+                size="sm"
+                icon={<MapPin size={12} />}
+                onClick={() => go({ page: 'locations' })}
+              >
+                Manage locations
+              </Button>
+            }
+          >
+            <div className="flex items-center justify-between gap-4 p-4">
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-medium text-gray-900">
+                  Copy dump folders into the location&apos;s library on import
+                </div>
+                <div className="mt-0.5 text-[11.5px] text-gray-500">
+                  When off, folders added by drag &amp; drop or browse are indexed in place with no
+                  extra disk space.
+                </div>
+              </div>
+              <Toggle
+                checked={s.copyOnImport}
+                onChange={(v) => set('copyOnImport', v)}
+                ariaLabel="Copy dump folders into library on import"
+              />
+            </div>
+          </SettingsCard>
+
+          <SettingsCard
+            title="VOS (Vehicle Operation Suit)"
+            description="VOS servers, credentials and trusted certificates are configured per location. These options apply to all locations."
+            action={
+              <Button
+                size="sm"
+                icon={<MapPin size={12} />}
+                onClick={() => go({ page: 'locations' })}
+              >
+                Manage locations
+              </Button>
+            }
+          >
+            <div className="flex items-center justify-between gap-4 p-4">
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-medium text-gray-900">
+                  Fetch VOS errors automatically
+                </div>
+                <div className="mt-0.5 text-[11.5px] text-gray-500">
+                  For new dumps (collected in the last 30 days), and when you open a dump whose
+                  errors were never fetched. Off: use Fetch in the dump panel.
+                </div>
+              </div>
+              <Toggle
+                checked={s.vosAutoFetch}
+                onChange={(v) => set('vosAutoFetch', v)}
+                ariaLabel="Fetch VOS errors automatically"
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-4 p-4">
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-medium text-gray-900">Hours before collection</div>
+                <div className="mt-0.5 text-[11.5px] text-gray-500">
+                  Errors active from this long before the dump was collected until 10 minutes after
+                  count as around the collection: they are listed first and given to the agent.
+                </div>
+              </div>
+              <select
+                className={cx(inputBase, 'w-36 shrink-0')}
+                value={s.vosHoursBefore}
+                onChange={(e) => set('vosHoursBefore', Number(e.target.value))}
+              >
+                {[...new Set([0.5, 1, 2, 4, 8, 12, 24, s.vosHoursBefore])]
+                  .sort((a, b) => a - b)
+                  .map((h) => (
+                    <option key={h} value={h}>
+                      {h < 1 ? `${h * 60} minutes` : `${h} hour${h === 1 ? '' : 's'}`}
+                    </option>
+                  ))}
               </select>
-            </Field>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Field
-              label="Allow rules"
-              hint="agy permission rules, one per line, e.g. command(*) or command(python). Headless runs cannot ask, so actions that need approval are refused."
-            >
-              <textarea
-                className={cx(inputCls, 'h-24 resize-y font-mono text-xs')}
-                value={agyAllowText ?? s.agyAllow.join('\n')}
-                onChange={(e) => setAgyAllowText(e.target.value)}
-              />
-            </Field>
-            <Field
-              label="Deny rules"
-              hint="Always refused. Writing into the dump folder is always denied as well."
-            >
-              <textarea
-                className={cx(inputCls, 'h-24 resize-y font-mono text-xs')}
-                value={agyDenyText ?? s.agyDeny.join('\n')}
-                onChange={(e) => setAgyDenyText(e.target.value)}
-              />
-            </Field>
-          </div>
-          <p className="text-xs text-gray-500">
-            Unlike Claude Code, agy also loads your global customizations (~/.gemini/config: skills,
-            rules, MCP servers) next to the skills copied into the workspace. agy reports no cost.
-          </p>
-        </section>
-
-        <section className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-gray-800">Log library</h2>
-              <p className="mt-0.5 text-xs text-gray-500">
-                Each location has its own library folder configured on the Locations page.
-              </p>
             </div>
-            <Button
-              size="sm"
-              icon={<MapPin size={13} />}
-              onClick={() => go({ page: 'locations' })}
-            >
-              Manage locations
-            </Button>
-          </div>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={s.copyOnImport}
-              onChange={(e) => set('copyOnImport', e.target.checked)}
-            />
-            <span>
-              Copy dump folders into the location&apos;s library when added by drag &amp; drop /
-              browse
-              <span className="block text-xs text-gray-500">
-                Off: the folder is indexed where it is (no extra disk space).
-              </span>
-            </span>
-          </label>
-        </section>
-
-        <section className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-gray-800">VOS (Vehicle Operation Suit)</h2>
-              <p className="mt-0.5 text-xs text-gray-500">
-                VOS servers, credentials and trusted certificates are configured per location. These
-                options apply to all locations.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-4 p-4">
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-medium text-gray-900">Auto refresh</div>
+                <div className="mt-0.5 text-[11.5px] text-gray-500">
+                  How often the VOS errors page reloads its robot list and errors. Live windows
+                  advance with time; scrolled lists pause until you scroll back to the top.
+                </div>
+              </div>
+              <select
+                className={cx(inputBase, 'w-44 shrink-0')}
+                value={s.vosRefreshSeconds}
+                onChange={(e) => set('vosRefreshSeconds', Number(e.target.value))}
+              >
+                {[...new Set([0, 30, 60, 120, 300, 600, s.vosRefreshSeconds])]
+                  .sort((a, b) => a - b)
+                  .map((sec) => (
+                    <option key={sec} value={sec}>
+                      {refreshLabel(sec)}
+                    </option>
+                  ))}
+              </select>
             </div>
-            <Button
-              size="sm"
-              icon={<MapPin size={13} />}
-              onClick={() => go({ page: 'locations' })}
-            >
-              Manage locations
-            </Button>
-          </div>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={s.vosAutoFetch}
-              onChange={(e) => set('vosAutoFetch', e.target.checked)}
-            />
-            <span>
-              Fetch VOS errors automatically
-              <span className="block text-xs text-gray-500">
-                For new dumps (collected in the last 30 days), and when you open a dump whose errors
-                were never fetched. Off: use Fetch in the dump panel.
-              </span>
-            </span>
-          </label>
-          <Field
-            label="Hours before collection"
-            hint="Errors active from this long before the dump was collected until 10 minutes after count as around the collection: they are listed first and given to the agent."
-          >
-            <select
-              className={cx(inputBase, 'w-32 shrink-0')}
-              value={s.vosHoursBefore}
-              onChange={(e) => set('vosHoursBefore', Number(e.target.value))}
-            >
-              {[...new Set([0.5, 1, 2, 4, 8, 12, 24, s.vosHoursBefore])]
-                .sort((a, b) => a - b)
-                .map((h) => (
-                  <option key={h} value={h}>
-                    {h < 1 ? `${h * 60} minutes` : `${h} hour${h === 1 ? '' : 's'}`}
-                  </option>
-                ))}
-            </select>
-          </Field>
-          <Field
-            label="Auto refresh"
-            hint="How often the VOS errors page reloads its robot list and errors. A time window that ends now moves on with the time; one you moved into the past stays as it is, and an event list you scrolled down waits until you scroll back to the top."
-          >
-            <select
-              className={cx(inputBase, 'w-40 shrink-0')}
-              value={s.vosRefreshSeconds}
-              onChange={(e) => set('vosRefreshSeconds', Number(e.target.value))}
-            >
-              {[...new Set([0, 30, 60, 120, 300, 600, s.vosRefreshSeconds])]
-                .sort((a, b) => a - b)
-                .map((sec) => (
-                  <option key={sec} value={sec}>
-                    {refreshLabel(sec)}
-                  </option>
-                ))}
-            </select>
-          </Field>
-        </section>
+          </SettingsCard>
 
-        <section className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-gray-800">Quicktron Picks</h2>
-              <p className="mt-0.5 text-xs text-gray-500">
-                Picks dashboard server URLs are configured per location.
-              </p>
-            </div>
-            <Button
-              size="sm"
-              icon={<MapPin size={13} />}
-              onClick={() => go({ page: 'locations' })}
-            >
-              Manage locations
-            </Button>
-          </div>
-          <Field
-            label="Floor & TV seasonal theme"
-            hint="Follows the server's season by default, or forces Classic, Fall, or Christmas on the Floor and Big TV screens."
+          <SettingsCard
+            title="Quicktron Picks"
+            description="Picks dashboard server URLs are configured per location."
+            action={
+              <Button
+                size="sm"
+                icon={<MapPin size={12} />}
+                onClick={() => go({ page: 'locations' })}
+              >
+                Manage locations
+              </Button>
+            }
           >
-            <select
-              className={cx(inputBase, 'w-56 shrink-0')}
-              value={s.picksSeason}
-              onChange={(e) => set('picksSeason', e.target.value as PicksSeasonSetting)}
-            >
-              <option value="server">Auto (from server)</option>
-              <option value="none">Classic (none)</option>
-              <option value="fall">Fall 🍂</option>
-              <option value="christmas">Christmas 🎄</option>
-            </select>
-          </Field>
-        </section>
+            <div className="flex flex-wrap items-center justify-between gap-4 p-4">
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-medium text-gray-900">
+                  Floor &amp; TV seasonal theme
+                </div>
+                <div className="mt-0.5 text-[11.5px] text-gray-500">
+                  Follows the server&apos;s season by default, or forces Classic, Fall, or Christmas
+                  on the Floor and Big TV screens.
+                </div>
+              </div>
+              <select
+                className={cx(inputBase, 'w-52 shrink-0')}
+                value={s.picksSeason}
+                onChange={(e) => set('picksSeason', e.target.value as PicksSeasonSetting)}
+              >
+                <option value="server">Auto (from server)</option>
+                <option value="none">Classic (none)</option>
+                <option value="fall">Fall 🍂</option>
+                <option value="christmas">Christmas 🎄</option>
+              </select>
+            </div>
+          </SettingsCard>
+        </div>
       </div>
     </div>
   )
@@ -621,13 +637,17 @@ function AgentPathField({
   const shownStatus = trying ? (tested?.path === editing ? tested.status : null) : status
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       <Field group label={label} hint={`${pathHelp(kind, value !== '', found)} ${hint}`}>
         <div className="flex gap-2">
           <input
             ref={input}
             aria-label={label}
-            className={cx(inputCls, 'font-mono', editing === null && 'bg-gray-50 text-gray-700')}
+            className={cx(
+              inputCls,
+              'font-mono text-[12px]',
+              editing === null && 'bg-canvas/70 text-gray-700'
+            )}
             value={editing ?? shown}
             readOnly={editing === null}
             placeholder={
@@ -645,7 +665,7 @@ function AgentPathField({
             }}
           />
           <Button
-            icon={<Search size={14} />}
+            icon={<Search size={13} />}
             title={`Look again where ${AGENT_LABELS[kind]} installs itself, and on PATH`}
             onClick={() => void detect()}
           >
@@ -659,19 +679,19 @@ function AgentPathField({
             {testing ? 'Testing…' : 'Test'}
           </Button>
           {editing === null ? (
-            <Button icon={<Pencil size={14} />} onClick={edit}>
+            <Button icon={<Pencil size={13} />} onClick={edit}>
               Edit
             </Button>
           ) : (
-            <Button variant="primary" icon={<Save size={14} />} onClick={save}>
+            <Button variant="primary" icon={<Save size={13} />} onClick={save}>
               Save
             </Button>
           )}
         </div>
       </Field>
       {note && (
-        <div className="flex items-center gap-2 text-xs text-red-600">
-          <XCircle size={14} />
+        <div className="flex items-center gap-2 text-[12px] text-red-600">
+          <XCircle size={13} />
           {note}
         </div>
       )}
@@ -703,19 +723,21 @@ function AgentStatusLine({
   checking: boolean
 }): React.JSX.Element {
   if (!status) {
-    return <div className="text-xs text-gray-500">{checking ? 'Checking…' : 'Not checked.'}</div>
+    return (
+      <div className="text-[12px] text-gray-400">{checking ? 'Checking…' : 'Not checked.'}</div>
+    )
   }
   return (
-    <div className="space-y-1.5 text-xs text-gray-600">
+    <div className="space-y-2 rounded-[9px] bg-canvas/75 p-3 text-[12px] text-gray-600">
       <div className="flex items-baseline gap-2">
         <span
           className={cx(
             'inline-block h-2 w-2 shrink-0 rounded-full',
-            status.ready ? 'bg-green-500' : 'bg-amber-500'
+            status.ready ? 'bg-emerald-500' : 'bg-amber-500'
           )}
         />
         <span>
-          <strong className="font-semibold text-gray-800">
+          <strong className="font-semibold text-gray-900">
             {status.version ? `${status.name} ${status.version}` : status.name}
           </strong>
           {' — '}
@@ -724,14 +746,14 @@ function AgentStatusLine({
         </span>
       </div>
       {status.usage.length > 0 && (
-        <div className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto_minmax(0,7rem)] items-center gap-x-3 gap-y-1 pl-4">
+        <div className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto_minmax(0,7rem)] items-center gap-x-3 gap-y-1.5 pl-4">
           {status.usage.map((u) => (
             <Fragment key={u.label}>
-              <span className="truncate">{u.label}</span>
-              <span className="h-1.5 overflow-hidden rounded-full bg-gray-200">
+              <span className="truncate text-gray-700">{u.label}</span>
+              <span className="h-1.5 overflow-hidden rounded-full bg-black/[0.08]">
                 <span
                   className={cx(
-                    'block h-full rounded-full',
+                    'block h-full rounded-full transition-all',
                     u.percentUsed >= 90
                       ? 'bg-red-500'
                       : u.percentUsed >= 70
@@ -741,7 +763,7 @@ function AgentStatusLine({
                   style={{ width: `${Math.min(100, u.percentUsed)}%` }}
                 />
               </span>
-              <span className="tabular-nums">{u.percentUsed}% used</span>
+              <span className="font-medium text-gray-700 tabular-nums">{u.percentUsed}% used</span>
               <span className="truncate text-gray-400">
                 {u.resetsAt ? `resets ${resetLabel(u.resetsAt)}` : ''}
               </span>

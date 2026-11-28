@@ -3,44 +3,56 @@
 @plugin '@tailwindcss/typography';
 
 /*
- * Light theme matching VOS (Vehicle Operation Suit), which is built on Ant Design:
- * white surfaces on a light gray canvas, a navy app chrome and orange as the accent.
+ * Apple macOS (Sonoma / Sequoia HIG) light appearance with macOS System Orange accent:
+ * translucent light-tinted source-list sidebar, unified frosted toolbars, crisp hairline
+ * separators, inset grouped cards on Apple's #f5f5f7 canvas, and elevated white surfaces.
  */
 @theme {
-  --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Segoe UI Variable',
+  'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, 'Menlo', 'Cascadia Mono', 'Cascadia Code', Consolas, monospace;
 
-  /* VOS orange (buttons, active tabs, links). Use 600+ for small text on white. */
-  --color-brand-50: #fef5ed;
-  --color-brand-100: #fce7d6;
-  --color-brand-200: #f9cda8;
-  --color-brand-300: #f5b075;
-  --color-brand-400: #f18f3d;
-  --color-brand-500: #ec6c00;
-  --color-brand-600: #b95500;
-  --color-brand-700: #a04900;
-  --color-brand-800: #7b3800;
-  --color-brand-900: #5a2900;
+  /* macOS System Orange accent ramp (use 600+ for text on white for contrast). */
+  --color-brand-50: #fff6ed;
+  --color-brand-100: #ffe9d4;
+  --color-brand-200: #fed0aa;
+  --color-brand-300: #fcb074;
+  --color-brand-400: #fb8a38;
+  --color-brand-500: #f56c00;
+  --color-brand-600: #d15600;
+  --color-brand-700: #ae4400;
+  --color-brand-800: #8c3700;
+  --color-brand-900: #702d00;
 
-  /* VOS title bar navy, used for the sidebar */
-  --color-chrome: #252f3e;
+  /* Apple surface tokens */
+  --color-canvas: #f5f5f7;
+  --color-sidebar: #f2f2f5;
+  --color-chrome: #f2f2f5;
 
-  /* Ant Design neutrals with VOS's cool-tinted canvas and table header */
-  --color-gray-50: #f8f9fa;
-  --color-gray-100: #f4f6fa;
-  --color-gray-200: #ebedf0;
-  --color-gray-300: #d9d9d9;
-  --color-gray-400: #bfbfbf;
-  --color-gray-500: #737373;
-  --color-gray-600: #595959;
-  --color-gray-700: #434343;
-  --color-gray-800: #262626;
-  --color-gray-900: #1f1f1f;
-  --color-gray-950: #141414;
+  /* Apple neutral scale (crisp cool-tinted light grays + label hierarchy) */
+  --color-gray-50: #f5f5f7;
+  --color-gray-100: #ededf0;
+  --color-gray-200: #e5e5ea;
+  --color-gray-300: #d1d1d6;
+  --color-gray-400: #aeaeb2;
+  --color-gray-500: #86868b;
+  --color-gray-600: #6e6e73;
+  --color-gray-700: #48484a;
+  --color-gray-800: #2c2c2e;
+  --color-gray-900: #1d1d1f;
+  --color-gray-950: #111113;
 }
 
 :root {
   color-scheme: light;
+  --mac-separator: rgba(0, 0, 0, 0.08);
+  --mac-border: rgba(0, 0, 0, 0.12);
+  --mac-shadow-btn: 0 0.5px 1px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  --mac-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  --mac-shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06),
+  0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  --mac-shadow-sheet: 0 24px 60px rgba(0, 0, 0, 0.18), 0 4px 14px rgba(0, 0, 0, 0.08),
+  0 0 0 0.5px rgba(0, 0, 0, 0.1);
 }
 
 html,
@@ -52,10 +64,34 @@ body,
 body {
   margin: 0;
   background: #ffffff;
-  color: #262626;
+  color: #1d1d1f;
   font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   user-select: none;
+  accent-color: var(--color-brand-500);
+}
+
+html[data-platform='darwin'] body {
+  background: transparent;
+}
+
+/* Native macOS window drag regions (for hiddenInset titlebar) */
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag,
+.app-drag button,
+.app-drag input,
+.app-drag select,
+.app-drag textarea,
+.app-drag a,
+.app-drag [role='button'] {
+  -webkit-app-region: no-drag;
 }
 
 input,
@@ -66,41 +102,133 @@ textarea,
   user-select: text;
 }
 
+/* Subtle macOS-style overlay scrollbars */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d9d9d9;
-  border-radius: 8px;
-  border: 2px solid transparent;
+  background: rgba(0, 0, 0, 0.17);
+  border-radius: 999px;
+  border: 2.5px solid transparent;
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: #bfbfbf;
+  background-color: rgba(0, 0, 0, 0.3);
+  border-width: 2px;
 }
 
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 
+/* macOS motion keyframes */
+@keyframes mac-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mac-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.mac-sheet {
+  box-shadow: var(--mac-shadow-sheet);
+  animation: mac-sheet-in 150ms cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.mac-popover {
+  box-shadow: var(--mac-shadow-popover);
+  animation: mac-popover-in 110ms cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.mac-card {
+  background: #ffffff;
+  border-radius: 11px;
+  box-shadow: var(--mac-shadow-card);
+}
+
+/* CodeMirror macOS refinement */
 .cm-editor {
   height: 100%;
-  font-size: 13px;
+  font-size: 12.5px;
+  background: #ffffff;
+}
+
+.cm-editor.cm-focused {
+  outline: none;
 }
 
 .cm-editor .cm-scroller {
   font-family: var(--font-mono);
+  line-height: 1.55;
+}
+
+.cm-editor .cm-gutters {
+  background: #fafafa;
+  color: #aeaeb2;
+  border-right: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.cm-editor .cm-activeLine {
+  background: rgba(245, 108, 0, 0.045);
+}
+
+.cm-editor .cm-activeLineGutter {
+  background: rgba(245, 108, 0, 0.07);
+  color: #6e6e73;
+}
+
+/* Markdown prose polish */
+.prose {
+  color: #1d1d1f;
+}
+
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4 {
+  letter-spacing: -0.015em;
+  color: #1d1d1f;
 }
 
 .prose pre {
-  background: #f8f9fa;
-  color: #262626;
-  border: 1px solid #ebedf0;
+  background: #f5f5f7;
+  color: #1d1d1f;
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  border-radius: 9px;
+}
+
+.prose code:not(pre code) {
+  background: rgba(245, 108, 0, 0.08);
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  font-weight: 500;
 }
 
 .prose table {
-  font-size: 0.85em;
+  font-size: 0.86em;
+}
+
+.prose thead th {
+  border-bottom-color: rgba(0, 0, 0, 0.12);
+}
+
+.prose tbody td {
+  border-bottom-color: rgba(0, 0, 0, 0.06);
 }

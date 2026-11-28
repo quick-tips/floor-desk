@@ -20,7 +20,7 @@ import type {
   VosStatus,
   VosTestResult
 } from '../../../shared/types'
-import { Badge, Button, Empty, Field } from '../components/ui'
+import { Badge, Button, Empty, Field, SettingsCard } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useAnalyses, useLibrary, useSettings } from '../lib/hooks'
 import { useNav } from '../lib/nav'
@@ -39,11 +39,7 @@ function blankLocation(): Location {
   }
 }
 
-export default function LocationsPage({
-  locationId
-}: {
-  locationId?: string
-}): React.JSX.Element {
+export default function LocationsPage({ locationId }: { locationId?: string }): React.JSX.Element {
   const settings = useSettings()
   const [lib] = useLibrary()
   const [analyses] = useAnalyses()
@@ -75,13 +71,13 @@ export default function LocationsPage({
   const fresh = useMemo(() => (isNew ? blankLocation() : null), [isNew])
   const draft = isNew ? fresh : (selected ?? null)
 
-  if (!settings) return <div className="p-6 text-sm text-gray-500">Loading…</div>
+  if (!settings) return <div className="p-6 text-[13px] text-gray-500">Loading…</div>
 
   return (
-    <div className="flex h-full">
-      <section className="flex w-72 shrink-0 flex-col border-r border-gray-200">
-        <header className="space-y-2 border-b border-gray-200 p-3">
-          <h1 className="text-lg font-semibold">Locations</h1>
+    <div className="flex h-full bg-canvas">
+      <section className="flex w-72 shrink-0 flex-col border-r border-black/[0.08] bg-canvas">
+        <header className="app-drag space-y-2.5 border-b border-black/[0.07] bg-canvas/90 px-3.5 py-3 backdrop-blur-xl">
+          <h1 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">Locations</h1>
           <Button
             size="sm"
             variant="primary"
@@ -91,37 +87,46 @@ export default function LocationsPage({
             New location
           </Button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
           {locations.map((loc) => {
             const isActive = settings.activeLocationId === loc.id
             const count = dumpCounts.get(loc.id) ?? 0
+            const isSelected = selected?.id === loc.id && !isNew
             return (
               <button
                 key={loc.id}
                 onClick={() => go({ page: 'locations', locationId: loc.id })}
                 className={cx(
-                  'block w-full border-b border-gray-200 px-3 py-2.5 text-left',
-                  selected?.id === loc.id && !isNew ? 'bg-brand-50' : 'hover:bg-gray-100'
+                  'block w-full rounded-[9px] px-3 py-2.5 text-left transition-colors',
+                  isSelected
+                    ? 'bg-brand-500/[0.12] shadow-[inset_0_0_0_0.5px_rgba(245,108,0,0.18)]'
+                    : 'hover:bg-black/[0.045]'
                 )}
               >
                 <div className="flex items-center gap-2">
                   <MapPin
                     size={13}
-                    className={cx('shrink-0', isActive ? 'text-brand-600' : 'text-gray-400')}
+                    className={cx(
+                      'shrink-0',
+                      isActive || isSelected ? 'text-brand-500' : 'text-gray-400'
+                    )}
                   />
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-800">
+                  <span
+                    className={cx(
+                      'min-w-0 flex-1 truncate text-[13px]',
+                      isSelected ? 'font-semibold text-brand-900' : 'font-medium text-gray-900'
+                    )}
+                  >
                     {loc.name}
                   </span>
-                  {isActive && (
-                    <Badge className="border-brand-300 bg-brand-50 text-brand-700">Active</Badge>
-                  )}
+                  {isActive && <Badge color="#f56c00">Active</Badge>}
                 </div>
-                <div className="mt-0.5 flex items-center gap-1.5 pl-5 text-xs text-gray-500">
+                <div className="mt-0.5 flex items-center gap-1.5 pl-5 text-[11.5px] text-gray-500 tabular-nums">
                   <span>
                     {count} dump{count === 1 ? '' : 's'}
                   </span>
                   <span>·</span>
-                  <span className="truncate font-mono text-[11px]">
+                  <span className="truncate font-mono text-[11px] text-gray-400">
                     {loc.vosServer.trim() || 'No VOS'}
                   </span>
                 </div>
@@ -130,7 +135,7 @@ export default function LocationsPage({
           })}
         </div>
       </section>
-      <section className="min-w-0 flex-1 overflow-y-auto">
+      <section className="min-w-0 flex-1 overflow-y-auto bg-canvas">
         {draft ? (
           <LocationEditor
             key={isNew ? 'new' : draft.id}
@@ -142,7 +147,7 @@ export default function LocationsPage({
             onDeleted={() => go({ page: 'locations' })}
           />
         ) : (
-          <Empty icon={<MapPin size={40} />} title="No locations">
+          <Empty icon={<MapPin size={30} strokeWidth={1.6} />} title="No locations">
             Create a location for each warehouse or site with its own VOS server, Picks dashboard,
             library folder and agent notes.
           </Empty>
@@ -260,20 +265,23 @@ function LocationEditor({
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8 p-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <MapPin size={18} className="shrink-0 text-brand-500" />
+    <div className="flex min-h-full flex-col">
+      <header className="app-drag sticky top-0 z-10 flex min-h-[56px] flex-wrap items-center gap-2.5 border-b border-black/[0.08] bg-canvas/85 px-6 py-2.5 backdrop-blur-xl">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-brand-500/[0.12] text-brand-600">
+          <MapPin size={16} />
+        </span>
         <input
-          className={cx(inputCls, 'min-w-44 flex-1 text-lg font-semibold')}
+          className={cx(inputCls, 'min-w-44 flex-1 text-[15px] font-semibold')}
           value={loc.name}
           onChange={(e) => set('name', e.target.value)}
           placeholder="Location name (e.g. Dallas, Warehouse B)"
         />
-        {msg && <span className="text-sm text-green-600">{msg}</span>}
-        {error && <span className="text-sm text-red-600">{error}</span>}
+        {msg && <span className="text-[12.5px] font-medium text-emerald-600">{msg}</span>}
+        {error && <span className="text-[12.5px] font-medium text-red-600">{error}</span>}
         {loc.id && !isActive && (
           <Button
-            icon={<Check size={14} />}
+            size="sm"
+            icon={<Check size={13} />}
             onClick={() => void api.setActiveLocation(loc.id)}
             title="Switch the app to this location"
           >
@@ -281,8 +289,9 @@ function LocationEditor({
           </Button>
         )}
         <Button
+          size="sm"
           variant="primary"
-          icon={<Save size={15} />}
+          icon={<Save size={13} />}
           disabled={!dirty && !!loc.id}
           onClick={() => void save()}
         >
@@ -290,304 +299,310 @@ function LocationEditor({
         </Button>
         {canDelete && (
           <Button
+            size="sm"
             variant="danger"
-            icon={<Trash2 size={15} />}
+            icon={<Trash2 size={13} />}
             title="Delete this location"
             onClick={() => void handleDelete()}
           />
         )}
-      </div>
+      </header>
 
-      <section className="space-y-4">
-        <h2 className="text-sm font-semibold text-gray-800">Log library</h2>
-        <Field
-          label="Library folder"
-          hint={
-            loc.id
-              ? 'Where dumps added for this location are copied, and archives are extracted.'
-              : 'Where dumps added for this location are copied, and archives are extracted. Leave empty to create a dedicated folder inside the app data directory.'
-          }
-        >
-          <div className="flex gap-2">
-            <input
-              className={cx(inputCls, 'font-mono text-xs')}
-              placeholder={loc.id ? '' : 'Automatic dedicated folder on Save'}
-              value={loc.libraryDir}
-              onChange={(e) => set('libraryDir', e.target.value)}
-            />
-            <Button
-              onClick={async () => {
-                const p = await api.pickFolder(`Choose library folder for ${loc.name || 'location'}`)
-                if (p) set('libraryDir', p)
-              }}
-            >
-              Browse
-            </Button>
-            {loc.libraryDir.trim() && (
-              <Button
-                variant="ghost"
-                icon={<FolderOpen size={14} />}
-                onClick={() => api.openPath(loc.libraryDir)}
-              />
-            )}
-          </div>
-        </Field>
-      </section>
-
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-sm font-semibold text-gray-800">VOS (Vehicle Operation Suit)</h2>
-          <p className="mt-0.5 text-xs text-gray-500">
-            Reads each robot&apos;s Error History from this location&apos;s VOS server, shows it next
-            to the dump and gives the errors around the collection time to the agent. Read-only:
-            nothing is changed in VOS.
-          </p>
-        </div>
-        <Field
-          label="Server"
-          hint="The address you log in to in the VOS app (host:port). Detect reads it from the installed VOS app."
-        >
-          <div className="flex gap-2">
-            <select
-              className={cx(inputBase, 'w-24 shrink-0')}
-              value={loc.vosProtocol}
-              onChange={(e) => set('vosProtocol', e.target.value as Location['vosProtocol'])}
-            >
-              <option value="https">https</option>
-              <option value="http">http</option>
-            </select>
-            <input
-              className={cx(inputCls, 'font-mono')}
-              placeholder="192.168.54.162:11015"
-              value={loc.vosServer}
-              onChange={(e) => set('vosServer', e.target.value)}
-            />
-            <Button
-              icon={<Search size={14} />}
-              onClick={async () => {
-                const d = await api.vosDetect()
-                if (d) {
-                  setLoc({
-                    ...loc,
-                    vosServer: d.server,
-                    vosProtocol: d.protocol,
-                    vosUser: d.user || loc.vosUser
-                  })
-                  setVosTest(null)
-                } else {
-                  setVosTest({ ok: false, message: 'The VOS app settings were not found' })
-                }
-              }}
-            >
-              Detect
-            </Button>
-          </div>
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="User">
-            <input
-              className={inputCls}
-              value={loc.vosUser}
-              onChange={(e) => set('vosUser', e.target.value)}
-              autoComplete="off"
-            />
-          </Field>
-          <Field
-            label="Password"
-            hint={
-              vosStatus?.hasPassword ? (
-                <>
-                  A password is saved for this location (encrypted with{' '}
-                  {api.platform === 'darwin' ? 'your macOS Keychain' : 'your Windows login'}).{' '}
-                  <button
-                    type="button"
-                    className="text-brand-600 hover:underline"
-                    onClick={async () => {
-                      await api.vosSetPassword(loc.id, '')
-                      setVosStatus(await api.vosStatus(loc.id))
-                    }}
-                  >
-                    Forget it
-                  </button>
-                </>
-              ) : api.platform === 'darwin' ? (
-                'Saved encrypted in your macOS Keychain when you click Save.'
-              ) : (
-                'Saved encrypted with your Windows login when you click Save.'
-              )
-            }
-          >
-            <input
-              className={inputCls}
-              type="password"
-              autoComplete="new-password"
-              placeholder={vosStatus?.hasPassword ? '•••••••• (saved)' : ''}
-              value={vosPassword}
-              onChange={(e) => setVosPassword(e.target.value)}
-            />
-          </Field>
-        </div>
-        <div className="flex items-center gap-3">
-          <Button
-            disabled={vosTesting || !loc.vosServer.trim()}
-            icon={vosTesting ? <Loader2 size={14} className="animate-spin" /> : undefined}
-            onClick={() => void testVos()}
-          >
-            Test connection
-          </Button>
-          {loc.vosCertFingerprint && (
-            <span className="flex min-w-0 items-center gap-1.5 text-xs text-gray-600">
-              <ShieldCheck size={13} className="shrink-0 text-green-600" />
-              <span className="truncate" title={loc.vosCertFingerprint}>
-                Trusted certificate {loc.vosCertFingerprint.slice(0, 24)}…
-              </span>
-              <button
-                className="shrink-0 text-brand-600 hover:underline"
-                onClick={() => set('vosCertFingerprint', '')}
-              >
-                Forget
-              </button>
-            </span>
-          )}
-        </div>
-        {vosTest && (
-          <div
-            className={cx(
-              'flex items-start gap-2 text-sm',
-              vosTest.ok ? 'text-green-600' : 'text-red-600'
-            )}
-          >
-            {vosTest.ok ? (
-              <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
-            ) : (
-              <XCircle size={15} className="mt-0.5 shrink-0" />
-            )}
-            <span>
-              {vosTest.message}
-              {vosTest.ok && (
-                <span className="text-gray-600"> Click Save to keep these settings.</span>
-              )}
-            </span>
-          </div>
-        )}
-        {vosTest && !vosTest.ok && vosTest.untrustedCert && (
-          <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm">
-            <div className="flex items-center gap-2 font-medium text-amber-800">
-              <ShieldAlert size={15} />
-              {vosTest.untrustedCert.changed ? 'Certificate changed' : 'Untrusted certificate'}
-            </div>
-            <dl className="grid grid-cols-[90px_1fr] gap-x-3 gap-y-0.5 text-xs selectable">
-              <dt className="text-gray-500">Subject</dt>
-              <dd className="break-all">{vosTest.untrustedCert.subject || '—'}</dd>
-              <dt className="text-gray-500">Issuer</dt>
-              <dd className="break-all">{vosTest.untrustedCert.issuer || '—'}</dd>
-              <dt className="text-gray-500">Expires</dt>
-              <dd>{vosTest.untrustedCert.validTo}</dd>
-              <dt className="text-gray-500">Fingerprint</dt>
-              <dd className="break-all font-mono">{vosTest.untrustedCert.fingerprint}</dd>
-            </dl>
-            <p className="text-xs text-gray-600">
-              VOS servers usually use a self-signed certificate. Trust it only if this is your VOS
-              server: the app will then accept exactly this certificate for this location&apos;s VOS
-              and nothing else.
-            </p>
-            <Button
-              size="sm"
-              icon={<ShieldCheck size={13} />}
-              onClick={() => {
-                const fp = vosTest.untrustedCert!.fingerprint
-                set('vosCertFingerprint', fp)
-                void testVos(fp)
-              }}
-            >
-              Trust this certificate and test again
-            </Button>
-          </div>
-        )}
-      </section>
-
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-sm font-semibold text-gray-800">Quicktron Picks</h2>
-          <p className="mt-0.5 text-xs text-gray-500">
-            Live inventory, R4 &amp; Quicktron pick counts, open work by order type, Floor screen
-            and Big TV views from this location&apos;s Quicktron Picks dashboard server.
-          </p>
-        </div>
-        <Field
-          label="Server URL"
-          hint="The HTTP address of this location's Quicktron Picks server (e.g. http://192.168.54.148:7001). Leave empty if this location has none."
-        >
-          <input
-            className={cx(inputCls, 'font-mono')}
-            placeholder="http://192.168.54.148:7001"
-            value={loc.picksServer}
-            onChange={(e) => {
-              set('picksServer', e.target.value)
-              setPicksTest(null)
-            }}
-          />
-        </Field>
-        <div className="flex items-center gap-3">
-          <Button
-            disabled={picksTesting || !loc.picksServer.trim()}
-            icon={picksTesting ? <Loader2 size={14} className="animate-spin" /> : undefined}
-            onClick={async () => {
-              setPicksTesting(true)
-              setPicksTest(null)
-              try {
-                setPicksTest(await api.picksTest(loc.picksServer))
-              } catch (e) {
-                setPicksTest({
-                  ok: false,
-                  message: e instanceof Error ? e.message : String(e)
-                })
-              } finally {
-                setPicksTesting(false)
+      <div className="mx-auto w-full max-w-3xl space-y-6 p-6">
+        <SettingsCard title="Log library">
+          <div className="p-4">
+            <Field
+              label="Library folder"
+              hint={
+                loc.id
+                  ? 'Where dumps added for this location are copied, and archives are extracted.'
+                  : 'Where dumps added for this location are copied, and archives are extracted. Leave empty to create a dedicated folder inside the app data directory.'
               }
-            }}
-          >
-            Test connection
-          </Button>
-        </div>
-        {picksTest && (
-          <div
-            className={cx(
-              'flex items-start gap-2 text-sm',
-              picksTest.ok ? 'text-green-600' : 'text-red-600'
-            )}
-          >
-            {picksTest.ok ? (
-              <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
-            ) : (
-              <XCircle size={15} className="mt-0.5 shrink-0" />
-            )}
-            <span>
-              {picksTest.message}
-              {picksTest.ok && (
-                <span className="text-gray-600"> Click Save to keep these settings.</span>
-              )}
-            </span>
+            >
+              <div className="flex gap-2">
+                <input
+                  className={cx(inputCls, 'font-mono text-[12px]')}
+                  placeholder={loc.id ? '' : 'Automatic dedicated folder on Save'}
+                  value={loc.libraryDir}
+                  onChange={(e) => set('libraryDir', e.target.value)}
+                />
+                <Button
+                  onClick={async () => {
+                    const p = await api.pickFolder(
+                      `Choose library folder for ${loc.name || 'location'}`
+                    )
+                    if (p) set('libraryDir', p)
+                  }}
+                >
+                  Browse
+                </Button>
+                {loc.libraryDir.trim() && (
+                  <Button
+                    variant="ghost"
+                    icon={<FolderOpen size={14} />}
+                    onClick={() => api.openPath(loc.libraryDir)}
+                  />
+                )}
+              </div>
+            </Field>
           </div>
-        )}
-      </section>
+        </SettingsCard>
 
-      <section className="space-y-2">
-        <h2 className="text-sm font-semibold text-gray-800">Notes for the agent</h2>
-        <p className="text-xs text-gray-500">
-          Site knowledge added to the agent&apos;s instructions for every analysis of a dump from
-          this location — e.g. site time zone, floor layout, worn aisles, local network or hardware
-          quirks.
-        </p>
-        <textarea
-          className={cx(inputCls, 'h-32 resize-y font-mono text-xs')}
-          value={loc.notes}
-          onChange={(e) => set('notes', e.target.value)}
-          placeholder={
-            'e.g.\n- Robots log in local time UTC-6 (America/Chicago).\n- Floor codes near dock 4 are known to be worn.\n- Wi-Fi AP handoff drops occasionally in aisle 12.'
-          }
-        />
-      </section>
+        <SettingsCard
+          title="VOS (Vehicle Operation Suit)"
+          description="Reads each robot's Error History from this location's VOS server, shows it next to the dump and gives the errors around the collection time to the agent. Read-only: nothing is changed in VOS."
+        >
+          <div className="space-y-4 p-4">
+            <Field
+              label="Server"
+              hint="The address you log in to in the VOS app (host:port). Detect reads it from the installed VOS app."
+            >
+              <div className="flex gap-2">
+                <select
+                  className={cx(inputBase, 'w-24 shrink-0')}
+                  value={loc.vosProtocol}
+                  onChange={(e) => set('vosProtocol', e.target.value as Location['vosProtocol'])}
+                >
+                  <option value="https">https</option>
+                  <option value="http">http</option>
+                </select>
+                <input
+                  className={cx(inputCls, 'font-mono')}
+                  placeholder="192.168.54.162:11015"
+                  value={loc.vosServer}
+                  onChange={(e) => set('vosServer', e.target.value)}
+                />
+                <Button
+                  icon={<Search size={13} />}
+                  onClick={async () => {
+                    const d = await api.vosDetect()
+                    if (d) {
+                      setLoc({
+                        ...loc,
+                        vosServer: d.server,
+                        vosProtocol: d.protocol,
+                        vosUser: d.user || loc.vosUser
+                      })
+                      setVosTest(null)
+                    } else {
+                      setVosTest({ ok: false, message: 'The VOS app settings were not found' })
+                    }
+                  }}
+                >
+                  Detect
+                </Button>
+              </div>
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="User">
+                <input
+                  className={inputCls}
+                  value={loc.vosUser}
+                  onChange={(e) => set('vosUser', e.target.value)}
+                  autoComplete="off"
+                />
+              </Field>
+              <Field
+                label="Password"
+                hint={
+                  vosStatus?.hasPassword ? (
+                    <>
+                      A password is saved for this location (encrypted with{' '}
+                      {api.platform === 'darwin' ? 'your macOS Keychain' : 'your Windows login'}).{' '}
+                      <button
+                        type="button"
+                        className="font-medium text-brand-600 hover:underline"
+                        onClick={async () => {
+                          await api.vosSetPassword(loc.id, '')
+                          setVosStatus(await api.vosStatus(loc.id))
+                        }}
+                      >
+                        Forget it
+                      </button>
+                    </>
+                  ) : api.platform === 'darwin' ? (
+                    'Saved encrypted in your macOS Keychain when you click Save.'
+                  ) : (
+                    'Saved encrypted with your Windows login when you click Save.'
+                  )
+                }
+              >
+                <input
+                  className={inputCls}
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder={vosStatus?.hasPassword ? '•••••••• (saved)' : ''}
+                  value={vosPassword}
+                  onChange={(e) => setVosPassword(e.target.value)}
+                />
+              </Field>
+            </div>
+            <div className="flex items-center gap-3">
+              <Button
+                size="sm"
+                disabled={vosTesting || !loc.vosServer.trim()}
+                icon={vosTesting ? <Loader2 size={13} className="animate-spin" /> : undefined}
+                onClick={() => void testVos()}
+              >
+                Test connection
+              </Button>
+              {loc.vosCertFingerprint && (
+                <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-gray-600">
+                  <ShieldCheck size={13} className="shrink-0 text-emerald-600" />
+                  <span className="truncate" title={loc.vosCertFingerprint}>
+                    Trusted certificate {loc.vosCertFingerprint.slice(0, 24)}…
+                  </span>
+                  <button
+                    className="shrink-0 font-medium text-brand-600 hover:underline"
+                    onClick={() => set('vosCertFingerprint', '')}
+                  >
+                    Forget
+                  </button>
+                </span>
+              )}
+            </div>
+            {vosTest && (
+              <div
+                className={cx(
+                  'flex items-start gap-2 text-[13px]',
+                  vosTest.ok ? 'text-emerald-600' : 'text-red-600'
+                )}
+              >
+                {vosTest.ok ? (
+                  <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
+                ) : (
+                  <XCircle size={15} className="mt-0.5 shrink-0" />
+                )}
+                <span>
+                  {vosTest.message}
+                  {vosTest.ok && (
+                    <span className="text-gray-500"> Click Save to keep these settings.</span>
+                  )}
+                </span>
+              </div>
+            )}
+            {vosTest && !vosTest.ok && vosTest.untrustedCert && (
+              <div className="space-y-2 rounded-[10px] border border-amber-500/25 bg-amber-500/[0.08] p-3.5 text-[13px]">
+                <div className="flex items-center gap-2 font-semibold text-amber-800">
+                  <ShieldAlert size={15} />
+                  {vosTest.untrustedCert.changed ? 'Certificate changed' : 'Untrusted certificate'}
+                </div>
+                <dl className="selectable grid grid-cols-[90px_1fr] gap-x-3 gap-y-0.5 text-[12px]">
+                  <dt className="text-gray-500">Subject</dt>
+                  <dd className="break-all text-gray-900">
+                    {vosTest.untrustedCert.subject || '—'}
+                  </dd>
+                  <dt className="text-gray-500">Issuer</dt>
+                  <dd className="break-all text-gray-900">{vosTest.untrustedCert.issuer || '—'}</dd>
+                  <dt className="text-gray-500">Expires</dt>
+                  <dd className="text-gray-900">{vosTest.untrustedCert.validTo}</dd>
+                  <dt className="text-gray-500">Fingerprint</dt>
+                  <dd className="break-all font-mono text-gray-800">
+                    {vosTest.untrustedCert.fingerprint}
+                  </dd>
+                </dl>
+                <p className="text-[12px] text-gray-600">
+                  VOS servers usually use a self-signed certificate. Trust it only if this is your
+                  VOS server: the app will then accept exactly this certificate for this
+                  location&apos;s VOS and nothing else.
+                </p>
+                <Button
+                  size="sm"
+                  icon={<ShieldCheck size={13} />}
+                  onClick={() => {
+                    const fp = vosTest.untrustedCert!.fingerprint
+                    set('vosCertFingerprint', fp)
+                    void testVos(fp)
+                  }}
+                >
+                  Trust this certificate and test again
+                </Button>
+              </div>
+            )}
+          </div>
+        </SettingsCard>
+
+        <SettingsCard
+          title="Quicktron Picks"
+          description="Live inventory, R4 & Quicktron pick counts, open work by order type, Floor screen and Big TV views from this location's Quicktron Picks dashboard server."
+        >
+          <div className="space-y-3.5 p-4">
+            <Field
+              label="Server URL"
+              hint="The HTTP address of this location's Quicktron Picks server (e.g. http://192.168.54.148:7001). Leave empty if this location has none."
+            >
+              <input
+                className={cx(inputCls, 'font-mono')}
+                placeholder="http://192.168.54.148:7001"
+                value={loc.picksServer}
+                onChange={(e) => {
+                  set('picksServer', e.target.value)
+                  setPicksTest(null)
+                }}
+              />
+            </Field>
+            <div className="flex items-center gap-3">
+              <Button
+                size="sm"
+                disabled={picksTesting || !loc.picksServer.trim()}
+                icon={picksTesting ? <Loader2 size={13} className="animate-spin" /> : undefined}
+                onClick={async () => {
+                  setPicksTesting(true)
+                  setPicksTest(null)
+                  try {
+                    setPicksTest(await api.picksTest(loc.picksServer))
+                  } catch (e) {
+                    setPicksTest({
+                      ok: false,
+                      message: e instanceof Error ? e.message : String(e)
+                    })
+                  } finally {
+                    setPicksTesting(false)
+                  }
+                }}
+              >
+                Test connection
+              </Button>
+            </div>
+            {picksTest && (
+              <div
+                className={cx(
+                  'flex items-start gap-2 text-[13px]',
+                  picksTest.ok ? 'text-emerald-600' : 'text-red-600'
+                )}
+              >
+                {picksTest.ok ? (
+                  <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
+                ) : (
+                  <XCircle size={15} className="mt-0.5 shrink-0" />
+                )}
+                <span>
+                  {picksTest.message}
+                  {picksTest.ok && (
+                    <span className="text-gray-500"> Click Save to keep these settings.</span>
+                  )}
+                </span>
+              </div>
+            )}
+          </div>
+        </SettingsCard>
+
+        <SettingsCard
+          title="Notes for the agent"
+          description="Site knowledge added to the agent's instructions for every analysis of a dump from this location — e.g. site time zone, floor layout, worn aisles, local network or hardware quirks."
+        >
+          <div className="p-4">
+            <textarea
+              className={cx(inputCls, 'h-32 resize-y font-mono text-[12px]')}
+              value={loc.notes}
+              onChange={(e) => set('notes', e.target.value)}
+              placeholder={
+                'e.g.\n- Robots log in local time UTC-6 (America/Chicago).\n- Floor codes near dock 4 are known to be worn.\n- Wi-Fi AP handoff drops occasionally in aisle 12.'
+              }
+            />
+          </div>
+        </SettingsCard>
+      </div>
     </div>
   )
 }

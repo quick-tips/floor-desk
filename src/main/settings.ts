@@ -2,8 +2,8 @@ import { existsSync } from 'fs'
 import { join } from 'path'
 import { locateAgent } from '@dawnlit/agent-harness'
 import {
-  ALL_LOCATIONS,
   type AgentKind,
+  ALL_LOCATIONS,
   DEFAULT_PICKS_SERVER,
   type Location,
   normalizeReportLanguage,
@@ -116,7 +116,10 @@ export async function getSettings(): Promise<Settings> {
     const seen = new Set<string>()
     locations = []
     for (let i = 0; i < stored.locations.length; i++) {
-      const loc = normalizeLocation(stored.locations[i] ?? {}, i === 0 ? DEFAULT_LOCATION_ID : `location-${i + 1}`)
+      const loc = normalizeLocation(
+        stored.locations[i] ?? {},
+        i === 0 ? DEFAULT_LOCATION_ID : `location-${i + 1}`
+      )
       if (seen.has(loc.id)) continue
       seen.add(loc.id)
       locations.push(loc)
@@ -147,8 +150,7 @@ export async function getSettings(): Promise<Settings> {
 
   const storedActive = stored?.activeLocationId
   const activeLocationId =
-    storedActive &&
-    (storedActive === ALL_LOCATIONS || locations.some((l) => l.id === storedActive))
+    storedActive && (storedActive === ALL_LOCATIONS || locations.some((l) => l.id === storedActive))
       ? storedActive
       : locations[0].id
 

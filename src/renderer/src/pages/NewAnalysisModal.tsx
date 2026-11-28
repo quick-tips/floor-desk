@@ -127,7 +127,7 @@ export default function NewAnalysisModal({
   if (!dump) {
     return (
       <Modal title="New analysis" onClose={onClose}>
-        <p className="text-sm text-gray-600">Loading dump…</p>
+        <p className="text-[13px] text-gray-500">Loading dump…</p>
       </Modal>
     )
   }
@@ -166,20 +166,20 @@ export default function NewAnalysisModal({
     <Modal
       title={
         <span>
-          New analysis · <span className="font-mono text-sm text-gray-700">{dump.name}</span>
+          New analysis · <span className="font-mono text-[13.5px] text-gray-600">{dump.name}</span>
         </span>
       }
       onClose={onClose}
       width="max-w-3xl"
       footer={
         <>
-          {error && <span className="mr-auto self-center text-sm text-red-600">{error}</span>}
-          <Button variant="ghost" onClick={onClose}>
+          {error && <span className="mr-auto self-center text-[12.5px] text-red-600">{error}</span>}
+          <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button
             variant="primary"
-            icon={<Play size={15} />}
+            icon={<Play size={13} />}
             disabled={busy || !question.trim()}
             onClick={start}
           >
@@ -189,30 +189,33 @@ export default function NewAnalysisModal({
       }
     >
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
+        <div className="flex flex-wrap items-center gap-2 text-[12px] text-gray-500">
           {dumpLoc && (settings?.locations.length ?? 0) > 1 && <Badge>{dumpLoc.name}</Badge>}
           {type ? (
             <Badge color={type.color}>{type.name}</Badge>
           ) : (
             <Badge>Unassigned robot type</Badge>
           )}
-          <span>collected {formatCollected(dump.collectedAt)}</span>
-          {dump.robot.robotCode && <span className="font-mono">{dump.robot.robotCode}</span>}
+          <span className="tabular-nums">collected {formatCollected(dump.collectedAt)}</span>
+          {dump.robot.robotCode && (
+            <span className="font-mono text-gray-700">{dump.robot.robotCode}</span>
+          )}
         </div>
 
-        <div className="flex gap-1.5">
+        <div className="inline-flex flex-wrap items-center gap-0.5 rounded-[8px] bg-black/[0.06] p-[2px]">
           {TEMPLATES.map((t) => (
             <button
               key={t.id}
+              type="button"
               onClick={() => {
                 setTemplate(t.id)
                 if (t.id !== 'custom') setQuestion(t.text)
               }}
               className={cx(
-                'rounded-full border px-3 py-1 text-xs',
+                'rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-[background-color,color,box-shadow]',
                 template === t.id
-                  ? 'border-brand-500 bg-brand-50 text-brand-700'
-                  : 'border-gray-300 text-gray-600 hover:text-gray-800'
+                  ? 'bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
+                  : 'text-gray-600 hover:text-gray-900'
               )}
             >
               {t.label}
@@ -264,52 +267,59 @@ export default function NewAnalysisModal({
         </Field>
 
         <div>
-          <div className="mb-1 text-xs font-medium uppercase tracking-wide text-gray-600">
+          <div className="mb-1.5 text-[12px] font-medium text-gray-700">
             Skills given to the agent
           </div>
           {skills.length === 0 ? (
-            <p className="text-sm text-amber-700">
+            <p className="text-[12.5px] text-amber-700">
               No skills in the library yet. Add one on the Skills page, or run without skills.
             </p>
           ) : (
-            <div className="grid grid-cols-2 gap-1.5">
-              {skills.map((s) => (
-                <label
-                  key={s.id}
-                  className={cx(
-                    'flex cursor-pointer gap-2 rounded-md border p-2',
-                    chosen.includes(s.id)
-                      ? 'border-brand-300 bg-brand-50'
-                      : 'border-gray-200 hover:border-gray-300'
-                  )}
-                >
-                  <input
-                    type="checkbox"
-                    className="mt-0.5"
-                    checked={chosen.includes(s.id)}
-                    onChange={(e) =>
-                      setSelectedSkills(
-                        e.target.checked ? [...chosen, s.id] : chosen.filter((x) => x !== s.id)
-                      )
-                    }
-                  />
-                  <span className="min-w-0">
-                    <span className="flex items-center gap-1 text-sm text-gray-800">
-                      <Sparkles size={12} className="text-brand-600" />
-                      {s.id}
-                      {type?.skills.includes(s.id) && (
-                        <span className="text-[10px] text-gray-500">(robot type)</span>
-                      )}
+            <div className="grid grid-cols-2 gap-2">
+              {skills.map((s) => {
+                const on = chosen.includes(s.id)
+                return (
+                  <label
+                    key={s.id}
+                    className={cx(
+                      'flex cursor-pointer gap-2.5 rounded-[9px] border p-2.5 transition-colors',
+                      on
+                        ? 'border-brand-500/35 bg-brand-500/[0.07]'
+                        : 'border-black/[0.08] bg-canvas/50 hover:border-black/[0.15] hover:bg-canvas'
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 shrink-0"
+                      checked={on}
+                      onChange={(e) =>
+                        setSelectedSkills(
+                          e.target.checked ? [...chosen, s.id] : chosen.filter((x) => x !== s.id)
+                        )
+                      }
+                    />
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-1 text-[13px] font-medium text-gray-900">
+                        <Sparkles size={12} className="shrink-0 text-brand-500" />
+                        <span className="truncate">{s.id}</span>
+                        {type?.skills.includes(s.id) && (
+                          <span className="text-[10.5px] font-normal text-gray-400">
+                            (robot type)
+                          </span>
+                        )}
+                      </span>
+                      <span className="mt-0.5 line-clamp-2 text-[11.5px] text-gray-500">
+                        {s.description}
+                      </span>
                     </span>
-                    <span className="line-clamp-2 text-xs text-gray-500">{s.description}</span>
-                  </span>
-                </label>
-              ))}
+                  </label>
+                )
+              })}
             </div>
           )}
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-3 rounded-[10px] border border-black/[0.07] bg-canvas/70 p-3">
           <Field label="Agent" hint="Default set in Settings">
             <select
               className={inputCls}
@@ -387,23 +397,23 @@ export default function NewAnalysisModal({
         </Field>
 
         <details
-          className="text-sm"
+          className="rounded-[9px] border border-black/[0.07] bg-canvas/55 px-3 py-2 text-[13px]"
           onToggle={(e) => setPreviewOpen((e.target as HTMLDetailsElement).open)}
         >
-          <summary className="cursor-pointer text-xs text-gray-600">
+          <summary className="cursor-pointer text-[12px] font-medium text-gray-600 hover:text-gray-900">
             Show what the agent will receive
           </summary>
-          <div className="mt-2 space-y-2">
-            <div className="text-xs text-gray-500">Message:</div>
-            <pre className="selectable whitespace-pre-wrap rounded-md bg-gray-50 p-2 text-xs text-gray-700">
+          <div className="mt-2.5 space-y-2">
+            <div className="text-[11.5px] font-medium text-gray-500">Message:</div>
+            <pre className="selectable whitespace-pre-wrap rounded-[7px] border border-black/[0.06] bg-white p-2.5 font-mono text-[11.5px] text-gray-700">
               {prompt}
             </pre>
-            <div className="text-xs text-gray-500">
+            <div className="text-[11.5px] font-medium text-gray-500">
               {agent === 'agy'
                 ? 'Written to AGENTS.md in the workspace (agy loads it as an always-on rule):'
                 : 'Appended to the system prompt:'}
             </div>
-            <pre className="selectable max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-gray-50 p-2 text-xs text-gray-600">
+            <pre className="selectable max-h-64 overflow-auto whitespace-pre-wrap rounded-[7px] border border-black/[0.06] bg-white p-2.5 font-mono text-[11.5px] text-gray-600">
               {preview ?? 'Loading…'}
             </pre>
           </div>
