@@ -9,6 +9,7 @@ import type {
   Location,
   NewAnalysisInput,
   PicksResult,
+  PicksSource,
   PicksTestResult,
   ReportLanguage,
   ReportTranslations,
@@ -153,7 +154,8 @@ export interface RlaApi {
   // Quicktron Picks
   picksGet(locationId?: string): Promise<PicksResult>
 
-  picksTest(server: string): Promise<PicksTestResult>
+  /** Checks an address for a Picks source without saving it. */
+  picksTest(source: PicksSource, server: string): Promise<PicksTestResult>
 
   // robot types
   getRobotTypes(): Promise<RobotType[]>

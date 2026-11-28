@@ -4,6 +4,7 @@ import { locateAgent } from '@dawnlit/agent-harness'
 import {
   type AgentKind,
   ALL_LOCATIONS,
+  DEFAULT_PICKS_DAYS_OFF,
   DEFAULT_PICKS_SERVER,
   type Location,
   normalizeReportLanguage,
@@ -70,9 +71,18 @@ function normalizeLocation(raw: Partial<Location>, fallbackId: string): Location
     vosProtocol: raw.vosProtocol === 'http' ? 'http' : 'https',
     vosUser: raw.vosUser ?? '',
     vosCertFingerprint: raw.vosCertFingerprint ?? '',
+    picksSource: raw.picksSource === 'central' ? 'central' : 'dashboard',
     picksServer: raw.picksServer ?? '',
+    centralServer: raw.centralServer ?? '',
+    picksDaysOff: normalizeDaysOff(raw.picksDaysOff),
     notes: raw.notes ?? ''
   }
+}
+
+function normalizeDaysOff(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [...DEFAULT_PICKS_DAYS_OFF]
+  const days = raw.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6)
+  return [...new Set(days)].sort((a, b) => a - b)
 }
 
 function defaults(): Settings {

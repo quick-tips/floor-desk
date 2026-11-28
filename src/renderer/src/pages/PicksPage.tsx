@@ -6,6 +6,7 @@ import {
   type PicksData,
   type PicksResult,
   type PicksSeasonSetting,
+  picksServerOf,
   type Settings
 } from '../../../shared/types'
 import { Button, Empty } from '../components/ui'
@@ -38,7 +39,6 @@ import {
   hourLabel,
   HOURS,
   inPeriod,
-  isOff,
   liveHours,
   MILESTONE_STEP,
   MILESTONES,
@@ -110,6 +110,9 @@ function useAnimatedCount(target: number, active: boolean): number {
   return active ? displayed : target
 }
 
+/** "every day" -> "Every day" at the start of a sentence. */
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
+
 const CHART_LIGHT_THEME = {
   text: '#6e6e73',
   grid: 'rgba(0, 0, 0, 0.06)',
@@ -145,7 +148,7 @@ export default function PicksPage(): React.JSX.Element {
             >
               <span>{loc.name}</span>
               <span className="font-mono text-[11.5px] text-gray-400">
-                {loc.picksServer.trim() || 'not set up'}
+                {picksServerOf(loc) || 'not set up'}
               </span>
             </Button>
           ))}
@@ -155,7 +158,7 @@ export default function PicksPage(): React.JSX.Element {
   }
 
   const activeLoc = activeLocationOf(settings)
-  if (!activeLoc || !activeLoc.picksServer.trim()) {
+  if (!activeLoc || !picksServerOf(activeLoc)) {
     return (
       <Empty
         icon={<BarChart3 size={30} strokeWidth={1.6} />}
@@ -165,9 +168,10 @@ export default function PicksPage(): React.JSX.Element {
             : 'Quicktron Picks is disabled'
         }
       >
-        Set this location&apos;s Quicktron Picks server URL in Locations (for example{' '}
-        <span className="font-mono">http://192.168.54.148:7001</span>) to view live warehouse
-        inventory, picks, Floor screen, and Big TV views.
+        In Locations, set this location&apos;s Quicktron Picks dashboard server (for example{' '}
+        <span className="font-mono">http://192.168.54.148:7001</span>) or its Central Control (for
+        example <span className="font-mono">http://10.0.2.253</span>) to view live picks, Floor
+        screen, and Big TV views.
         <div className="mt-3">
           <Button
             variant="primary"
@@ -183,7 +187,7 @@ export default function PicksPage(): React.JSX.Element {
 
   return (
     <PicksView
-      key={`${activeLoc.id}|${activeLoc.picksServer}`}
+      key={`${activeLoc.id}|${activeLoc.picksSource}|${picksServerOf(activeLoc)}|${activeLoc.picksDaysOff.join()}`}
       location={activeLoc}
       settings={settings}
     />
@@ -357,7 +361,9 @@ function PicksView({
   if (loading && !data) {
     return (
       <Empty icon={<Loader2 size={28} className="animate-spin" />} title="Loading Quicktron Picks…">
-        Fetching live inventory and pick counts…
+        {location.picksSource === 'central'
+          ? 'Counting completed orders in Central Control… The first time, this reads the order history and takes a few seconds.'
+          : 'Fetching live inventory and pick counts…'}
       </Empty>
     )
   }
@@ -547,10 +553,25 @@ function OfficeDashboard({
   onOpenFloor: () => void
   onOpenTV: () => void
 }): React.JSX.Element {
-  const { today, t, avgDays, todayTotal, dailyRows, yesterday, avg, goal, shiftStart, shiftEnd } =
-    model
+  const {
+    today,
+    t,
+    avgDays,
+    todayTotal,
+    dailyRows,
+    yesterday,
+    avg,
+    goal,
+    shiftStart,
+    shiftEnd,
+    isOff,
+    workDaysText,
+    offDaysText
+  } = model
+  const workDays = cap(workDaysText)
   const inv = data.inv
   const invOk = inv.ok !== false
+  const central = res.source === 'central'
 
   // ---- Daily chart & table
   const dailyPeriods = useMemo(
@@ -568,7 +589,7 @@ function OfficeDashboard({
       dailyRows.filter(
         ([d]) => inPeriod(d, effDailyPer, today, avgDays) && (withOff || !isOff(d) || d === today)
       ),
-    [dailyRows, effDailyPer, today, avgDays, withOff]
+    [dailyRows, effDailyPer, today, avgDays, withOff, isOff]
   )
   const tableDaily = useMemo(
     () => dailyRows.filter(([d]) => inPeriod(d, effDailyPer, today, avgDays)).reverse(),
@@ -704,10 +725,11 @@ function OfficeDashboard({
 
       <header className="qp-header">
         <div>
-          <h1>Quicktron Inventory &amp; Picks</h1>
+          <h1>{central ? 'Quicktron Picks' : 'Quicktron Inventory & Picks'}</h1>
           <p className="qp-sub">
-            Completed Quicktron picks from R4, and SKUs on shelves (ZoneArea_926) and in bins
-            (ZoneArea_285)
+            {central
+              ? `Completed orders from Quicktron Central Control (${res.server})`
+              : 'Completed Quicktron picks from R4, and SKUs on shelves (ZoneArea_926) and in bins (ZoneArea_285)'}
           </p>
           <p className="qp-note" style={{ margin: '4px 0 0' }}>
             Data as of <b>{data.generated}</b> · updates itself every{' '}
@@ -769,28 +791,32 @@ function OfficeDashboard({
 
       {/* 5 Summary Tiles */}
       <section className="qp-tiles">
-        <div className="qp-tile">
-          <span className="k">
-            <i className="qp-sw" style={{ background: 'var(--shelf)' }} />
-            SKUs on shelves
-          </span>
-          <span className="v">{invOk ? fmt(inv.shelf) : '–'}</span>
-          <span className="d">
-            {invOk
-              ? `${fmt(inv.shelf_only)} only on shelves · ${fmt(inv.both)} also in bins`
-              : 'Inventory still loading (database slow) — retrying'}
-          </span>
-        </div>
-        <div className="qp-tile">
-          <span className="k">
-            <i className="qp-sw" style={{ background: 'var(--bin)' }} />
-            SKUs in bins
-          </span>
-          <span className="v">{invOk ? fmt(inv.bin) : '–'}</span>
-          <span className="d">
-            {invOk ? `${fmt(inv.bin_only)} only in bins` : 'Inventory still loading'}
-          </span>
-        </div>
+        {!central && (
+          <>
+            <div className="qp-tile">
+              <span className="k">
+                <i className="qp-sw" style={{ background: 'var(--shelf)' }} />
+                SKUs on shelves
+              </span>
+              <span className="v">{invOk ? fmt(inv.shelf) : '–'}</span>
+              <span className="d">
+                {invOk
+                  ? `${fmt(inv.shelf_only)} only on shelves · ${fmt(inv.both)} also in bins`
+                  : 'Inventory still loading (database slow) — retrying'}
+              </span>
+            </div>
+            <div className="qp-tile">
+              <span className="k">
+                <i className="qp-sw" style={{ background: 'var(--bin)' }} />
+                SKUs in bins
+              </span>
+              <span className="v">{invOk ? fmt(inv.bin) : '–'}</span>
+              <span className="d">
+                {invOk ? `${fmt(inv.bin_only)} only in bins` : 'Inventory still loading'}
+              </span>
+            </div>
+          </>
+        )}
         <div className="qp-tile">
           <span className="k">
             <i className="qp-sw" style={{ background: 'var(--picks)' }} />
@@ -821,7 +847,7 @@ function OfficeDashboard({
           </span>
           <span className="v">{fmt(Math.round(avg.avg))}</span>
           <span className="d">
-            Sun–Thu, last {avgDays} days, {avg.n} picking days (closed days left out)
+            {workDays}, last {avgDays} days, {avg.n} picking days (closed days left out)
           </span>
         </div>
       </section>
@@ -832,9 +858,13 @@ function OfficeDashboard({
           <div>
             <h2>Picks completed per day</h2>
             <p className="qp-note">
-              Completed Quicktron pick tasks in R4.{' '}
-              {withOff ? 'Fri & Sat shown lighter.' : 'Sun–Thu picking days only.'} Dashed line:
-              Sun–Thu average of the last {avgDays} days ({fmt(Math.round(avg.avg))}).
+              {central
+                ? 'Completed orders in Central Control.'
+                : 'Completed Quicktron pick tasks in R4.'}{' '}
+              {offDaysText &&
+                (withOff ? `${offDaysText} shown lighter. ` : `${workDays} picking days only. `)}
+              Dashed line: {workDays} average of the last {avgDays} days ({fmt(Math.round(avg.avg))}
+              ).
               {selPickDays.length > 0 && (
                 <>
                   {' '}
@@ -846,14 +876,16 @@ function OfficeDashboard({
             </p>
           </div>
           <div className="qp-controls">
-            <label className="qp-check">
-              <input
-                type="checkbox"
-                checked={withOff}
-                onChange={(e) => setWithOff(e.target.checked)}
-              />
-              Include Fri &amp; Sat
-            </label>
+            {offDaysText && (
+              <label className="qp-check">
+                <input
+                  type="checkbox"
+                  checked={withOff}
+                  onChange={(e) => setWithOff(e.target.checked)}
+                />
+                Include {offDaysText}
+              </label>
+            )}
             <label className="qp-ctl">
               Show
               <select value={effDailyPer} onChange={(e) => setDailyPeriod(e.target.value)}>
@@ -879,7 +911,7 @@ function OfficeDashboard({
               }
             ]}
             refLine={{
-              label: 'Sun–Thu average',
+              label: `${workDays} average`,
               values: filteredDaily.map(() => Math.round(avg.avg)),
               color: '#86868b',
               width: 1.5,
@@ -930,9 +962,10 @@ function OfficeDashboard({
           <div>
             <h2>Picks by hour</h2>
             <p className="qp-note">
-              Completed pick tasks per hour, from R4. Today: R4 is checked every hour and new
-              Quicktron picks are added in between. Pick a second day in &ldquo;Compare with&rdquo;
-              to see two days side by side.
+              {central
+                ? 'Completed orders per hour, from Central Control.'
+                : 'Completed pick tasks per hour, from R4. Today: R4 is checked every hour and new Quicktron picks are added in between.'}{' '}
+              Pick a second day in &ldquo;Compare with&rdquo; to see two days side by side.
             </p>
           </div>
           <div className="qp-controls">
@@ -1131,14 +1164,15 @@ function OfficeDashboard({
       <article className="qp-card">
         <h2>Work in the system</h2>
         <p className="qp-note">
-          Right now, from Quicktron: pick lines in orders that are still WORKING, by order type (mix
-          / bin / shelf). Updates every 2 minutes.
+          {central
+            ? 'Right now, from Central Control: orders waiting to be picked or being picked, and orders picked but not delivered yet (Finished). Updates every minute.'
+            : 'Right now, from Quicktron: pick lines in orders that are still WORKING, by order type (mix / bin / shelf). Updates every 2 minutes.'}
         </p>
         <div className="qp-day-sum">
           {!workOk ? (
             <span>
-              Not available right now (the Quicktron query did not answer). It tries again every 2
-              minutes.
+              Not available right now ({central ? 'Central Control' : 'the Quicktron query'} did not
+              answer). It tries again every {central ? 'minute' : '2 minutes'}.
             </span>
           ) : (
             <>
@@ -1177,33 +1211,37 @@ function OfficeDashboard({
                   </tr>
                 ))}
               </tbody>
-              <tfoot>
-                <tr>
-                  <td>Total</td>
-                  <td>{fmt(wTot.open_orders)}</td>
-                  <td>
-                    <b>{fmt(wTot.todo)}</b>
-                  </td>
-                  <td>{fmt(wTot.complete)}</td>
-                </tr>
-              </tfoot>
+              {wRows.length > 1 && (
+                <tfoot>
+                  <tr>
+                    <td>Total</td>
+                    <td>{fmt(wTot.open_orders)}</td>
+                    <td>
+                      <b>{fmt(wTot.todo)}</b>
+                    </td>
+                    <td>{fmt(wTot.complete)}</td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         )}
       </article>
 
-      {/* Expandable Shelf & Bin picks per day */}
-      <button
-        type="button"
-        className="qp-qt-btn"
-        aria-expanded={qtExpanded}
-        onClick={() => setQtExpanded(!qtExpanded)}
-      >
-        <span aria-hidden="true">{qtExpanded ? '▾' : '▸'}</span>
-        <span>{qtExpanded ? 'Hide shelf & bin picks' : 'Show shelf & bin picks'}</span>
-      </button>
+      {/* Expandable Shelf & Bin picks per day (the dashboard server only) */}
+      {allQtDays.length > 0 && (
+        <button
+          type="button"
+          className="qp-qt-btn"
+          aria-expanded={qtExpanded}
+          onClick={() => setQtExpanded(!qtExpanded)}
+        >
+          <span aria-hidden="true">{qtExpanded ? '▾' : '▸'}</span>
+          <span>{qtExpanded ? 'Hide shelf & bin picks' : 'Show shelf & bin picks'}</span>
+        </button>
+      )}
 
-      {qtExpanded && (
+      {qtExpanded && allQtDays.length > 0 && (
         <article className="qp-card">
           <div className="qp-head-row">
             <h2>Shelf &amp; bin picks per day</h2>
@@ -1310,7 +1348,7 @@ function OfficeDashboard({
               </tbody>
               <tfoot>
                 <tr>
-                  <td>Sun–Thu total</td>
+                  <td>{workDays} total</td>
                   <td>{qtWorkRows.length} days</td>
                   <td>{fmt(qtWorkShelf)}</td>
                   <td>{fmt(qtWorkBin)}</td>

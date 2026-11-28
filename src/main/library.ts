@@ -278,7 +278,8 @@ async function readDumpInfo(root: string): Promise<DumpInfo> {
   if (moduleDir !== root) {
     const inner = parseCollected(basename(moduleDir))
     if (inner.collectedAt) {
-      if (out.collectedAt && out.collectedAt !== inner.collectedAt) out.requestedAt = out.collectedAt
+      if (out.collectedAt && out.collectedAt !== inner.collectedAt)
+        out.requestedAt = out.collectedAt
       out.collectedAt = inner.collectedAt
     }
   }

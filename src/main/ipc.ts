@@ -4,6 +4,7 @@ import { join } from 'path'
 import {
   type AgentKind,
   type Location,
+  type PicksSource,
   type ReportLanguage,
   type RobotType,
   type Settings,
@@ -150,7 +151,7 @@ export function registerIpc(): void {
 
   // ---- Quicktron Picks
   h('picks:get', (_e, locationId?: string) => picks.getPicks(locationId))
-  h('picks:test', (_e, server: string) => picks.testPicks(server))
+  h('picks:test', (_e, source: PicksSource, server: string) => picks.testPicks(source, server))
 
   // ---- robot types
   h('robotTypes:get', () => robotTypes.getRobotTypes())

@@ -50,7 +50,7 @@ const api: RlaApi = {
   vosDownloadRobotLogs: (req) => inv('vos:downloadRobotLogs', req),
 
   picksGet: (locationId) => inv('picks:get', locationId),
-  picksTest: (server) => inv('picks:test', server),
+  picksTest: (source, server) => inv('picks:test', source, server),
 
   getRobotTypes: () => inv('robotTypes:get'),
   saveRobotType: (t) => inv('robotTypes:save', t),

@@ -1,22 +1,30 @@
 // Client for the Quicktron Picks dashboard server (e.g. http://192.168.54.148:7001):
 //   GET  /data.json?t=<ms>   -> PicksData JSON (falls back to parsing `let DATA = ...` from GET /)
+// A location can read Quicktron Central Control instead (./central.ts), which gives the same shape.
 
-import { promises as fsp } from "fs";
-import { join } from "path";
-import type { PicksData, PicksResult, PicksTestResult } from "../shared/types";
-import { DEFAULT_LOCATION_ID, getSettings, resolveLocation } from "./settings";
-import { nowIso, paths, readJson, writeJson } from "./util";
+import { promises as fsp } from 'fs'
+import { join } from 'path'
+import type { PicksData, PicksResult, PicksSource, PicksTestResult } from '../shared/types'
+import { fetchCentralPicks, normalizeCentralServer, testCentral } from './central'
+import { DEFAULT_LOCATION_ID, getSettings, resolveLocation } from './settings'
+import { nowIso, paths, readJson, writeJson } from './util'
 
 const TIMEOUT_MS = 15000
 
 const legacyCacheFile = (): string => join(paths.data, 'picks-cache.json')
+const safeId = (locationId: string): string =>
+  locationId.replace(/[^a-z0-9_-]/gi, '_') || DEFAULT_LOCATION_ID
 function cacheFile(locationId: string): string {
-  const safe = locationId.replace(/[^a-z0-9_-]/gi, '_') || DEFAULT_LOCATION_ID
-  return join(paths.data, 'picks-cache', `${safe}.json`)
+  return join(paths.data, 'picks-cache', `${safeId(locationId)}.json`)
+}
+/** Central Control counts of the hours that are over (see ./central.ts). */
+function centralHistoryFile(locationId: string): string {
+  return join(paths.data, 'picks-cache', `${safeId(locationId)}.central.json`)
 }
 
 export async function deleteCache(locationId: string): Promise<void> {
   await fsp.rm(cacheFile(locationId), { force: true })
+  await fsp.rm(centralHistoryFile(locationId), { force: true })
 }
 
 interface CachedPicks {
@@ -105,19 +113,40 @@ async function fetchPicksData(server: string): Promise<PicksData> {
   return parsed
 }
 
-export async function getPicks(locationId?: string): Promise<PicksResult> {
+/** Calls running per location, so overlapping refreshes share one Central Control read. */
+const running = new Map<string, Promise<PicksResult>>()
+
+export function getPicks(locationId?: string): Promise<PicksResult> {
+  const key = locationId ?? ''
+  const prev = running.get(key)
+  if (prev) return prev
+  const p = loadPicks(locationId).finally(() => running.delete(key))
+  running.set(key, p)
+  return p
+}
+
+async function loadPicks(locationId?: string): Promise<PicksResult> {
   const s = await getSettings()
   const loc = resolveLocation(s, locationId)
-  const server = normalizePicksServer(loc.picksServer)
+  const source = loc.picksSource
+  const server =
+    source === 'central'
+      ? normalizeCentralServer(loc.centralServer)
+      : normalizePicksServer(loc.picksServer)
   if (!server) {
-    return { configured: false, server: '', data: null, fetchedAt: null, cached: false }
+    return { configured: false, source, server: '', data: null, fetchedAt: null, cached: false }
   }
+  // The location's days off win over whatever the source says.
+  const withDaysOff = (data: PicksData): PicksData => ({ ...data, off_days: loc.picksDaysOff })
   const file = cacheFile(loc.id)
   try {
-    const data = await fetchPicksData(server)
+    const data =
+      source === 'central'
+        ? await fetchCentralPicks(server, centralHistoryFile(loc.id))
+        : await fetchPicksData(server)
     const fetchedAt = nowIso()
     await writeJson(file, { server, fetchedAt, data } satisfies CachedPicks)
-    return { configured: true, server, data, fetchedAt, cached: false }
+    return { configured: true, source, server, data: withDaysOff(data), fetchedAt, cached: false }
   } catch (e) {
     const error = errMsg(e)
     let cached = await readJson<CachedPicks | null>(file, null)
@@ -127,18 +156,23 @@ export async function getPicks(locationId?: string): Promise<PicksResult> {
     if (cached && cached.server === server && isPicksData(cached.data)) {
       return {
         configured: true,
+        source,
         server,
-        data: cached.data,
+        data: withDaysOff(cached.data),
         fetchedAt: cached.fetchedAt,
         cached: true,
         error
       }
     }
-    return { configured: true, server, data: null, fetchedAt: null, cached: false, error }
+    return { configured: true, source, server, data: null, fetchedAt: null, cached: false, error }
   }
 }
 
-export async function testPicks(serverInput: string): Promise<PicksTestResult> {
+export async function testPicks(
+  source: PicksSource,
+  serverInput: string
+): Promise<PicksTestResult> {
+  if (source === 'central') return testCentral(serverInput)
   const server = normalizePicksServer(serverInput)
   if (!server) {
     return {

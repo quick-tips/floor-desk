@@ -18,6 +18,15 @@ export type PicksSeasonSetting = 'server' | 'none' | 'fall' | 'christmas'
 export const DEFAULT_PICKS_SERVER = 'http://192.168.54.148:7001'
 
 /**
+ * Where a location's Quicktron Picks numbers come from: the Quicktron Picks dashboard server, or
+ * Quicktron Central Control (the RCS/WES web app), counting completed orders.
+ */
+export type PicksSource = 'dashboard' | 'central'
+
+/** Weekdays with little or no picking unless a location says otherwise (0 = Sunday): Fri & Sat. */
+export const DEFAULT_PICKS_DAYS_OFF = [5, 6]
+
+/**
  * A site the robots and their logs come from. Each has its own VOS server, Quicktron Picks
  * dashboard, library folder and notes for the agent; dumps and analyses belong to one.
  */
@@ -33,10 +42,23 @@ export interface Location {
   vosUser: string
   /** Fingerprint ("sha256/…") of a self-signed VOS server certificate the user chose to trust. */
   vosCertFingerprint: string
+  /** Which of `picksServer` / `centralServer` Quicktron Picks reads. */
+  picksSource: PicksSource
   /** Quicktron Picks dashboard server URL, e.g. http://192.168.54.148:7001. Empty = not used. */
   picksServer: string
+  /** Quicktron Central Control URL, e.g. http://10.0.2.253. Empty = not used. */
+  centralServer: string
+  /** Weekdays with little or no picking (0 = Sunday … 6 = Saturday), left out of pick averages. */
+  picksDaysOff: number[]
   /** Site knowledge added to the agent's system prompt for this location's dumps. */
   notes: string
+}
+
+/** The address Quicktron Picks reads for a location, by its source; '' = Picks is off there. */
+export function picksServerOf(
+  loc: Pick<Location, 'picksSource' | 'picksServer' | 'centralServer'>
+): string {
+  return (loc.picksSource === 'central' ? loc.centralServer : loc.picksServer).trim()
 }
 
 /** `Settings.activeLocationId` while every location's dumps and analyses are listed. */
@@ -656,6 +678,7 @@ export interface PicksWork {
 }
 
 export interface PicksCountSrc {
+  /** 'r4' or 'quicktron' from the dashboard server; 'central' when counted from Central Control. */
   src: string
   r4?: number
   since?: number
@@ -677,7 +700,10 @@ export interface PicksQtDay {
   bin: number[]
 }
 
-/** Payload served by the Quicktron Picks server (/data.json). */
+/**
+ * Payload served by the Quicktron Picks server (/data.json), or built from Central Control in the
+ * same shape (see src/main/central.ts).
+ */
 export interface PicksData {
   today: string
   now_hour: number
@@ -697,10 +723,13 @@ export interface PicksData {
   shift?: PicksShift
   page_version?: string
   build_id?: string
+  /** The location's days off (0 = Sunday), added by the app; DEFAULT_PICKS_DAYS_OFF when missing. */
+  off_days?: number[]
 }
 
 export interface PicksResult {
   configured: boolean
+  source: PicksSource
   server: string
   data: PicksData | null
   fetchedAt: string | null

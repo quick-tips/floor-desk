@@ -110,9 +110,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
   const collected = collectedAt === null ? null : wallMsOf(new Date(collectedAt))
   // rows are newest first: the collection marker goes before the first row that started before it
   const markerAt =
-    collectedAt === null
-      ? -1
-      : shown.findIndex((f) => (faultInstants(f)?.[0] ?? 0) <= collectedAt)
+    collectedAt === null ? -1 : shown.findIndex((f) => (faultInstants(f)?.[0] ?? 0) <= collectedAt)
   const day = collected === null ? undefined : msToWall(collected).slice(0, 10)
   const marker = collected !== null && (
     <CollectedMarker

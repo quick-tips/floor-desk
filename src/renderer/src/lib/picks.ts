@@ -1,8 +1,9 @@
-import type {
-  PicksCountSrc,
-  PicksData,
-  PicksSeasonSetting,
-  PicksWorkRow
+import {
+  DEFAULT_PICKS_DAYS_OFF,
+  type PicksCountSrc,
+  type PicksData,
+  type PicksSeasonSetting,
+  type PicksWorkRow
 } from '../../../shared/types'
 
 export const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
@@ -20,8 +21,31 @@ export const sum = (arr: readonly (number | null | undefined)[]): number =>
 
 export const dayOf = (s: string): number => new Date(`${s}T12:00:00`).getDay()
 
-/** Friday & Saturday: little or no picking. */
-export const isOff = (s: string): boolean => dayOf(s) >= 5
+/** A day with little or no picking: one of the location's days off (Fri & Sat unless set). */
+export const isOff = (s: string, offDays: readonly number[] = DEFAULT_PICKS_DAYS_OFF): boolean =>
+  offDays.includes(dayOf(s))
+
+/**
+ * Weekdays (0 = Sunday) as text: a run reads "Sun–Thu" or "Fri & Sat", others "Mon, Wed & Fri";
+ * all seven are "every day", none ''.
+ */
+export function weekdaysText(days: readonly number[]): string {
+  const set = new Set(days.filter((d) => d >= 0 && d <= 6))
+  if (set.size === 7) return 'every day'
+  if (set.size === 0) return ''
+  const start = [...set].find((d) => !set.has((d + 6) % 7))
+  if (start !== undefined) {
+    let len = 0
+    while (set.has((start + len) % 7)) len++
+    if (len === set.size) {
+      const last = DOW[(start + len - 1) % 7]
+      if (len === 1) return DOW[start]
+      return len === 2 ? `${DOW[start]} & ${last}` : `${DOW[start]}–${last}`
+    }
+  }
+  const names = [...set].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => DOW[d])
+  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`
+}
 
 export const shortDay = (s: string): string =>
   new Date(`${s}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -76,6 +100,13 @@ export function liveHours(arr: readonly number[], t: number): (number | null)[] 
 }
 
 export interface PicksModel {
+  /** The location's days off (0 = Sunday). */
+  offDays: number[]
+  isOff: (day: string) => boolean
+  /** Picking days as text, e.g. "Sun–Thu". */
+  workDaysText: string
+  /** Days off as text, e.g. "Fri & Sat" ('' when there are none). */
+  offDaysText: string
   today: string
   t: number
   avgDays: number
@@ -95,6 +126,8 @@ export interface PicksModel {
 }
 
 export function computePicksModel(data: PicksData): PicksModel {
+  const offDays = data.off_days ?? DEFAULT_PICKS_DAYS_OFF
+  const isOffDay = (d: string): boolean => isOff(d, offDays)
   const today = data.today
   const t = data.now_hour
   const avgDays = data.avg_days || 30
@@ -106,7 +139,7 @@ export function computePicksModel(data: PicksData): PicksModel {
   const yesterday: [string, number] = past[past.length - 1] ?? [today, 0]
 
   const from = addDays(today, -avgDays)
-  const avgRows = past.filter(([d, v]) => d >= from && !isOff(d) && v > 0)
+  const avgRows = past.filter(([d, v]) => d >= from && !isOffDay(d) && v > 0)
   const avg = {
     avg: avgRows.length ? sum(avgRows.map((x) => x[1])) / avgRows.length : 0,
     n: avgRows.length
@@ -115,9 +148,9 @@ export function computePicksModel(data: PicksData): PicksModel {
   const record = past.reduce<[string, number]>((m, r) => (r[1] > m[1] ? r : m), ['', 0])
   const goal = Math.max(1, record[1])
 
-  // Typical shape of a picking day: each hour's share from full Sun-Thu days before today
+  // Typical shape of a picking day: each hour's share from full picking days before today
   const full = Object.keys(data.hourly).filter(
-    (d) => d >= from && d < today && !isOff(d) && sum(data.hourly[d]) > 2500
+    (d) => d >= from && d < today && !isOffDay(d) && sum(data.hourly[d]) > 2500
   )
   const share = full.length
     ? Array.from(
@@ -140,6 +173,10 @@ export function computePicksModel(data: PicksData): PicksModel {
   }
 
   return {
+    offDays: [...offDays],
+    isOff: isOffDay,
+    workDaysText: weekdaysText([0, 1, 2, 3, 4, 5, 6].filter((d) => !offDays.includes(d))),
+    offDaysText: weekdaysText(offDays),
     today,
     t,
     avgDays,
@@ -165,6 +202,7 @@ export function workName(cat: string): string {
   if (cat === 'mix') return 'Mix'
   if (cat === 'bin') return 'Bin'
   if (cat === 'shelf') return 'Shelf'
+  if (cat === 'orders') return 'Orders'
   return cat
 }
 
@@ -181,6 +219,8 @@ export function getWorkRows(data: PicksData): PicksWorkRow[] {
     short: 0,
     rollback: 0
   })
+  // Central Control has its own rows (no mix / bin / shelf order types).
+  if (rows.length && !rows.some((r) => (W_TYPES as readonly string[]).includes(r.cat))) return rows
   return [
     ...W_TYPES.map((c) => by[c] ?? zero(c)),
     ...rows.filter((r) => !(W_TYPES as readonly string[]).includes(r.cat))
@@ -217,7 +257,7 @@ export function getWorkTotals(rows: readonly PicksWorkRow[]): WorkTotals {
 }
 
 export function srcText(s?: PicksCountSrc): string {
-  if (!s) return ''
+  if (!s || s.src === 'central') return ''
   if (s.src === 'quicktron') return " · today's count from Quicktron (R4 check pending)"
   const since = s.since
     ? `, ${s.since > 0 ? '+' : '−'}${fmt(Math.abs(s.since))} from Quicktron since`

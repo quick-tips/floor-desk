@@ -1,4 +1,4 @@
-import { type Dump, type RobotType, SKILL_ID, type VosRobot } from '../../../shared/types'
+import { type Dump, type RobotType, SKILL_ID, type VosRobot } from "../../../shared/types";
 
 /** A robot to download logs from: its VOS number and/or IP (the number is looked up by IP). */
 export interface LogsRobot {

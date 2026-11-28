@@ -13,17 +13,22 @@ import {
   Trash2,
   XCircle
 } from 'lucide-react'
-import type {
-  Location,
-  PicksTestResult,
-  Settings,
-  VosStatus,
-  VosTestResult
+import {
+  DEFAULT_PICKS_DAYS_OFF,
+  type Location,
+  picksServerOf,
+  type PicksSource,
+  type PicksTestResult,
+  type Settings,
+  type VosStatus,
+  type VosTestResult
 } from '../../../shared/types'
-import { Badge, Button, Empty, Field, SettingsCard } from '../components/ui'
+import { Badge, Button, Empty, Field, SegmentedControl, SettingsCard } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useAnalyses, useLibrary, useSettings } from '../lib/hooks'
 import { useNav } from '../lib/nav'
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 function blankLocation(): Location {
   return {
@@ -34,7 +39,10 @@ function blankLocation(): Location {
     vosProtocol: 'https',
     vosUser: '',
     vosCertFingerprint: '',
+    picksSource: 'dashboard',
     picksServer: '',
+    centralServer: '',
+    picksDaysOff: [...DEFAULT_PICKS_DAYS_OFF],
     notes: ''
   }
 }
@@ -524,33 +532,108 @@ function LocationEditor({
 
         <SettingsCard
           title="Quicktron Picks"
-          description="Live inventory, R4 & Quicktron pick counts, open work by order type, Floor screen and Big TV views from this location's Quicktron Picks dashboard server."
+          description="Live pick counts, open work, Floor screen and Big TV views for this location, from its Quicktron Picks dashboard server or straight from Quicktron Central Control."
         >
           <div className="space-y-3.5 p-4">
             <Field
-              label="Server URL"
-              hint="The HTTP address of this location's Quicktron Picks server (e.g. http://192.168.54.148:7001). Leave empty if this location has none."
+              label="Source"
+              group
+              hint={
+                loc.picksSource === 'central'
+                  ? 'Counts completed orders (by delivery time) in Central Control. No R4 counts, inventory or shelf/bin split.'
+                  : 'R4 & Quicktron pick counts, inventory and open work by order type from the dashboard server.'
+              }
             >
-              <input
-                className={cx(inputCls, 'font-mono')}
-                placeholder="http://192.168.54.148:7001"
-                value={loc.picksServer}
-                onChange={(e) => {
-                  set('picksServer', e.target.value)
-                  setPicksTest(null)
-                }}
-              />
+              <div>
+                <SegmentedControl<PicksSource>
+                  ariaLabel="Quicktron Picks source"
+                  options={[
+                    { value: 'dashboard', label: 'Picks dashboard server' },
+                    { value: 'central', label: 'Central Control' }
+                  ]}
+                  value={loc.picksSource}
+                  onChange={(v) => {
+                    set('picksSource', v)
+                    setPicksTest(null)
+                  }}
+                />
+              </div>
+            </Field>
+            {loc.picksSource === 'central' ? (
+              <Field
+                label="Central Control"
+                hint="The address you open Central Control at in the browser (e.g. http://10.0.2.253). Leave empty if this location has none."
+              >
+                <input
+                  className={cx(inputCls, 'font-mono')}
+                  placeholder="http://10.0.2.253"
+                  value={loc.centralServer}
+                  onChange={(e) => {
+                    set('centralServer', e.target.value)
+                    setPicksTest(null)
+                  }}
+                />
+              </Field>
+            ) : (
+              <Field
+                label="Server URL"
+                hint="The HTTP address of this location's Quicktron Picks server (e.g. http://192.168.54.148:7001). Leave empty if this location has none."
+              >
+                <input
+                  className={cx(inputCls, 'font-mono')}
+                  placeholder="http://192.168.54.148:7001"
+                  value={loc.picksServer}
+                  onChange={(e) => {
+                    set('picksServer', e.target.value)
+                    setPicksTest(null)
+                  }}
+                />
+              </Field>
+            )}
+            <Field
+              label="Days off"
+              group
+              hint="Days with little or no picking: left out of the averages and shown lighter in the charts."
+            >
+              <div className="flex flex-wrap gap-1.5">
+                {WEEKDAYS.map((name, d) => {
+                  const off = loc.picksDaysOff.includes(d)
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      aria-pressed={off}
+                      onClick={() =>
+                        set(
+                          'picksDaysOff',
+                          off
+                            ? loc.picksDaysOff.filter((x) => x !== d)
+                            : [...loc.picksDaysOff, d].sort((a, b) => a - b)
+                        )
+                      }
+                      className={cx(
+                        'min-w-[44px] rounded-[6px] px-2 py-1 text-[12px] font-medium ring-1 transition-colors ring-inset',
+                        off
+                          ? 'bg-brand-500 text-white ring-brand-500'
+                          : 'bg-white text-gray-600 ring-black/10 hover:text-gray-900'
+                      )}
+                    >
+                      {name}
+                    </button>
+                  )
+                })}
+              </div>
             </Field>
             <div className="flex items-center gap-3">
               <Button
                 size="sm"
-                disabled={picksTesting || !loc.picksServer.trim()}
+                disabled={picksTesting || !picksServerOf(loc)}
                 icon={picksTesting ? <Loader2 size={13} className="animate-spin" /> : undefined}
                 onClick={async () => {
                   setPicksTesting(true)
                   setPicksTest(null)
                   try {
-                    setPicksTest(await api.picksTest(loc.picksServer))
+                    setPicksTest(await api.picksTest(loc.picksSource, picksServerOf(loc)))
                   } catch (e) {
                     setPicksTest({
                       ok: false,
