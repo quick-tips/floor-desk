@@ -128,6 +128,15 @@ calls:
   it); when that has none, from the logs folder inside it named that way, the address of the
   interface with the default route (`wifi.log` holds `route -n`, `ifconfig.log` the interfaces), or
   the `robotNo` in `nav_client`'s pm2 agent logs. The dump's details show which one it came from.
+- **Clocks.** A dump's **Collected** time is the robot's own clock: the logs folder the robot names
+  when it collects them (`<ip>_<yymmddhhmmss>` inside the dump), else the dump folder's name. The
+  robot's UTC offset comes from the dump's log lines (pm2 agent `-07:00`, qdevice logs `(-7h)`).
+  For a VOS download the dump folder's own time is the time asked for, on the clock of the computer
+  that asked, and shows as **Asked for**. VOS sends error times in UTC; the app shows them on this
+  computer's clock and compares them with a dump's collection as instants, so robots in other time
+  zones line up. The agent gets the dump's VOS errors on the robot's clock, like its log timestamps.
+  Caches fetched before this have no UTC times: **Refresh** a dump's VOS errors to get them. The app
+  reads this computer's time zone when it starts, so restart it after changing the time zone.
 - **VOS errors → All robots** (the default) is VOS's Statistical Report → Event Trace: faults
   (started / recovered) on the left, VOS operations and hardware events (e-stop, safety bumper,
   START / RESET buttons, lock, CE mode) on the right, newest first, older events loading as you

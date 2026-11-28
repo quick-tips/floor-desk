@@ -10,13 +10,16 @@ import {
 } from 'lucide-react'
 import type { Dump, VosErrors, VosFault, VosRobot } from '../../../shared/types'
 import {
+  collectedEpoch,
+  faultInstants,
   faultsInWindow,
   faultStateLabel,
   faultWindow,
   msToWall,
+  utcOffsetLabel,
   VOS_AFTER_MINUTES,
   VOS_MARGIN_HOURS,
-  wallToMs
+  wallMsOf
 } from '../../../shared/vos'
 import { Button, SegmentedControl } from './ui'
 import ErrorLogButton from './ErrorLogButton'
@@ -95,18 +98,29 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
 
   const hours = settings?.vosHoursBefore ?? 2
   const win = useMemo(
-    () => (dump.collectedAt ? faultWindow(dump.collectedAt, hours) : null),
-    [dump.collectedAt, hours]
+    () => faultWindow({ collectedAt: dump.collectedAt, utcOffsetMin: dump.utcOffsetMin }, hours),
+    [dump.collectedAt, dump.utcOffsetMin, hours]
   )
   const all = useMemo(() => data?.faults ?? [], [data])
   const inWindow = useMemo(() => (win ? faultsInWindow(all, win) : all), [all, win])
   const shown = (scope === 'window' ? inWindow : all).slice(0, MAX_SHOWN)
   const total = scope === 'window' ? inWindow.length : all.length
-  const collected = wallToMs(dump.collectedAt)
+  const collectedAt = collectedEpoch(dump)
+  // the collection on this computer's clock, which the rows' times are on
+  const collected = collectedAt === null ? null : wallMsOf(new Date(collectedAt))
   // rows are newest first: the collection marker goes before the first row that started before it
   const markerAt =
-    collected === null ? -1 : shown.findIndex((f) => (wallToMs(f.startTime) ?? 0) <= collected)
-  const day = dump.collectedAt?.slice(0, 10)
+    collectedAt === null
+      ? -1
+      : shown.findIndex((f) => (faultInstants(f)?.[0] ?? 0) <= collectedAt)
+  const day = collected === null ? undefined : msToWall(collected).slice(0, 10)
+  const marker = collected !== null && (
+    <CollectedMarker
+      time={msToWall(collected).slice(11)}
+      robotTime={dump.collectedAt?.replace('T', ' ')}
+      offsetMin={dump.utcOffsetMin}
+    />
+  )
 
   const pickedFaults = all.filter((f) => picked.has(faultKey(f)))
   const toggle = (f: VosFault): void => {
@@ -211,7 +225,11 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
               if (settings.activeLocationId !== dump.locationId) {
                 await api.setActiveLocation(dump.locationId)
               }
-              go({ page: 'vos', robot: data.robot ?? undefined, at: dump.collectedAt })
+              go({
+                page: 'vos',
+                robot: data.robot ?? undefined,
+                at: collected === null ? dump.collectedAt : msToWall(collected)
+              })
             }}
           >
             <History size={11} /> Timeline
@@ -292,13 +310,13 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
             <p className="text-[12px] leading-relaxed text-gray-500">
               {all.length === 0
                 ? `VOS recorded no errors for this robot${collected !== null ? ` from ${msToWall(collected - (hours + VOS_MARGIN_HOURS) * 3600e3)} to ${msToWall(collected + VOS_MARGIN_HOURS * 3600e3)}` : ''}.`
-                : `No errors close to the collection time, but ${all.length} within ±${VOS_MARGIN_HOURS} h. If the VOS clock is in another time zone, look at all of them.`}
+                : `No errors from ${hours} h before the collection to ${VOS_AFTER_MINUTES} min after, but ${all.length} within ±${VOS_MARGIN_HOURS} h.`}
             </p>
           ) : (
             <div className="max-h-80 overflow-y-auto rounded-[8px] border border-black/[0.08] bg-canvas/50">
               {shown.map((f, i) => (
                 <div key={faultKey(f)}>
-                  {i === markerAt && <CollectedMarker time={dump.collectedAt} />}
+                  {i === markerAt && marker}
                   <FaultRow
                     f={f}
                     robot={robot}
@@ -309,7 +327,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
                   />
                 </div>
               ))}
-              {markerAt === -1 && collected !== null && <CollectedMarker time={dump.collectedAt} />}
+              {markerAt === -1 && marker}
             </div>
           )}
 
@@ -374,11 +392,26 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
   )
 }
 
-function CollectedMarker({ time }: { time?: string }): React.JSX.Element {
+/** The collection time on this computer's clock (as the rows), the robot's own reading in the title. */
+function CollectedMarker({
+  time,
+  robotTime,
+  offsetMin
+}: {
+  time: string
+  robotTime?: string
+  offsetMin?: number
+}): React.JSX.Element {
+  const title = robotTime
+    ? `Robot clock: ${robotTime}${offsetMin === undefined ? ' (UTC offset not found in the dump; read as this computer’s time)' : ` (${utcOffsetLabel(offsetMin)})`}`
+    : undefined
   return (
-    <div className="flex items-center gap-2 bg-brand-500/[0.1] px-2.5 py-0.5 text-[10.5px] font-medium text-brand-700 tabular-nums">
+    <div
+      className="flex items-center gap-2 bg-brand-500/[0.1] px-2.5 py-0.5 text-[10.5px] font-medium text-brand-700 tabular-nums"
+      title={title}
+    >
       <span className="h-px flex-1 bg-brand-500/25" />
-      dump collected {time?.slice(11)}
+      dump collected {time}
       <span className="h-px flex-1 bg-brand-500/25" />
     </div>
   )

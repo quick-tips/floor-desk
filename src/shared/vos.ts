@@ -1,11 +1,13 @@
 // VOS error-history helpers shared by the main process (agent prompt) and the renderer (panel).
 //
-// Times are compared as wall-clock strings ("YYYY-MM-DD HH:mm:ss"): the dump's collection time comes
-// from its folder name (robot-local) and VOS shows error times in the VOS client's local time. The
-// converters below treat a wall time as if it were UTC, so differences come out right without
-// involving this machine's time zone.
+// Three clocks meet here. VOS sends error times in UTC, and this app shows them on this computer's
+// clock (startTime/endTime) and keeps the instant too (startAt/endAt). A dump's collection time is on
+// the robot's clock, whose UTC offset the library reads from the dump (utcOffsetMin). Comparing an
+// error with a collection therefore goes through epoch ms (faultWindow, faultsInWindow).
+// Wall-clock strings ("YYYY-MM-DD HH:mm:ss") are handled as if they were UTC (wallToMs), so
+// differences between two walls on the same clock come out right without any time zone.
 
-import type { VosFault } from "./types";
+import type { Dump, VosFault } from "./types";
 
 /** Minutes after the collection time still counted as "around the collection". */
 export const VOS_AFTER_MINUTES = 10
@@ -61,15 +63,65 @@ export function msToWall(ms: number): string {
   return new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
 }
 
+/** "UTC-7", "UTC+5:30", "UTC" for an offset in minutes. */
+export function utcOffsetLabel(min: number): string {
+  if (min === 0) return 'UTC'
+  const a = Math.abs(min)
+  const mm = a % 60
+  return `UTC${min < 0 ? '-' : '+'}${Math.floor(a / 60)}${mm ? `:${String(mm).padStart(2, '0')}` : ''}`
+}
+
+/** An instant on a clock `offsetMin` from UTC, as "YYYY-MM-DD HH:mm:ss.SSS". */
+export function wallAtOffset(epoch: number, offsetMin: number): string {
+  return new Date(epoch + offsetMin * 60e3).toISOString().slice(0, 23).replace('T', ' ')
+}
+
+/** An instant on this computer's clock, as "YYYY-MM-DD HH:mm:ss". */
+export function wallHere(epoch: number): string {
+  return msToWall(wallMsOf(new Date(epoch)))
+}
+
+/**
+ * The instant the robot collected the dump's logs: its collection time read on the robot's clock,
+ * or on this computer's clock when the dump doesn't say the robot's UTC offset.
+ */
+export function collectedEpoch(dump: Pick<Dump, 'collectedAt' | 'utcOffsetMin'>): number | null {
+  const wall = wallToMs(dump.collectedAt)
+  if (wall === null) return null
+  return dump.utcOffsetMin === undefined ? epochOfWall(wall) : wall - dump.utcOffsetMin * 60e3
+}
+
+/** Epoch-ms window around a dump's collection. */
 export interface FaultWindow {
   from: number
   to: number
 }
 
-export function faultWindow(collectedAt: string, hoursBefore: number): FaultWindow | null {
-  const c = wallToMs(collectedAt)
+export function faultWindow(
+  dump: Pick<Dump, 'collectedAt' | 'utcOffsetMin'>,
+  hoursBefore: number
+): FaultWindow | null {
+  const c = collectedEpoch(dump)
   if (c === null) return null
   return { from: c - hoursBefore * 3600e3, to: c + VOS_AFTER_MINUTES * 60e3 }
+}
+
+/**
+ * Start and end of a fault as epoch ms: VOS's instants, or its wall times read on this computer's
+ * clock (caches fetched before startAt existed). An active fault without an end lasts until now.
+ */
+export function faultInstants(f: VosFault): [number, number] | null {
+  const s = instantOf(f.startAt, f.startTime)
+  if (s === null) return null
+  const e = instantOf(f.endAt, f.endTime)
+  return [s, e ?? (f.state === 1 ? Number.POSITIVE_INFINITY : s)]
+}
+
+/** VOS's instant, else the stored wall time read on this computer's clock. */
+function instantOf(epoch: number | null | undefined, wall: string | null): number | null {
+  if (typeof epoch === 'number') return epoch
+  const w = wallToMs(wall)
+  return w === null ? null : epochOfWall(w)
 }
 
 /** Start and end of a fault in ms; an active fault without an end time lasts until now. */
@@ -83,7 +135,7 @@ export function faultSpan(f: VosFault): [number, number] | null {
 /** Faults that were active at some point inside the window. */
 export function faultsInWindow(faults: VosFault[], w: FaultWindow): VosFault[] {
   return faults.filter((f) => {
-    const span = faultSpan(f)
+    const span = faultInstants(f)
     return span !== null && span[0] <= w.to && span[1] >= w.from
   })
 }
@@ -102,10 +154,20 @@ export function faultStateLabel(state: number | null): string {
   return state === 1 ? 'active' : state === 0 ? 'cleared' : ''
 }
 
-/** One-line summary of a fault for prompts. */
-export function faultLine(f: VosFault): string {
+/**
+ * One-line summary of a fault for prompts. With `offsetMin`, its times are on a clock that far from
+ * UTC (e.g. the robot's); otherwise as stored, on this computer's clock.
+ */
+export function faultLine(f: VosFault, offsetMin?: number): string {
+  const at = (epoch: number | null | undefined, wall: string | null): string | null => {
+    if (offsetMin === undefined) return wall
+    const t = instantOf(epoch, wall)
+    return t === null ? wall : wallAtOffset(t, offsetMin)
+  }
+  const start = at(f.startAt, f.startTime)
+  const end = at(f.endAt, f.endTime)
   const parts = [
-    `${f.startTime ?? '?'}${f.endTime ? ` -> ${f.endTime}` : ''}`,
+    `${start ?? '?'}${end ? ` -> ${end}` : ''}`,
     f.code || '(no code)',
     f.level && `level ${f.level}`,
     faultStateLabel(f.state),

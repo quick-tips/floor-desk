@@ -187,15 +187,32 @@ function parseCollected(name: string): { ip?: string; collectedAt?: string } {
 
 type DumpInfo = Pick<
   Dump,
-  'robot' | 'versions' | 'modules' | 'ip' | 'ipSource' | 'collectedAt' | 'infoMtime'
+  | 'robot'
+  | 'versions'
+  | 'modules'
+  | 'ip'
+  | 'ipSource'
+  | 'collectedAt'
+  | 'requestedAt'
+  | 'utcOffsetMin'
+  | 'infoVersion'
+  | 'infoMtime'
 >
 
+/** Bump when readDumpInfo fills new fields, so dumps already in the library are read again. */
+const DUMP_INFO_VERSION = 2
+
 async function readDumpInfo(root: string): Promise<DumpInfo> {
+  // the optional fields are listed so a re-read replaces what an older read stored
   const out: DumpInfo = {
     robot: {},
     versions: {},
     modules: [],
     ipSource: undefined,
+    collectedAt: undefined,
+    requestedAt: undefined,
+    utcOffsetMin: undefined,
+    infoVersion: DUMP_INFO_VERSION,
     infoMtime: 0
   }
   // ip + collection time from this folder or the nearest ancestor named <ip>_<yymmddhhmmss>
@@ -256,7 +273,39 @@ async function readDumpInfo(root: string): Promise<DumpInfo> {
     }
   }
   if (!out.ip) Object.assign(out, await ipInside(root, subdirs, moduleDir))
+  // The robot names the inner logs folder when it collects them, so its time is the robot's clock.
+  // The outer folder's time (VOS downloads) is the time asked for, on the downloading computer's clock.
+  if (moduleDir !== root) {
+    const inner = parseCollected(basename(moduleDir))
+    if (inner.collectedAt) {
+      if (out.collectedAt && out.collectedAt !== inner.collectedAt) out.requestedAt = out.collectedAt
+      out.collectedAt = inner.collectedAt
+    }
+  }
+  out.utcOffsetMin = await robotUtcOffset(moduleDir)
   return out
+}
+
+// "2026-11-28 06:00:00 -07:00: ..." (nav_client pm2 agent: robot-local time and its offset)
+const PM2_OFFSET_RE = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)? ([+-])(\d\d):(\d\d):/m
+// "26-11-17 12:48:46.954(-6h) ..." (qdevice logs: UTC time and the robot's offset)
+const QDEV_OFFSET_RE = /^\d\d-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?\(([+-]?\d+(?:\.\d+)?)h\)/m
+const QDEV_MODULES = ['error_mapper', 'log_extractor', 'msg_broker', 'audio_proxy']
+
+/**
+ * The robot clock's UTC offset in minutes, from the first lines of logs that print it: nav_client's
+ * pm2 agent logs, else the qdevice logs. Undefined when neither is in the dump.
+ */
+async function robotUtcOffset(moduleDir: string): Promise<number | undefined> {
+  for (const log of (await pm2AgentLogs(join(moduleDir, 'nav_client'))).slice(0, 3)) {
+    const m = PM2_OFFSET_RE.exec(await readHead(log, 4096))
+    if (m) return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]))
+  }
+  for (const mod of QDEV_MODULES) {
+    const m = QDEV_OFFSET_RE.exec(await readHead(join(moduleDir, mod, 'default.log'), 4096))
+    if (m) return Math.round(Number(m[1]) * 60)
+  }
+  return undefined
 }
 
 const IPV4 = String.raw`\d{1,3}(?:\.\d{1,3}){3}`
@@ -265,7 +314,6 @@ const IPV4 = String.raw`\d{1,3}(?:\.\d{1,3}){3}`
  * The robot's IP from inside a dump whose folder name has none: a folder in it named
  * <ip>_<yymmddhhmmss> (the module logs), the address of the interface the default route goes out
  * of (robot basic info), or the robotNo in nav_client's pm2 agent logs (program logs).
- * Not the inner folder's time: that is when the logs were pulled, not the time they were asked for.
  */
 async function ipInside(
   root: string,
@@ -307,8 +355,18 @@ async function routedIp(root: string): Promise<string | undefined> {
  * few hundred KB, every few minutes.
  */
 async function pm2RobotNo(navClient: string): Promise<string | undefined> {
+  const robotNo = new RegExp(String.raw`"robotNo":"(${IPV4})"`)
+  for (const log of (await pm2AgentLogs(navClient)).slice(0, 3)) {
+    const ip = robotNo.exec(await readHead(log, 1 << 20))?.[1]
+    if (ip) return ip
+  }
+  return undefined
+}
+
+/** nav_client's pm2 agent logs, newest first. */
+async function pm2AgentLogs(navClient: string): Promise<string[]> {
   const previous = join(navClient, 'pm2_agent_previous')
-  const logs = [
+  return [
     join(navClient, 'pm2_agent_latest', 'pm2_agent.log'),
     ...(await fsp.readdir(previous).catch(() => []))
       .filter((n) => n.endsWith('.log'))
@@ -316,12 +374,6 @@ async function pm2RobotNo(navClient: string): Promise<string | undefined> {
       .reverse()
       .map((n) => join(previous, n))
   ]
-  const robotNo = new RegExp(String.raw`"robotNo":"(${IPV4})"`)
-  for (const log of logs.slice(0, 3)) {
-    const ip = robotNo.exec(await readHead(log, 1 << 20))?.[1]
-    if (ip) return ip
-  }
-  return undefined
 }
 
 /** The first `bytes` of a file as text; '' when it can't be read. */
@@ -421,8 +473,16 @@ async function doRescan(): Promise<void> {
       let info: DumpInfo | null = null
       if (prev) {
         const st = await fsp.stat(join(dr, 'params-v9.json')).catch(() => null)
-        // also while it has no IP (or no IP source): older versions looked in the folder name only
-        if (!st || st.mtimeMs !== prev.infoMtime || !prev.ipSource) info = await readDumpInfo(dr)
+        // also while it has no IP (or no IP source): older versions looked in the folder name only;
+        // and when an older reader filled it (no robot clock time or offset yet)
+        if (
+          !st ||
+          st.mtimeMs !== prev.infoMtime ||
+          !prev.ipSource ||
+          prev.infoVersion !== DUMP_INFO_VERSION
+        ) {
+          info = await readDumpInfo(dr)
+        }
       } else {
         info = await readDumpInfo(dr)
         added.push(id)

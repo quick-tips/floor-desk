@@ -43,6 +43,7 @@ import {
   useSettings
 } from '../lib/hooks'
 import { formatCollected, timeAgo } from '../lib/format'
+import { utcOffsetLabel } from '../../../shared/vos'
 import { suggestType, typeOf, unmatchedModels } from '../lib/robot'
 import { useNav } from '../lib/nav'
 
@@ -684,7 +685,32 @@ function DumpDetail({
               )}
             </dd>
             <dt className="text-gray-500">Collected</dt>
-            <dd className="text-gray-900 tabular-nums">{formatCollected(dump.collectedAt)}</dd>
+            <dd className="text-gray-900 tabular-nums">
+              {formatCollected(dump.collectedAt)}
+              {dump.collectedAt && (
+                <span
+                  className="ml-1.5 text-[11px] text-gray-400"
+                  title="The robot's own clock, from the logs folder it named when collecting. The UTC offset comes from the dump's log lines."
+                >
+                  robot clock
+                  {dump.utcOffsetMin === undefined
+                    ? ', UTC offset not found'
+                    : `, ${utcOffsetLabel(dump.utcOffsetMin)}`}
+                </span>
+              )}
+            </dd>
+            {dump.requestedAt && (
+              <>
+                <dt className="text-gray-500">Asked for</dt>
+                <dd
+                  className="text-gray-900 tabular-nums"
+                  title="The time in the dump folder's name: the time asked for when the logs were downloaded from VOS, on the clock of the computer that asked."
+                >
+                  {formatCollected(dump.requestedAt)}
+                  <span className="ml-1.5 text-[11px] text-gray-400">folder name</span>
+                </dd>
+              </>
+            )}
             <dt className="text-gray-500">Robot code</dt>
             <dd className="font-mono text-gray-900">{r.robotCode ?? '—'}</dd>
             <dt className="text-gray-500">Type name</dt>

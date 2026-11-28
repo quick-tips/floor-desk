@@ -26,7 +26,16 @@ import { getDump } from './library'
 import { effectiveTypeId, getRobotTypes } from './robotTypes'
 import { getSettings } from './settings'
 import { installSkillsInto, listSkills } from './skills'
-import { faultLine, faultsInWindow, faultWindow, msToWall } from '../shared/vos'
+import {
+  collectedEpoch,
+  faultLine,
+  faultsInWindow,
+  faultWindow,
+  utcOffsetLabel,
+  VOS_AFTER_MINUTES,
+  wallAtOffset,
+  wallHere
+} from '../shared/vos'
 import { getDumpErrors } from './vos'
 import { broadcast, exists, nowIso, paths, readJson, shortId, writeJson } from './util'
 
@@ -174,7 +183,8 @@ export async function buildSystemPrompt(
     '',
     '## This analysis',
     `- Log dump (read-only): ${dump.path}`,
-    `- Dump name: ${dump.name}${dump.ip ? `; robot IP ${dump.ip}` : ''}${dump.collectedAt ? `; collected ${dump.collectedAt.replace('T', ' ')} (robot-local time, from the folder name)` : ''}`,
+    `- Dump name: ${dump.name}${dump.ip ? `; robot IP ${dump.ip}` : ''}`,
+    ...clockLines(dump),
     ...(location ? [`- Location: ${location.name}`] : []),
     `- Robot type: ${type ? `${type.name}${type.vendor ? ` (${type.vendor})` : ''}` : 'unknown / not assigned'}${robotFacts ? ` - params-v9.json: ${robotFacts}` : ''}`,
     `- Working directory for scratch files and outputs: ${workspace}`,
@@ -222,17 +232,51 @@ export async function buildSystemPrompt(
 /** Most errors listed in the system prompt; the rest are counted. */
 const MAX_PROMPT_FAULTS = 60
 
+/** When the robot collected the logs, on which clock, and what the folder name's time is. */
+function clockLines(dump: Dump): string[] {
+  const out: string[] = []
+  const epoch = collectedEpoch(dump)
+  if (dump.collectedAt) {
+    const at = dump.collectedAt.replace('T', ' ')
+    out.push(
+      dump.utcOffsetMin !== undefined && epoch !== null
+        ? `- Robot clock: the robot collected these logs at ${at} robot-local time (${utcOffsetLabel(dump.utcOffsetMin)}, read from the dump's own log lines) = ${wallAtOffset(epoch, 0).slice(0, 19)} UTC.`
+        : `- Robot clock: the robot collected these logs at ${at} robot-local time. Its UTC offset was not found in the dump: work it out from the logs before comparing with other clocks.`
+    )
+  }
+  if (dump.requestedAt) {
+    out.push(
+      `- The dump folder's name says ${dump.requestedAt.replace('T', ' ')}: the time asked for when the logs were downloaded from VOS, on the clock of the computer that asked. It is not the robot's clock.`
+    )
+  }
+  return out
+}
+
 /** The robot's VOS Error History around the collection time, when it has been fetched. */
 async function vosSection(dump: Dump, hoursBefore: number): Promise<string[]> {
   const vos = await getDumpErrors(dump.id)
-  const w = dump.collectedAt ? faultWindow(dump.collectedAt, hoursBefore) : null
+  const w = faultWindow(dump, hoursBefore)
   if (!vos?.robot || !w) return []
   const faults = faultsInWindow(vos.faults, w)
-  const range = `${msToWall(w.from)} to ${msToWall(w.to)}`
+  // Caches fetched before the app kept VOS's UTC instants only have wall times on the clock of the
+  // computer that fetched them. Otherwise times go on the robot's clock (UTC when it isn't known).
+  const legacy = vos.faults.some((f) => f.startTime && typeof f.startAt !== 'number')
+  const clock = legacy ? undefined : (dump.utcOffsetMin ?? 0)
+  const fmt = (t: number): string =>
+    clock === undefined ? wallHere(t) : wallAtOffset(t, clock).slice(0, 19)
+  const range = `${fmt(w.from)} to ${fmt(w.to)}`
+  const clockNote =
+    clock === undefined
+      ? `Times are wall times on the clock of the computer that fetched them, ${range}; its time zone was not recorded, so confirm the offset against the robot's log timestamps before relying on exact times.`
+      : dump.utcOffsetMin === undefined
+        ? `VOS keeps error times in UTC, and they are given here in UTC: ${range} (${hoursBefore} h before the collection to ${VOS_AFTER_MINUTES} min after). The robot's UTC offset is not known; work it out from the logs before matching them.`
+        : `VOS keeps error times in UTC; they are given here on the robot's clock (${utcOffsetLabel(clock)}), like the log timestamps: ${range} (${hoursBefore} h before the collection to ${VOS_AFTER_MINUTES} min after). VOS usually records an error a second or two after the robot logs it.`
   const head = [
     '',
     '## VOS error history',
-    `The VOS server's Error History for this robot (VIN ${vos.robot.vin}), fetched ${vos.fetchedAt.slice(0, 16).replace('T', ' ')} UTC, for ${range} (VOS display time; confirm the clock offset against the robot's own log timestamps before relying on exact times).`
+    `The VOS server's Error History for this robot (VIN ${vos.robot.vin}), fetched ${vos.fetchedAt.slice(0, 16).replace('T', ' ')} UTC.`,
+    clockNote,
+    "VOS's web pages show these times on the viewer's computer clock, which may differ from the robot's: when the report quotes a VOS time, say which clock it is on."
   ]
   if (!faults.length) return [...head, 'VOS recorded no errors for this robot in that range.']
   // keep the newest (closest to the collection), list them oldest first like a timeline
@@ -243,7 +287,7 @@ async function vosSection(dump: Dump, hoursBefore: number): Promise<string[]> {
     ...(faults.length > shown.length
       ? [`- … ${faults.length - shown.length} older errors not listed`]
       : []),
-    ...shown.map((f) => `- ${faultLine(f)}`)
+    ...shown.map((f) => `- ${faultLine(f, clock)}`)
   ]
 }
 

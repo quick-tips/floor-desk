@@ -103,9 +103,15 @@ export interface VosFault {
   level: string
   /** 1 = active (warning), 0 = cleared, null = unknown. */
   state: number | null
-  /** Wall-clock time as VOS shows it: "YYYY-MM-DD HH:mm:ss(.SSS)". */
+  /** Wall-clock time on this computer's clock when it was fetched: "YYYY-MM-DD HH:mm:ss(.SSS)". */
   startTime: string | null
   endTime: string | null
+  /**
+   * The same times as epoch ms, when VOS gave an absolute time (it sends UTC). Missing in caches
+   * fetched before this field existed; those times are read on this computer's clock.
+   */
+  startAt?: number | null
+  endAt?: number | null
   duration: string
   x?: string
   y?: string
@@ -341,8 +347,23 @@ export interface Dump {
   path: string
   ip?: string
   ipSource?: DumpIpSource
-  /** Collection time from the folder name, robot-local, ISO without zone. */
+  /**
+   * When the robot collected the logs, on the robot's clock (ISO without zone): from the inner logs
+   * folder (<ip>_<yymmddhhmmss>, named by the robot), else from the dump folder's name.
+   */
   collectedAt?: string
+  /**
+   * The time in the dump folder's name when an inner logs folder has a different one: the time
+   * asked for when the logs were downloaded from VOS, on the downloading computer's clock.
+   */
+  requestedAt?: string
+  /**
+   * The robot clock's offset from UTC in minutes (e.g. -420 for UTC-7), from log lines that print
+   * it (nav_client pm2 agent, qdevice logs). Missing when the dump has none.
+   */
+  utcOffsetMin?: number
+  /** Version of the dump-info reader that filled these fields; older entries are read again. */
+  infoVersion?: number
   source: DumpSource
   /** Root folder this dump was found under. */
   sourceRoot: string

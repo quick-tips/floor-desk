@@ -36,7 +36,15 @@ import type {
   VosStatus,
   VosTestResult
 } from '../shared/types'
-import { botKindOf, errorLogKey, faultSpan, VOS_MARGIN_HOURS, wallToMs } from '../shared/vos'
+import {
+  botKindOf,
+  collectedEpoch,
+  errorLogKey,
+  faultSpan,
+  VOS_MARGIN_HOURS,
+  wallMsOf,
+  wallToMs
+} from '../shared/vos'
 import { getDump, onNewDumps, runJob } from './library'
 import { DEFAULT_LOCATION_ID, getSettings, resolveLocation } from './settings'
 import { broadcast, exists, nowIso, paths, readJson, writeJson } from './util'
@@ -553,6 +561,19 @@ function toWall(v: unknown): string | null {
   return wallToMs(s) !== null ? s.replace('T', ' ') : s
 }
 
+/** VOS time value -> epoch ms when it is absolute (epoch, or ISO with a zone); null otherwise. */
+function toEpoch(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null
+  if (typeof v === 'number' || (typeof v === 'string' && /^\d{10,13}$/.test(v.trim()))) {
+    const n = Number(v)
+    return n < 1e12 ? n * 1000 : n
+  }
+  const s = str(v)
+  if (!/T/.test(s) || !/(Z|[+-]\d{2}:?\d{2})$/i.test(s)) return null
+  const t = Date.parse(s)
+  return Number.isNaN(t) ? null : t
+}
+
 function toFault(r: Rec): VosFault {
   const state = Number(r.state)
   return {
@@ -565,6 +586,8 @@ function toFault(r: Rec): VosFault {
         : state,
     startTime: toWall(r.startTime ?? r.start_time),
     endTime: toWall(r.endTime ?? r.end_time),
+    startAt: toEpoch(r.startTime ?? r.start_time),
+    endAt: toEpoch(r.endTime ?? r.end_time),
     duration: str(r.duration),
     x: str(r.agv_x) || undefined,
     y: str(r.agv_y) || undefined,
@@ -595,10 +618,12 @@ interface FaultPage {
 async function fetchFaults(
   c: Conn,
   vin: string,
-  collectedAt: string | undefined,
+  dump: Dump,
   hoursBefore: number
 ): Promise<FaultPage> {
-  const collected = wallToMs(collectedAt)
+  // fetchBetween compares on this computer's clock, which VOS times are shown on
+  const at = collectedEpoch(dump)
+  const collected = at === null ? null : wallMsOf(new Date(at))
   const lower = collected === null ? null : collected - (hoursBefore + VOS_MARGIN_HOURS) * 3600e3
   const upper = collected === null ? null : collected + VOS_MARGIN_HOURS * 3600e3
   return fetchBetween(c, vin, lower, upper)
@@ -768,7 +793,7 @@ async function doFetch(dumpId: string, vin?: string): Promise<VosErrors> {
       )
     }
     out.robot = robot
-    const r = await fetchFaults(c, robot.vin, dump.collectedAt, settings.vosHoursBefore)
+    const r = await fetchFaults(c, robot.vin, dump, settings.vosHoursBefore)
     out.faults = r.faults
     if (r.total !== null) out.total = r.total
     if (r.truncated) out.truncated = true
@@ -1329,7 +1354,7 @@ async function autoFetch(ids: string[]): Promise<void> {
     const dump = await getDump(id)
     if (!dump || (await getDumpErrors(id))) continue
     if (!connFromLocation(settings, dump.locationId)) continue
-    const collected = wallToMs(dump.collectedAt)
+    const collected = collectedEpoch(dump)
     if (collected !== null && Date.now() - collected > AUTO_FETCH_MAX_AGE_DAYS * 86400e3) continue
     queue = queue.then(async () => {
       await runJob('vos', `VOS errors for ${dump.name}`, async () => {
