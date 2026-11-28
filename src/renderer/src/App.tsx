@@ -18,7 +18,7 @@ import { api, useAnalyses, useJobs, useLibrary, useRobotTypes, useSettings } fro
 import { unmatchedModels } from './lib/robot'
 import LogsPage from './pages/LogsPage'
 import AnalysesPage from './pages/AnalysesPage'
-import SkillsPage from './pages/SkillsPage'
+import SkillPage from './pages/SkillPage'
 import RobotTypesPage from './pages/RobotTypesPage'
 import LocationsPage from './pages/LocationsPage'
 import SettingsPage from './pages/SettingsPage'
@@ -41,7 +41,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'Configure',
     items: [
-      { page: 'skills', label: 'Skills', icon: <Sparkles size={16} strokeWidth={1.85} /> },
+      { page: 'skill', label: 'Skill', icon: <Sparkles size={16} strokeWidth={1.85} /> },
       { page: 'robots', label: 'Robot types', icon: <Bot size={16} strokeWidth={1.85} /> },
       { page: 'locations', label: 'Locations', icon: <MapPin size={16} strokeWidth={1.85} /> }
     ]
@@ -166,7 +166,7 @@ function App(): React.JSX.Element {
             )}
             {route.page === 'picks' && <PicksPage key={activeLocId} />}
             {route.page === 'analyses' && <AnalysesPage analysisId={route.analysisId} />}
-            {route.page === 'skills' && <SkillsPage skillId={route.skillId} />}
+            {route.page === 'skill' && <SkillPage />}
             {route.page === 'robots' && (
               <RobotTypesPage typeId={route.typeId} prefill={route.prefill} />
             )}

@@ -8,16 +8,14 @@ import { Badge, Button, Empty } from './ui'
 const AMBER = '#ff9f0a'
 
 /**
- * Overview of a skill's scripts/: what each script does and how to call it (from its docstring),
+ * Overview of the skill's scripts: what each script does and how to call it (from its docstring),
  * which ones have uncommitted changes, and buttons to show a script's --help or run the skill's
  * self-test. Editing happens in the file editor (onOpen).
  */
 export function SkillScripts({
-  skillId,
   onOpen,
   unsaved
 }: {
-  skillId: string
   onOpen: (path: string) => void
   /** Path of a file with unsaved edits, if any (runs use the saved file). */
   unsaved?: string
@@ -30,20 +28,20 @@ export function SkillScripts({
 
   const load = useCallback(() => {
     void api
-      .listSkillScripts(skillId)
+      .listSkillScripts()
       .then(setScripts)
       .catch(() => setScripts([]))
-  }, [skillId])
+  }, [])
   useEffect(() => {
     load()
-    return api.on('skills:changed', load)
+    return api.on('skill:changed', load)
   }, [load])
 
   const start = async (title: string, rel: string, args: string[]): Promise<void> => {
     setRunning(true)
     setRun({ title })
     try {
-      setRun({ title, result: await api.runSkillScript(skillId, rel, args) })
+      setRun({ title, result: await api.runSkillScript(rel, args) })
     } catch (e) {
       setRun({ title, error: e instanceof Error ? e.message : String(e) })
     } finally {
@@ -51,14 +49,14 @@ export function SkillScripts({
     }
   }
 
-  const name = (p: string): string => p.split('/').pop() ?? p
-  const selftest = scripts?.find((s) => name(s.path) === 'selftest.py')
+  const name = (p: string): string => p.replace(/^scripts\//, '')
+  const selftest = scripts?.find((s) => s.path === 'scripts/selftest.py')
   const changed = scripts?.filter((s) => s.git).length ?? 0
 
   if (scripts && scripts.length === 0)
     return (
       <Empty icon={<FileCode size={30} strokeWidth={1.6} />} title="No scripts">
-        This skill has no Python scripts in scripts/.
+        No Python scripts in scripts/.
       </Empty>
     )
 
@@ -71,7 +69,7 @@ export function SkillScripts({
         {changed > 0 && (
           <span
             className="text-[11.5px] font-medium text-amber-700"
-            title="Uncommitted changes in the skills library's git repository"
+            title="Uncommitted changes in the skill's git repository"
           >
             {changed} with uncommitted changes
           </span>

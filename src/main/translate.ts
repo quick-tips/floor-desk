@@ -48,7 +48,7 @@ const runs = new Map<string, Run>()
 const CODE_RE = /^[A-Za-z0-9-]{1,40}$/
 
 const dirOf = (id: string): string => join(analysisDir(id), 'translations')
-/** An empty folder to run the agent in, away from the workspace's skills and AGENTS.md. */
+/** An empty folder to run the agent in, away from the workspace's skill and AGENTS.md. */
 const runDirOf = (id: string): string => join(analysisDir(id), 'translate-run')
 
 function checkCode(code: string): string {

@@ -26,7 +26,7 @@ export const DEFAULT_ALLOWED_TOOLS = [
   'Task'
 ]
 
-/** agy runs: shell commands are allowed (the skills run Python scripts). */
+/** agy runs: shell commands are allowed (the skill runs Python scripts). */
 export const DEFAULT_AGY_ALLOW = ['command(*)']
 /** agy runs: no web access, like Claude Code without WebFetch in the allowed tools. */
 export const DEFAULT_AGY_DENY = ['read_url(*)', 'execute_url(*)', 'download_url(*)']

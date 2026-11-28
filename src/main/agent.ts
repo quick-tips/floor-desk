@@ -14,18 +14,20 @@ import {
   type AnalysisEvent,
   type AnalysisMeta,
   type Dump,
+  LEGACY_SKILL_ID,
   type NewAnalysisInput,
   normalizeReportLanguage,
   resolveReportLanguage,
   type RobotType,
-  type Settings
+  type Settings,
+  SKILL_ID
 } from '../shared/types'
 import { AGY_RULE_FILE_LIMIT, agyArgs, AgyConverter, agyInput, agySessionSettings } from './agy'
 import { agents } from './agents'
 import { getDump } from './library'
 import { effectiveTypeId, getRobotTypes } from './robotTypes'
 import { getSettings } from './settings'
-import { installSkillsInto, listSkills } from './skills'
+import { installSkillInto, skillExists } from './skill'
 import {
   collectedEpoch,
   faultLine,
@@ -156,7 +158,7 @@ function record(id: string, evt: AnalysisEvent): void {
 export async function buildSystemPrompt(
   dump: Dump,
   type: RobotType | undefined,
-  skills: string[],
+  hasSkill: boolean,
   workspace: string,
   agent: AgentKind,
   reportLanguage?: string
@@ -164,7 +166,6 @@ export async function buildSystemPrompt(
   const settings = await getSettings()
   const reportLang = resolveReportLanguage(reportLanguage ?? settings.reportLanguage)
   const location = settings.locations.find((l) => l.id === dump.locationId)
-  const skillSummaries = (await listSkills()).filter((s) => skills.includes(s.id))
   const r = dump.robot
   const robotFacts = [
     r.robotTypeName && `robot_type_name=${r.robotTypeName}`,
@@ -175,6 +176,7 @@ export async function buildSystemPrompt(
     .filter(Boolean)
     .join(', ')
   const skillsDir = skillsDirFor(workspace, agent)
+  const skillPath = join(skillsDir, SKILL_ID)
 
   const lines = [
     '# Robot Log Analyzer',
@@ -189,20 +191,20 @@ export async function buildSystemPrompt(
     `- Robot type: ${type ? `${type.name}${type.vendor ? ` (${type.vendor})` : ''}` : 'unknown / not assigned'}${robotFacts ? ` - params-v9.json: ${robotFacts}` : ''}`,
     `- Working directory for scratch files and outputs: ${workspace}`,
     '',
-    '## Skills'
+    '## Skill'
   ]
-  if (skillSummaries.length) {
+  if (hasSkill) {
     lines.push(
-      `Skills for this robot type are installed in ${skillsDir}: ${skillSummaries.map((s) => s.id).join(', ')}.`,
-      'Load the matching skill before you start and follow its workflow.',
-      `If a skill's text points at a path under ~/.claude/skills/<skill>/, use the copy under ${skillsDir}${sep}<skill>${sep} instead - that copy is the version the user maintains in this app.`,
-      "Suggestions to improve a skill are welcome: a script that crashed, gave a wrong or confusing result or lacked an option you needed, a parser or grep you had to write yourself, a new failure mode, a wrong assumption, harmless noise, a manual check that could be automated. Describe each proposed change in a 'Suggested skill updates' section at the end of your reply (what to change, why, and the new code or text when you can). Do not edit the skill copies in the working directory: the user edits skills in the app's Skills page, and copies are not kept."
+      `The diagnosis skill (${SKILL_ID}) is installed in ${skillPath}.`,
+      'Load it before you start and follow its workflow; all playbooks, sub-skills, references and scripts live inside it.',
+      `If the skill's text points at a path under ~/.claude/skills/<skill>/, use ${skillPath}${sep} instead - that copy is the version the user maintains in this app.`,
+      "Suggestions to improve the skill are welcome: a script that crashed, gave a wrong or confusing result or lacked an option you needed, a parser or grep you had to write yourself, a new failure mode, a wrong assumption, harmless noise, a manual check that could be automated. Describe each proposed change in a 'Suggested skill updates' section at the end of your reply (what to change, why, and the new code or text when you can). Do not edit the skill copy in the working directory: the user edits the skill in the app's Skill page, and copies are not kept."
     )
   } else {
     lines.push(
       agent === 'agy'
-        ? 'No skills are assigned to this robot type. Investigate the logs directly with your file search, file reading and shell tools.'
-        : 'No skills are assigned to this robot type. Investigate the logs directly with Read, Grep, Glob and Bash.'
+        ? `The diagnosis skill (${SKILL_ID}) is not installed in the app yet. Investigate the logs directly with your file search, file reading and shell tools.`
+        : `The diagnosis skill (${SKILL_ID}) is not installed in the app yet. Investigate the logs directly with Read, Grep, Glob and Bash.`
     )
   }
   lines.push(
@@ -215,7 +217,7 @@ export async function buildSystemPrompt(
     '- When you reach a conclusion, write the final report to report.md in the working directory as Markdown: summary, timeline (state the time zone / UTC offset), primary root cause with confidence, contributing problems, evidence (file + time), what was ruled out and why, recommended on-site checks. On follow-up questions, update report.md when the conclusion changes.',
     ...(reportLang
       ? [
-          `- Write report.md in ${reportLang.name} (headings, summary, timeline descriptions, root cause, and recommendations), even if the prompt or loaded skills are in another language. Use precise, professional wording a robot support engineer would use in ${reportLang.name}; keep code, inline code, file paths, commands, raw log lines, error codes, identifiers, module/topic names, timestamps, and technical terms without a common translation as-is.`
+          `- Write report.md in ${reportLang.name} (headings, summary, timeline descriptions, root cause, and recommendations), even if the prompt or loaded skill is in another language. Use precise, professional wording a robot support engineer would use in ${reportLang.name}; keep code, inline code, file paths, commands, raw log lines, error codes, identifiers, module/topic names, timestamps, and technical terms without a common translation as-is.`
         ]
       : []),
     '- End each reply with a short plain-language summary.'
@@ -293,7 +295,6 @@ async function vosSection(dump: Dump, hoursBefore: number): Promise<string[]> {
 
 export async function previewSystemPrompt(
   dumpId: string,
-  skills: string[],
   agent: AgentKind,
   reportLanguage?: string
 ): Promise<string> {
@@ -302,7 +303,7 @@ export async function previewSystemPrompt(
   const types = await getRobotTypes()
   const type = types.find((t) => t.id === effectiveTypeId(dump))
   const workspace = join(paths.analyses, '<analysis-id>', 'workspace')
-  return buildSystemPrompt(dump, type, skills, workspace, agent, reportLanguage)
+  return buildSystemPrompt(dump, type, await skillExists(), workspace, agent, reportLanguage)
 }
 
 /**
@@ -350,8 +351,15 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
   const reportLanguage = normalizeReportLanguage(input.reportLanguage ?? settings.reportLanguage)
   const workspace = join(dirOf(id), 'workspace')
   await fsp.mkdir(workspace, { recursive: true })
-  const skills = await installSkillsInto(skillsDirFor(workspace, kind), input.skills)
-  const systemPrompt = await buildSystemPrompt(dump, type, skills, workspace, kind, reportLanguage)
+  const hasSkill = await installSkillInto(skillsDirFor(workspace, kind))
+  const systemPrompt = await buildSystemPrompt(
+    dump,
+    type,
+    hasSkill,
+    workspace,
+    kind,
+    reportLanguage
+  )
   await fsp.writeFile(promptFile(id), systemPrompt, 'utf8')
   if (kind === 'agy') await writeAgyRules(id, workspace, systemPrompt)
 
@@ -364,7 +372,6 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
     locationId: dump.locationId,
     robotTypeId: typeId,
     robotTypeName: type?.name ?? 'Unassigned',
-    skills,
     agent: kind,
     model: input.model,
     effort: input.effort,
@@ -409,7 +416,7 @@ async function claudeLaunch(meta: AnalysisMeta, text: string, settings: Settings
     'stream-json',
     '--verbose',
     '--include-partial-messages',
-    // load only the skills installed in the workspace's .claude/skills (not ~/.claude)
+    // load only the skill installed in the workspace's .claude/skills (not ~/.claude)
     '--setting-sources',
     'project',
     '--permission-mode',
@@ -445,7 +452,13 @@ async function agyLaunch(meta: AnalysisMeta, text: string, settings: Settings): 
   const models = rawModel || rawEffort ? await harness.models('agy').catch(() => []) : []
   const { model, effort } = resolveAgyChoice(rawModel, rawEffort, models)
   const hint = [model, effort && `(${effort})`].filter(Boolean).join(' ')
-  const converter = new AgyConverter(hint, meta.skills)
+  const agySkillsDir = skillsDirFor(meta.workspace, 'agy')
+  const skillId = (await exists(join(agySkillsDir, SKILL_ID, 'SKILL.md')))
+    ? SKILL_ID
+    : (await exists(join(agySkillsDir, LEGACY_SKILL_ID, 'SKILL.md')))
+      ? LEGACY_SKILL_ID
+      : null
+  const converter = new AgyConverter(hint, skillId ? [skillId] : [])
   return {
     exe,
     args: agyArgs({

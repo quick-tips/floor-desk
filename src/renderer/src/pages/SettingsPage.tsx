@@ -122,7 +122,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               <Field
                 group
                 label="Default report language"
-                hint="Target language the agent writes report.md in from the start (can be overridden per analysis). Auto follows the prompt and skills."
+                hint="Target language the agent writes report.md in from the start (can be overridden per analysis). Auto follows the prompt and skill."
               >
                 <ReportLanguageSelect
                   value={s.reportLanguage}
@@ -338,8 +338,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               </div>
               <p className="text-[11.5px] leading-relaxed text-gray-500">
                 Unlike Claude Code, agy also loads your global customizations (~/.gemini/config:
-                skills, rules, MCP servers) next to the skills copied into the workspace. agy
-                reports no cost.
+                skills, rules, MCP servers) next to the skill copied into the workspace. agy reports
+                no cost.
               </p>
             </div>
           </SettingsCard>

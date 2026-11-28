@@ -295,12 +295,6 @@ function AnalysisView({
               {locationName && <Badge>{locationName}</Badge>}
               <span>· {meta.robotTypeName}</span>
               <span>· {AGENT_LABELS[meta.agent ?? 'claude']}</span>
-              {meta.skills.map((s) => (
-                <Badge key={s}>
-                  <Sparkles size={10} className="text-brand-500" />
-                  {s}
-                </Badge>
-              ))}
               {meta.model && <span>· {meta.model}</span>}
               {meta.effort && <span>· effort {meta.effort}</span>}
               {reportLang && <span>· report: {reportLang.label}</span>}
@@ -505,19 +499,15 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
           </pre>
         </details>
       )
-    case 'init':
+    case 'init': {
+      const customSkills = item.skills.filter((s) => !BUILTIN_SKILLS.has(s))
       return (
         <div className="text-[11.5px] text-gray-400">
           Session started · {item.model}
-          {item.skills.length > 0 && (
-            <>
-              {' '}
-              · skills available:{' '}
-              {item.skills.filter((s) => !BUILTIN_SKILLS.has(s)).join(', ') || 'none'}
-            </>
-          )}
+          {customSkills.length > 0 && <> · skill: {customSkills.join(', ')}</>}
         </div>
       )
+    }
     case 'result':
       return (
         <div

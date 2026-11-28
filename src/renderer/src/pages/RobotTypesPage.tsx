@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Bot, Plus, Save, ScanSearch, Sparkles, Trash2, X } from 'lucide-react'
+import { Bot, Plus, Save, ScanSearch, Trash2, X } from 'lucide-react'
 import { RobotType, RULE_FIELDS } from '../../../shared/types'
 import { Badge, Button, Empty, Field, SettingsCard } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
-import { api, useLibrary, useRobotTypes, useSkills } from '../lib/hooks'
+import { api, useLibrary, useRobotTypes } from '../lib/hooks'
 import { useNav } from '../lib/nav'
 import { suggestType, unmatchedModels } from '../lib/robot'
 
@@ -26,7 +26,6 @@ function blank(): RobotType {
     description: '',
     color: COLORS[Math.floor(Math.random() * COLORS.length)],
     rules: [{ field: 'robot_type_name', pattern: '' }],
-    skills: [],
     notes: ''
   }
 }
@@ -107,8 +106,8 @@ export default function RobotTypesPage({
                   </span>
                 </div>
                 <div className="mt-0.5 pl-4.5 text-[11.5px] text-gray-500 tabular-nums">
-                  {t.skills.length} skill{t.skills.length === 1 ? '' : 's'} · {t.rules.length} rule
-                  {t.rules.length === 1 ? '' : 's'}
+                  {t.rules.length} rule{t.rules.length === 1 ? '' : 's'}
+                  {t.vendor ? ` · ${t.vendor}` : ''}
                 </div>
               </button>
             )
@@ -164,7 +163,7 @@ export default function RobotTypesPage({
         ) : (
           <Empty icon={<Bot size={30} strokeWidth={1.6} />} title="No robot types">
             Create one per kind of robot. Each type has detection rules (matched against
-            params-v9.json) and the skills the agent gets.
+            params-v9.json) and model-specific notes given to the agent.
           </Empty>
         )}
       </section>
@@ -182,7 +181,6 @@ function TypeEditor({
   onDeleted: () => void
 }): React.JSX.Element {
   const [t, setT] = useState<RobotType>(initial)
-  const [skills] = useSkills()
   const [lib] = useLibrary()
   const [msg, setMsg] = useState('')
   const set = <K extends keyof RobotType>(k: K, v: RobotType[K]): void => setT({ ...t, [k]: v })
@@ -274,7 +272,7 @@ function TypeEditor({
               if (
                 await api.confirm(
                   `Delete robot type "${t.name}"?`,
-                  'Dumps of this type become unassigned. Skills are not deleted.',
+                  'Dumps of this type become unassigned.',
                   'Delete'
                 )
               ) {
@@ -387,57 +385,6 @@ function TypeEditor({
                     {v}
                   </Badge>
                 ))}
-              </div>
-            )}
-          </div>
-        </SettingsCard>
-
-        <SettingsCard
-          title="Skills for this robot type"
-          description="Pre-selected when you start an analysis of this robot type (you can still change them per analysis)."
-        >
-          <div className="p-4">
-            {skills.length === 0 ? (
-              <p className="text-[13px] text-gray-500">No skills in the library yet.</p>
-            ) : (
-              <div className="grid grid-cols-2 gap-2">
-                {skills.map((s) => {
-                  const on = t.skills.includes(s.id)
-                  return (
-                    <label
-                      key={s.id}
-                      className={cx(
-                        'flex cursor-pointer gap-2.5 rounded-[9px] border p-2.5 transition-colors',
-                        on
-                          ? 'border-brand-500/35 bg-brand-500/[0.07]'
-                          : 'border-black/[0.08] bg-canvas/50 hover:border-black/[0.15] hover:bg-canvas'
-                      )}
-                    >
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 shrink-0"
-                        checked={on}
-                        onChange={(e) =>
-                          set(
-                            'skills',
-                            e.target.checked
-                              ? [...t.skills, s.id]
-                              : t.skills.filter((x) => x !== s.id)
-                          )
-                        }
-                      />
-                      <span className="min-w-0">
-                        <span className="flex items-center gap-1 text-[13px] font-medium text-gray-900">
-                          <Sparkles size={12} className="shrink-0 text-brand-500" />
-                          <span className="truncate">{s.id}</span>
-                        </span>
-                        <span className="mt-0.5 line-clamp-2 text-[11.5px] text-gray-500">
-                          {s.description}
-                        </span>
-                      </span>
-                    </label>
-                  )
-                })}
               </div>
             )}
           </div>

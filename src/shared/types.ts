@@ -3,6 +3,11 @@
 /** Agent CLI that runs an analysis: Claude Code (`claude`) or the Antigravity CLI (`agy`). */
 export type AgentKind = 'claude' | 'agy'
 
+/** The single diagnosis skill used by every analysis (all playbooks, scripts and sub-skills live inside it). */
+export const SKILL_ID = 'robot-log-diagnosis'
+/** Previous folder name of the diagnosis skill, migrated automatically on launch. */
+export const LEGACY_SKILL_ID = 'quicktron-agv-log-diagnosis'
+
 export const AGENT_LABELS: Record<AgentKind, string> = {
   claude: 'Claude Code',
   agy: 'Antigravity (agy)'
@@ -49,7 +54,7 @@ export interface Settings {
   /** Tools the agent may use without asking (headless runs use --permission-mode dontAsk). */
   allowedTools: string[]
   /**
-   * Default target language for generated reports (report.md). Empty = auto (follow prompt/skills);
+   * Default target language for generated reports (report.md). Empty = auto (follow prompt/skill);
    * otherwise a code from REPORT_LANGUAGES (e.g. 'zh-CN') or a custom language name (e.g. 'Polish').
    */
   reportLanguage: string
@@ -406,13 +411,11 @@ export interface RobotType {
   color: string
   /** Matches when ANY rule matches. */
   rules: DetectionRule[]
-  /** Skill ids (folder names in the skills library) given to the agent. */
-  skills: string[]
   /** Site/robot knowledge appended to the agent's system prompt. */
   notes: string
 }
 
-export interface SkillSummary {
+export interface SkillInfo {
   id: string
   name: string
   description: string
@@ -435,7 +438,7 @@ export interface SkillFileContent {
   size: number
 }
 
-/** A script in a skill's scripts/ folder, described from its module docstring. */
+/** A script in the skill's scripts/ folder, described from its module docstring. */
 export interface SkillScript {
   /** Path inside the skill, e.g. scripts/window.py. */
   path: string
@@ -446,11 +449,11 @@ export interface SkillScript {
   lines: number
   /** Imported by the other scripts rather than run (no `if __name__ == "__main__"`). */
   module: boolean
-  /** Uncommitted change when the skills library is a git repository: "modified" or "new". */
+  /** Uncommitted change when the skill folder (or a parent) is a git repository: "modified" or "new". */
   git?: 'modified' | 'new'
 }
 
-/** Result of running a skill script from the Skills page. */
+/** Result of running a skill script from the Skill page. */
 export interface SkillScriptRun {
   command: string
   code: number | null
@@ -458,14 +461,6 @@ export interface SkillScriptRun {
   stderr: string
   ms: number
   timedOut: boolean
-}
-
-export interface ClaudeSkillCandidate {
-  id: string
-  path: string
-  name: string
-  description: string
-  existsInLibrary: boolean
 }
 
 export interface Job {
@@ -490,7 +485,6 @@ export interface AnalysisMeta {
   locationId?: string
   robotTypeId: string | null
   robotTypeName: string
-  skills: string[]
   /** Missing on analyses created before agy support: Claude Code. */
   agent?: AgentKind
   model: string
@@ -607,7 +601,6 @@ export interface NewAnalysisInput {
   dumpId: string
   title: string
   prompt: string
-  skills: string[]
   agent: AgentKind
   model: string
   effort: string

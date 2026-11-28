@@ -1,7 +1,7 @@
 {
   "name": "robot-log-analyzer",
   "version": "1.0.0",
-  "description": "Desktop app to organize robot log dumps and analyze them with a Claude agent and editable skills",
+  "description": "Desktop app to organize robot log dumps and analyze them with an agent and the editable robot-log-diagnosis skill",
   "main": "./out/main/index.js",
   "author": "WynterLin",
   "homepage": "",

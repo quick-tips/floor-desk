@@ -1,7 +1,7 @@
 # Robot Log Analyzer
 
 Desktop app (Electron + React + TypeScript) for organizing robot log dumps and analyzing them with an
-agent (Claude Code or the Antigravity CLI `agy`) that uses **skills** you can view and edit in the app.
+agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diagnosis`** skill you can view and edit in the app.
 
 - **Locations:** manage multiple warehouses/sites from the **Locations** page (or the switcher at
   the top of the left sidebar). Each location has its own library folder, VOS connection
@@ -14,21 +14,22 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses **skills** you can vi
   collected or when they were added (click the column header; again for oldest first).
 - **Robot types:** each dump is auto-detected from its `params-v9.json` (`robot_type_name`,
   `robot_type`, `robot_code`, …) using rules you define, and you can override the type per dump.
-  Each robot type has its own set of skills and notes for the agent.
+  Each robot type has its own model-specific notes for the agent.
 - **Analyses:** pick a dump, describe the problem (or use a template), choose the agent (Claude Code or
-  agy), and the agent investigates using that robot type's skills. Tool calls, camera frames it opens, and its reasoning stream live;
+  agy), and the agent investigates using the diagnosis skill (`robot-log-diagnosis`) and that robot type's notes. Tool calls, camera frames it opens, and its reasoning stream live;
   it writes a `report.md` in your chosen target language (default in Settings → Agent, overridable per analysis; Report tab also translates into other languages and exports to `.md`). Ask follow-ups in the same session.
 - **VOS errors:** connect each location's VOS (Vehicle Operation Suit) server in **Locations** and each dump shows its
   robot's Error History around the collection time. Errors are fetched automatically for new dumps;
   select some to start an analysis about them. The errors close to the collection are also given to
   every analysis of that dump.
-- **Skills:** the app keeps its own skills library. You can browse a skill's files (`SKILL.md`,
-  `scripts/`, `references/`), edit them with syntax highlighting and Markdown preview, create,
-  duplicate, import from `~/.claude/skills`, export, or install to Claude Code (as a link to the
-  library, see [One skill copy for the app, Claude Code and Antigravity](#one-skill-copy-for-the-app-claude-code-and-antigravity)).
-  The **Scripts** view lists a skill's `scripts/` with each script's purpose and usage (from its
-  docstring), shows a script's `--help`, runs the skill's `selftest.py`, and marks scripts with
-  uncommitted changes when the skills library is a git repository.
+- **Skill:** the app maintains the single `robot-log-diagnosis` skill, with all playbooks,
+  references, scripts and sub-skills inside one folder. You can browse its files (`SKILL.md`,
+  `scripts/`, `references/`), edit them with syntax highlighting and Markdown preview, import,
+  export, or install to Claude Code (as a link to the app copy, see
+  [One skill copy for the app, Claude Code and Antigravity](#one-skill-copy-for-the-app-claude-code-and-antigravity)).
+  The **Scripts** view lists the skill's scripts with each script's purpose and usage (from its
+  docstring), shows a script's `--help`, runs `selftest.py`, and marks scripts with uncommitted
+  changes when the skill folder is a git repository.
 
 ## Requirements
 
@@ -51,7 +52,7 @@ npm run build:win    # Windows installer in dist/
 npm run build:mac    # macOS dmg in dist/
 ```
 
-Use a separate profile (settings, skills, analyses) for testing:
+Use a separate profile (settings, skill, analyses) for testing:
 
 ```powershell
 $env:RLA_USER_DATA = "C:\tmp\rla-test"; npm run dev
@@ -60,13 +61,13 @@ $env:RLA_USER_DATA = "C:\tmp\rla-test"; npm run dev
 ## How an analysis runs
 
 1. A workspace is created at `%APPDATA%\robot-log-analyzer\analyses\<id>\workspace`.
-2. The selected skills are **copied** into `workspace\.claude\skills\` as a snapshot, so each analysis
-   records exactly which skill version it used.
+2. The `robot-log-diagnosis` skill is **copied** into `workspace\.claude\skills\` as a
+   snapshot, so each analysis records exactly which skill version it used.
 3. The app runs:
 
    ```
    claude -p --output-format stream-json --verbose --include-partial-messages
-          --setting-sources project          # only the workspace's skills, not ~/.claude
+          --setting-sources project          # only the workspace's skill, not ~/.claude
           --permission-mode dontAsk --allowedTools <Settings → Allowed tools>
           --add-dir <dump folder>
           --append-system-prompt-file <analysis>\system-prompt.md
@@ -75,14 +76,14 @@ $env:RLA_USER_DATA = "C:\tmp\rla-test"; npm run dev
 
    The system prompt addition tells the agent which dump and robot type it is looking at, to treat
    the dump as read-only untrusted data, to write `report.md`, and to suggest skill improvements in
-   its reply instead of editing the skill copies.
+   its reply instead of editing the skill copy.
 4. Events are stored in `analyses\<id>\events.jsonl`. Follow-ups reuse the session with `--resume`.
 
 ### With agy (Antigravity CLI)
 
 The same steps, with agy's conventions:
 
-- Skills are copied into `workspace\.agents\skills\`.
+- The skill is copied into `workspace\.agents\skills\`.
 - agy has no system-prompt flag, so the same instructions are written to `workspace\AGENTS.md`, which
   agy loads as an always-on rule. agy truncates rule files above 24 KB: a longer prompt starts with a
   pointer to the full `system-prompt.md`.
@@ -178,7 +179,7 @@ calls:
 - **Download & analyze** does the same download, then extracts it into the log library and starts an
   analysis on the new dump as soon as it is there: the question (Root cause, Specific fault, Health
   check or your own), fault codes (pre-filled from the error or event), the agent (default from
-  Settings) with its model from Settings, and the skills of the dump's robot type. The message tells
+  Settings) with its model from Settings, and the diagnosis skill. The message tells
   the agent the time and the window downloaded. The dump's VOS errors are fetched first (when
   Settings → VOS → **Fetch VOS errors automatically** is on), so the agent gets them too. You can
   close the dialog meanwhile: the analysis still starts, and opens by itself if the dialog is still
@@ -199,45 +200,47 @@ calls:
 
 ## One skill copy for the app, Claude Code and Antigravity
 
-The app's skills library (`%APPDATA%\robot-log-analyzer\skills`) is the only real copy. Claude
-Code and Antigravity read it directly, so an edit made anywhere (the Skills page, a Claude Code or
-agy session, a text editor) is seen by all three, and there is nothing to sync.
+The `robot-log-diagnosis` skill lives in this repository at `skills/robot-log-diagnosis/` and is
+committed and packaged with the app:
 
-- **Claude Code**: **Install to Claude Code** on the Skills page puts a link (a directory junction
-  on Windows, no admin rights needed; a symlink on macOS) at `~/.claude/skills/<skill>` pointing
-  into the library. An existing folder there is replaced after confirmation. By hand on Windows:
-  `New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\<skill>" -Target "$env:APPDATA\robot-log-analyzer\skills\<skill>"`.
-- **Antigravity**: `~/.gemini/config/skills.json` lists the library folder, so agy sees every
-  library skill:
+- **In development (`npm run dev`)**: the Skill page edits `skills/robot-log-diagnosis/` in the
+  repository directly, so edits from the app, Claude Code, Antigravity or any editor land in the
+  same files and show up in `git status` (and the Scripts tab's uncommitted-change badges).
+- **In packaged builds**: `skills/robot-log-diagnosis/` ships unpacked in `resources/skills/` and
+  seeds a writable copy at `%APPDATA%\robot-log-analyzer\skills\robot-log-diagnosis` (automatically
+  refreshed on app updates while unmodified).
+- **Claude Code**: **Install to Claude Code** on the Skill page puts a link (a directory junction
+  on Windows, no admin rights needed; a symlink on macOS) at `~/.claude/skills/robot-log-diagnosis`
+  pointing to the app's skill folder. An existing folder there is replaced after confirmation.
+- **Antigravity**: `~/.gemini/config/skills.json` lists the parent `skills` folder, so agy sees
+  `robot-log-diagnosis` directly:
 
   ```json
-  { "entries": [ { "path": "C:/Users/<you>/AppData/Roaming/robot-log-analyzer/skills" } ] }
+  { "entries": [ { "path": "C:/Users/<you>/Documents/GitHub/robot-log-analyzer/skills" } ] }
   ```
 
   Use an absolute path: agy 1.5.15 on Windows logs `must be an absolute path` for `~/...`.
 - Analyses are unaffected: each still runs on its own snapshot copied into its workspace, which
   takes precedence over the global skill in both tools.
-- Import and export recognise links: importing a linked skill back, or exporting onto the link or
-  into the library itself, does nothing instead of deleting the library copy. Deleting a skill in
-  the app leaves a dangling link in `~/.claude/skills`; delete that link too.
+- Import and export recognise links: importing a linked copy back, or exporting onto the link or
+  into the skill folder itself, does nothing instead of deleting the real copy.
 
 ## Data locations (`%APPDATA%\robot-log-analyzer` on Windows, `~/Library/Application Support/robot-log-analyzer` on macOS)
 
 | Path                    | Contents                                                                           |
 |-------------------------|------------------------------------------------------------------------------------|
 | `data\settings.json`    | Settings and configured locations (`locations[]`, `activeLocationId`)              |
-| `data\robot-types.json` | Robot types, rules, skill assignments, notes                                       |
+| `data\robot-types.json` | Robot types, rules, notes                                                          |
 | `data\library.json`     | Dump index (location, overrides, notes, extracted archives)                        |
 | `data\vos-errors\`      | Cached VOS Error History per dump (`<dump id>.json`, `.raw.json` = VOS's answer)   |
 | `data\vos-credentials.json` | VOS passwords per location, encrypted                                          |
 | `data\picks-cache\`     | Cached Quicktron Picks snapshot per location (`<location id>.json`)                |
-| `skills\<skill>\`       | Skills library (edited in the Skills page)                                         |
+| `skills\robot-log-diagnosis\` | Packaged app's writable skill copy (dev mode edits the repo's `skills\robot-log-diagnosis\` directly) |
 | `library\`              | Default location's copied / extracted dumps (configurable per location)            |
 | `libraries\<location>\` | Default library folder for additional locations (configurable per location)        |
 | `analyses\<id>\`        | `meta.json`, `events.jsonl`, `system-prompt.md`, `agy-settings.json` (agy), `translations\`, `workspace\` (report.md, scratch) |
 
-On first launch, the app imports the skills in `~/.claude/skills`. It also creates three robot types
-that share the `quicktron-agv-log-diagnosis` skill:
+The bundled `robot-log-diagnosis` skill ships with the app, along with three built-in robot types:
 
 | Type           | Detection                                                           | Notes for the agent                               |
 |----------------|---------------------------------------------------------------------|---------------------------------------------------|
@@ -248,17 +251,19 @@ that share the `quicktron-agv-log-diagnosis` skill:
 The M100 and C56 rules are guesses until real dumps confirm them. The Robot types page lists the values
 actually seen in your dumps.
 
-**Skill layout:** one shared skill holds the workflow and fault playbooks. Model-specific facts go in
-each robot type's **Notes for the agent**, which are added to the agent's instructions.
+**Skill layout:** one skill (`robot-log-diagnosis`) holds the workflow, fault playbooks,
+scripts, references and any sub-skills. Model-specific facts go in each robot type's **Notes for
+the agent**, which are added to the agent's instructions.
 
 **New models:** when a dump's `robot_type_name` matches no robot type, the Robot types menu shows
 an "N new" badge. The Robot types page and the dump's detail panel then offer **Create type**,
-pre-filled with a matching rule, plus the vendor and skills of an existing type from the same
+pre-filled with a matching rule and the vendor of an existing type from the same
 chassis family (`robot_type`, e.g. QINGLUAN).
 
 ## Code map
 
 ```
+skills/          bundled robot-log-diagnosis skill (playbooks, references, scripts, sub-skills)
 src/shared/      types + the IPC API contract (window.api), vos.ts time-window helpers
 src/main/        Electron main process
   agent.ts       runs the agent CLI headless, parses stream-json, stores transcripts
@@ -267,7 +272,7 @@ src/main/        Electron main process
   library.ts     dump discovery, archive extraction, import/copy
   robotTypes.ts  robot types + detection rules
   robotLogs.ts   robot logs from VOS → library → analysis (Download & analyze)
-  skills.ts      skills library (files, import/export, install into workspaces)
+  skill.ts       robot-log-diagnosis skill (files, scripts, import/export, workspace snapshot)
   settings.ts    settings (an empty CLI path means the installed one is found)
   translate.ts   one-shot report translation with the analysis' agent, cached per language
   vos.ts         VOS client: login, pinned certificate, robot matching, Error History cache

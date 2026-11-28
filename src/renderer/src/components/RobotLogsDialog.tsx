@@ -411,8 +411,7 @@ export default function RobotLogsDialog({
             <div className="text-[12.5px] font-semibold text-gray-900">Download &amp; analyze</div>
             <p className="mt-0.5 text-[11.5px] leading-snug text-gray-500">
               As soon as the logs are downloaded, they are extracted into the log library and this
-              analysis starts, with the skills of the dump&apos;s robot type and the agent&apos;s
-              model from Settings.
+              analysis starts, using the diagnosis skill and the agent&apos;s model from Settings.
             </p>
           </div>
           {event && (

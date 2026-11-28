@@ -1,0 +1,447 @@
+"""Shared helpers for the Quicktron log-dump scripts (Python stdlib only).
+
+Not a command: the other scripts in this folder import it. Each script starts with
+
+    sys.dont_write_bytecode = True  # keep the skill folder free of __pycache__
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+because `python -I` leaves the script's own folder off sys.path. That folder is the skill's
+scripts folder, never the dump. Do not name a script after a stdlib module (it would shadow it).
+
+What lives here: finding the dump folders (Dump), reading plain and .gz logs safely
+(open_text), timestamps and the UTC offset, time windows over rotated files (iter_window),
+the vendor error dictionary (code_info), known noise (KNOWN_NOISE), message normalisation.
+"""
+import collections
+import datetime as dt
+import glob
+import gzip
+import json
+import os
+import re
+import sys
+import zlib
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UTC = dt.timezone.utc
+
+# --------------------------------------------------------------------------- dump
+
+
+class Dump:
+    def __init__(self, path):
+        path = os.path.abspath(path)
+        cands = [path]
+        for _ in range(2):  # zip extraction often nests the folder twice
+            nxt = []
+            for c in cands:
+                try:
+                    nxt += [os.path.join(c, d) for d in sorted(os.listdir(c)) if os.path.isdir(os.path.join(c, d))]
+                except OSError:
+                    pass
+            cands += nxt
+        self.inner = next((c for c in cands if os.path.isdir(os.path.join(c, "nav_client"))
+                           or os.path.isdir(os.path.join(c, "nav_process"))), None)
+        if not self.inner:
+            sys.exit("No folder containing nav_client/ or nav_process/ found under " + path)
+        self.outer = os.path.dirname(self.inner)
+        m = re.search(r"(\d{1,3}(?:\.\d{1,3}){3})_(\d{12})", os.path.basename(self.inner))
+        self.ip = m.group(1) if m else "?"
+        self.collected = dt.datetime.strptime(m.group(2), "%y%m%d%H%M%S") if m else None
+        mo = re.search(r"(\d{1,3}(?:\.\d{1,3}){3})_(\d{12})", os.path.basename(self.outer))
+        self.requested = dt.datetime.strptime(mo.group(2), "%y%m%d%H%M%S") if mo else None
+        self._offset = None
+
+    def p(self, *parts):
+        return os.path.join(self.inner, *parts)
+
+    def files(self, *globs):
+        out, seen = [], set()
+        for g in globs:
+            for f in sorted(glob.glob(os.path.join(self.inner, g))):
+                if f not in seen and os.path.isfile(f) and os.path.getsize(f) > 0:
+                    seen.add(f)
+                    out.append(f)
+        return out
+
+    def nav(self, module):
+        """Files of a nav_process module: rotated nav_process/<module>_gz/*.gz, then the current .log."""
+        return self.files("nav_process/%s_gz/*.gz" % module, "nav_process/%s.log" % module)
+
+    # local time = utc + offset (hours)
+    @property
+    def offset_h(self):
+        if self._offset is None:
+            self._offset = detect_offset(self)
+        return self._offset
+
+    def unix_to_local(self, ts):
+        if ts > 1e12:
+            ts /= 1000.0
+        return dt.datetime.fromtimestamp(ts, UTC).replace(tzinfo=None) + dt.timedelta(hours=self.offset_h)
+
+    def parse_when(self, s):
+        s = s.strip()
+        for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M"):
+            try:
+                return dt.datetime.strptime(s, fmt)
+            except ValueError:
+                pass
+        base = (self.collected or dt.datetime.now()).date()
+        for fmt in ("%H:%M:%S.%f", "%H:%M:%S", "%H:%M"):
+            try:
+                t = dt.datetime.strptime(s, fmt).time()
+                return dt.datetime.combine(base, t)
+            except ValueError:
+                pass
+        sys.exit("Cannot parse time: " + s)
+
+    def parse_end(self, start, s):
+        """End of a window: a time, or "+SECONDS" after start."""
+        if s.startswith("+"):
+            return start + dt.timedelta(seconds=float(s[1:]))
+        return self.parse_when(s)
+
+
+# --------------------------------------------------------------------------- reading files
+
+# path -> error, for .gz files that ended early (truncated by a reboot or a cut-off copy).
+# Their lines up to the damage are still read. report.py lists them under Data coverage.
+DAMAGED = {}
+
+
+class _SafeGzip:
+    """Iterate a .gz log and stop quietly at a truncated or corrupt end instead of crashing."""
+
+    def __init__(self, path):
+        self.path = path
+        self.fh = gzip.open(path, "rt", encoding="utf-8", errors="replace")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        try:
+            self.fh.close()
+        except Exception:
+            pass
+
+    def __iter__(self):
+        try:
+            for line in self.fh:
+                yield line
+        except (EOFError, zlib.error, OSError) as e:  # gzip.BadGzipFile is an OSError
+            if self.path not in DAMAGED:
+                DAMAGED[self.path] = "%s: %s" % (type(e).__name__, e)
+                sys.stderr.write("[warn] damaged file, read up to the damage: %s (%s)\n" % (self.path, DAMAGED[self.path]))
+
+
+def open_text(path):
+    if path.endswith(".gz"):
+        return _SafeGzip(path)
+    return open(path, encoding="utf-8", errors="replace")
+
+
+# --------------------------------------------------------------------------- timestamps
+
+RX_SPD = re.compile(r"^\[(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)(?:\.(\d+))?\]")
+RX_GLOG = re.compile(r"^[IWEDF](\d{4})(\d\d)(\d\d) (\d\d):(\d\d):(\d\d)(?:\.(\d+))?")
+RX_PM2 = re.compile(r"^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)(?:\.(\d+))? [+-]\d\d:\d\d:")
+RX_GLOG_NOYEAR = re.compile(r"^[IWEF](\d\d)(\d\d) (\d\d):(\d\d):(\d\d)(?:\.(\d+))?")
+DEFAULT_YEAR = [dt.datetime.now().year]
+
+
+def parse_ts(line):
+    if not line:
+        return None
+    c = line[0]
+    m = None
+    if c == "[":
+        m = RX_SPD.match(line)
+    elif c in "IWEDF":
+        m = RX_GLOG.match(line)
+        if not m:
+            m2 = RX_GLOG_NOYEAR.match(line)
+            if m2:
+                mo, d, h, mi, s, frac = m2.groups()
+                return dt.datetime(DEFAULT_YEAR[0], int(mo), int(d), int(h), int(mi), int(s),
+                                   int((frac or "0")[:6].ljust(6, "0")))
+    elif c.isdigit():
+        m = RX_PM2.match(line)
+    if not m:
+        return None
+    y, mo, d, h, mi, s, frac = m.groups()
+    return dt.datetime(int(y), int(mo), int(d), int(h), int(mi), int(s), int((frac or "0")[:6].ljust(6, "0")))
+
+
+# qdevice_rs logs (error_mapper, log_extractor, audio_proxy, msg_broker) print UTC plus the local
+# offset: "26-11-17 12:48:46.954(-6h)" = 06:48:46.954 local.
+RX_QDEV = re.compile(r"^(\d\d)-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)(?:\.(\d+))?\(([+-]?\d+(?:\.\d+)?)h\)")
+# ROS-style lines (camera_server_ipu/err): "\x1b[31m[ERROR] [1795542969.387152379]: ..." (unix UTC).
+RX_ROS = re.compile(r"^(?:\x1b\[[0-9;]*m)?\[\s*(?:DEBUG|INFO|WARN|ERROR|FATAL)\s*\]\s*\[(\d{10}\.\d+)\]")
+
+
+def parse_ts_any(line, d):
+    """parse_ts plus the qdevice and ROS formats, all as robot-local time (needs the Dump for ROS)."""
+    t = parse_ts(line)
+    if t is not None or not line:
+        return t
+    m = RX_QDEV.match(line)
+    if m:
+        y, mo, dd, h, mi, s, frac, off = m.groups()
+        t = dt.datetime(2000 + int(y), int(mo), int(dd), int(h), int(mi), int(s), int((frac or "0")[:6].ljust(6, "0")))
+        return t + dt.timedelta(hours=float(off))
+    m = RX_ROS.match(line)
+    if m:
+        return d.unix_to_local(float(m.group(1)))
+    return None
+
+
+RX_NAME_TS = re.compile(r"(\d{4})-(\d\d)-(\d\d)[_-](\d\d)(\d\d)(\d\d)")
+
+
+def name_ts(path):
+    m = RX_NAME_TS.search(os.path.basename(path))
+    if not m:
+        return None
+    return dt.datetime(*map(int, m.groups()))
+
+
+def window_files(files, start, end):
+    """Rotated *_YYYY-MM-DD_HHMMSS.gz files are named by rotation (= end) time.
+    Keep files that can contain [start, end]; always keep un-timestamped files."""
+    keep, passed_end = [], False
+    for f in files:
+        t = name_ts(f)
+        if t is None:
+            keep.append(f)
+            continue
+        if passed_end:
+            continue
+        if t >= start - dt.timedelta(seconds=1):
+            keep.append(f)
+            if t >= end:
+                passed_end = True
+    return keep
+
+
+def iter_window(files, start, end, carry=False):
+    """Yield (ts, line) for lines whose timestamp is inside [start, end].
+    carry=True: lines without a timestamp inherit the previous one (multi-line logs)."""
+    for f in window_files(files, start, end):
+        last = None
+        with open_text(f) as fh:
+            for line in fh:
+                t = parse_ts(line)
+                if t is None:
+                    if not carry or last is None:
+                        continue
+                    t = last
+                else:
+                    last = t
+                if t < start:
+                    continue
+                if t > end:
+                    if name_ts(f) is None and not carry:
+                        continue
+                    break
+                yield t, line.rstrip("\n")
+
+
+def tail_lines(path, n=50):
+    if path.endswith(".gz"):
+        dq = collections.deque(maxlen=n)
+        with open_text(path) as fh:
+            for line in fh:
+                dq.append(line)
+        return list(dq)
+    with open(path, "rb") as fh:
+        fh.seek(0, 2)
+        size = fh.tell()
+        fh.seek(max(0, size - 200000))
+        return fh.read().decode("utf-8", "replace").splitlines()[-n:]
+
+
+def head_lines(path, n=50):
+    out = []
+    with open_text(path) as fh:
+        for line in fh:
+            out.append(line)
+            if len(out) >= n:
+                break
+    return out
+
+
+def first_last_ts(files):
+    first = last = None
+    for f in files:
+        for line in head_lines(f, 80):
+            t = parse_ts(line)
+            if t:
+                first = t if first is None or t < first else first
+                break
+    for f in files:
+        if f.endswith(".gz") and len(files) > 3:
+            t = name_ts(f)
+            if t:
+                last = t if last is None or t > last else last
+                continue
+        for line in reversed(tail_lines(f, 80)):
+            t = parse_ts(line)
+            if t:
+                last = t if last is None or t > last else last
+                break
+    return first, last
+
+
+def fmt_t(t):
+    return t.strftime("%H:%M:%S.%f")[:-3] if t else "-"
+
+
+def fmt_dt(t):
+    return t.strftime("%Y-%m-%d %H:%M:%S") if t else "-"
+
+
+def detect_offset(d):
+    # 1) pm2 lines carry an explicit offset ("2026-11-22 06:00:01.498 -06:00:")
+    for f in d.files("nav_client/pm2_agent*/*.log"):
+        for line in head_lines(f, 20):
+            m = re.match(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)? ([+-])(\d\d):(\d\d):", line)
+            if m:
+                sign = -1 if m.group(1) == "-" else 1
+                return sign * (int(m.group(2)) + int(m.group(3)) / 60.0)
+    # 2) fusion "pub: <unix>" lines or camera "timestamp_ms=" lines vs the log prefix
+    for f, rx in ((d.files("fusion_server/fusion_server_gz/*.gz", "fusion_server/default.log", "fusion_server/latest.log"), r"pub: (\d{10}\.\d+)"),
+                  (d.files("camera_server_ipu/info_gz/*.gz", "camera_server_ipu/info.log"), r"timestamp_ms=(\d{13})")):
+        for ff in f[-1:]:
+            for line in head_lines(ff, 400):
+                m = re.search(rx, line)
+                t = parse_ts(line)
+                if m and t:
+                    u = float(m.group(1))
+                    u = u / 1000.0 if u > 1e12 else u
+                    utc = dt.datetime.fromtimestamp(u, UTC).replace(tzinfo=None)
+                    return round((t - utc).total_seconds() / 900.0) * 0.25
+    return 0.0
+
+
+# --------------------------------------------------------------------------- error codes
+
+_ERRDICT = None
+
+
+def error_dict(d):
+    global _ERRDICT
+    if _ERRDICT is not None:
+        return _ERRDICT
+    codes = {}
+    for f in (os.path.join(d.outer, "params-v9.json"), d.p("param", "default.json")):
+        if not os.path.isfile(f):
+            continue
+        try:
+            j = json.load(open(f, encoding="utf-8"))
+        except Exception:
+            continue
+        for k, v in j.items():
+            if isinstance(v, dict) and isinstance(v.get("error_codes"), dict):
+                for c, e in v["error_codes"].items():
+                    desc, sol = e.get("description", {}), e.get("solution", {})
+                    codes[c] = {"level": e.get("level"), "device": e.get("device_name"),
+                                "en": desc.get("en-us"), "zh": desc.get("zh-cn"),
+                                "solution_en": sol.get("en-us")}
+        if codes:
+            break
+    if not codes:
+        ref = os.path.join(SKILL_DIR, "references", "error_codes.json")
+        if os.path.isfile(ref):
+            codes = json.load(open(ref, encoding="utf-8")).get("codes", {})
+    _ERRDICT = codes
+    return codes
+
+
+def code_info(d, code):
+    e = error_dict(d).get(code)
+    if not e:
+        return "?", "(not in error dictionary)", ""
+    return e.get("level") or "?", e.get("en") or e.get("zh") or "", e.get("solution_en") or ""
+
+
+# --------------------------------------------------------------------------- messages
+
+# known-noise patterns: present on healthy robots / not causal by themselves
+# Matched against normalised messages (numbers -> N, hex -> H) as well as raw lines.
+KNOWN_NOISE = [
+    (r"front_panel_version|back_panel_version", "nav_qcan register-read timeouts for panel version (chronic, cosmetic)"),
+    (r"can_data_name not find", "nav_qcan unknown CAN key (cosmetic)"),
+    (r"get docker versions failed", "pm2 agent cannot run 'sudo docker ps' (monitoring only)"),
+    (r"report_error.*code: , msg:", "report_error.log is spammed with empty entries"),
+    (r"(?:RN|R2000)Detect.*getData wait", "obstacle RN/R2000 detector latency stats"),
+    (r"get (string|bool|int|double) not exist, return default", "missing optional parameter keys"),
+    (r"Disabled Point|Reg behavior", "nav_map load-time info"),
+    (r"dictionary changed size during iteration", "nav_client action_monitor Python race (benign)"),
+    (r"odom delay , propagation failed|jump threhold", "fusion_server verbose EKF info"),
+    (r"is_need_save_image_|camera_pipeline_.*summary", "camera pipeline stats"),
+    (r"DecToVpeek failed, fallback", "planner speed-profile fallback (info)"),
+    (r"Missing or invalid MNB_flag field", "nav_default missing MNB_flag (seen on healthy runs)"),
+    # seen on healthy C56 (172.25.40.165) and M100 (10.0.2.131/143/154) runs
+    (r"chassis spline move dis", "nav_default logs every chassis adjust move at [error] level (C56/M100: ~10/min while working)"),
+    (r"capability action:\w+ ref lang data not found", "missing translation text for a capability (cosmetic)"),
+    (r"can_data_name = (healthPercent|tempreture\w*|realPower|cycleCnt|pcb_tempreture|dc_dc_tempreture|bms_tempreture)\b",
+     "nav_qcan battery/BMS telemetry register timeouts (chronic on C56/M100; telemetry only, not motion)"),
+    (r"JumpIdle_InstantCheck", "MCU position-jump check, fires on normal axis moves (C56/M100); matters only with a position error"),
+    (r"md disable flag", "MCU command while the drive is disabled: manual error reset / drive off (C56/M100); odd only outside a reset"),
+    (r"JumpIdle_DriftCheck.*drift overflow",
+     "MCU drift check while the drive is disabled during an error reset (C56/M100); outside a reset check brake/backlash"),
+    (r"Files in /app/\.versions folder|File: \S+\.toml, App:|\[Versions\] - package name|\[Upgrade\] - get cbox ps versions:|\[Versions\] - get cbox new package versions",
+     "pm2 agent version polling (matches 'error' only through the package name error_mapper)"),
+    (r"\[Disk\]\[Command\].*report_error_|pm(?:\d+|N)_agent_error\.log",
+     "pm2 agent log-cleanup/command text (matches 'error' only through filename)"),
+    (r"\[Ping\] - ping box ips error", "pm2 agent box-ping check (monitoring only)"),
+    # seen on M100 (nav_process 356_00_429_01, fusion_server 356_01_vos6004, camera_server_ipu 356_01_12_01)
+    (r"Received duplicate messages, not processing!!", "system_tcp RCS periodic resend (~every 10 s, benign)"),
+    (r"get nav@is_mapping_mode not exist", "nav_default optional mapping-mode check (M100, cosmetic)"),
+    (r"\[Reset\] Scene config V(?:\d+|N) not enabled, skip", "nav_led unused scene config warning (cosmetic)"),
+    (r"Barcode error: barcode not in map, status=(?:6|N)\b|last_sent_barcode_: (?:-\d+|N)\b",
+     "fusion_server status=6 normal-pass message logged at E level (M100)"),
+    (r"zmq read timeout", "fusion_server ZMQ polling timeout (M100, routine)"),
+    (r"Invalid barcode parameters - side_length_pix:", "camera_server_ipu M100 localizer debug logged at E level"),
+    (r"CircleRegionDetection\.cc.*(?:idx_start:|obj_barcode_\.size\(\):)",
+     "camera_server_ipu M100 circle-detector debug logged at E level"),
+    (r"dm(?:\d+|N)_localizer\.cpp.*detect circles end", "camera_server_ipu M100 localizer debug logged at E level"),
+    (r"QuicktronDecoder\.cc.*(?:Row (?:\d+|N): x_check=|X channel:|Y channel:)",
+     "camera_server_ipu M100 decoder channel dump logged at E level"),
+]
+
+
+def noise_tag(s):
+    for rx, why in KNOWN_NOISE:
+        if re.search(rx, s):
+            return why
+    return ""
+
+
+def norm_msg(s):
+    s = re.sub(r"^\[\d{4}-\d\d-\d\d [^\]]*\]\s*", "", s)
+    s = re.sub(r"^[IWEDF]\d{4,8} \d\d:\d\d:\d\d(\.\d+)?\s*(\d+\s+)?", "", s)
+    s = re.sub(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)? [+-]\d\d:\d\d:\s*", "", s)
+    s = re.sub(r"0x[0-9a-fA-F]+", "H", s)
+    s = re.sub(r"[-+]?\d+(\.\d+)?(e[-+]?\d+)?", "N", s)
+    s = re.sub(r"'[A-Za-z0-9_-]{15,}'", "'ID'", s)
+    return s.strip()[:200]
+
+
+def runs(items, key=lambda x: x[1]):
+    """Collapse consecutive items with the same key -> (first, last, count)."""
+    out = []
+    for it in items:
+        if out and key(out[-1][1]) == key(it):
+            out[-1][1] = it
+            out[-1][2] += 1
+        else:
+            out.append([it, it, 1])
+    return out

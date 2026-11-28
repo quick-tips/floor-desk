@@ -4,7 +4,6 @@ import type {
   AgentStatus,
   AnalysisEvent,
   AnalysisMeta,
-  ClaudeSkillCandidate,
   Job,
   LibraryState,
   Location,
@@ -17,9 +16,9 @@ import type {
   Settings,
   SkillFile,
   SkillFileContent,
+  SkillInfo,
   SkillScript,
   SkillScriptRun,
-  SkillSummary,
   VosConnectionInput,
   VosDownload,
   VosErrorLogRequest,
@@ -163,48 +162,41 @@ export interface RlaApi {
 
   deleteRobotType(id: string): Promise<RobotType[]>
 
-  // skills
-  listSkills(): Promise<SkillSummary[]>
+  // diagnosis skill (robot-log-diagnosis)
+  getSkill(): Promise<SkillInfo | null>
 
-  listSkillFiles(skillId: string): Promise<SkillFile[]>
+  listSkillFiles(): Promise<SkillFile[]>
 
-  readSkillFile(skillId: string, rel: string): Promise<SkillFileContent>
+  readSkillFile(rel: string): Promise<SkillFileContent>
 
-  writeSkillFile(skillId: string, rel: string, content: string): Promise<void>
+  writeSkillFile(rel: string, content: string): Promise<void>
 
-  createSkillPath(skillId: string, rel: string, isDir: boolean): Promise<void>
+  createSkillPath(rel: string, isDir: boolean): Promise<void>
 
-  renameSkillPath(skillId: string, from: string, to: string): Promise<void>
+  renameSkillPath(from: string, to: string): Promise<void>
 
-  deleteSkillPath(skillId: string, rel: string): Promise<void>
+  deleteSkillPath(rel: string): Promise<void>
 
-  createSkill(id: string, description: string): Promise<SkillSummary>
-
-  duplicateSkill(id: string, newId: string): Promise<SkillSummary>
-
-  deleteSkill(id: string): Promise<void>
-
-  discoverClaudeSkills(): Promise<ClaudeSkillCandidate[]>
+  initSkill(): Promise<SkillInfo>
 
   importSkill(
     srcPath: string,
     overwrite: boolean
-  ): Promise<{ ok: boolean; exists?: boolean; id?: string; error?: string }>
+  ): Promise<{ ok: boolean; exists?: boolean; error?: string }>
 
   installSkillToClaude(
-    id: string,
     overwrite: boolean
   ): Promise<{ ok: boolean; exists?: boolean; path?: string }>
 
-  exportSkill(id: string): Promise<string | null>
+  exportSkill(): Promise<string | null>
 
-  revealSkill(id: string): Promise<void>
+  revealSkill(): Promise<void>
 
-  /** The skill's scripts/ with summary and usage from their docstrings, and git status. */
-  listSkillScripts(id: string): Promise<SkillScript[]>
+  /** The skill's scripts with summary and usage from their docstrings, and git status. */
+  listSkillScripts(): Promise<SkillScript[]>
 
   /** Run one of the skill's Python scripts (python -I, from a temp folder) and return its output. */
-  runSkillScript(id: string, rel: string, args: string[]): Promise<SkillScriptRun>
+  runSkillScript(rel: string, args: string[]): Promise<SkillScriptRun>
 
   // analyses
   listAnalyses(): Promise<AnalysisMeta[]>
@@ -243,12 +235,7 @@ export interface RlaApi {
 
   openWorkspace(id: string): Promise<void>
 
-  previewSystemPrompt(
-    dumpId: string,
-    skills: string[],
-    agent: AgentKind,
-    reportLanguage?: string
-  ): Promise<string>
+  previewSystemPrompt(dumpId: string, agent: AgentKind, reportLanguage?: string): Promise<string>
 
   // events from main
   on(channel: RlaEventChannel, listener: (...args: unknown[]) => void): () => void
@@ -259,7 +246,7 @@ export type RlaEventChannel =
   | 'library:changed'
   | 'jobs:changed'
   | 'robotTypes:changed'
-  | 'skills:changed'
+  | 'skill:changed'
   | 'analyses:changed'
   | 'analysis:event'
   | 'analysis:translation'

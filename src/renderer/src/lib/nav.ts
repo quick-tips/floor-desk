@@ -6,7 +6,7 @@ export type Route =
   | { page: 'vos'; robot?: VosRobot; at?: string }
   | { page: 'picks' }
   | { page: 'analyses'; analysisId?: string }
-  | { page: 'skills'; skillId?: string }
+  | { page: 'skill' }
   | { page: 'robots'; typeId?: string; prefill?: Partial<RobotType> }
   | { page: 'locations'; locationId?: string }
   | { page: 'settings' }

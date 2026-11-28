@@ -88,7 +88,7 @@ export class AgyConverter {
   constructor(
     /** Shown as the model when agy uses its configured default (init omits it then). */
     private readonly modelHint: string,
-    /** Skills installed in the workspace (agy's init does not list skills). */
+    /** Skill installed in the workspace (agy's init does not list skills). */
     private readonly skills: string[]
   ) {}
 

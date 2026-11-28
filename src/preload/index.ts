@@ -56,23 +56,20 @@ const api: RlaApi = {
   saveRobotType: (t) => inv('robotTypes:save', t),
   deleteRobotType: (id) => inv('robotTypes:delete', id),
 
-  listSkills: () => inv('skills:list'),
-  listSkillFiles: (id) => inv('skills:files', id),
-  readSkillFile: (id, rel) => inv('skills:read', id, rel),
-  writeSkillFile: (id, rel, content) => inv('skills:write', id, rel, content),
-  createSkillPath: (id, rel, isDir) => inv('skills:createPath', id, rel, isDir),
-  renameSkillPath: (id, from, to) => inv('skills:renamePath', id, from, to),
-  deleteSkillPath: (id, rel) => inv('skills:deletePath', id, rel),
-  createSkill: (id, description) => inv('skills:create', id, description),
-  duplicateSkill: (id, newId) => inv('skills:duplicate', id, newId),
-  deleteSkill: (id) => inv('skills:delete', id),
-  discoverClaudeSkills: () => inv('skills:discover'),
-  importSkill: (src, overwrite) => inv('skills:import', src, overwrite),
-  installSkillToClaude: (id, overwrite) => inv('skills:installToClaude', id, overwrite),
-  exportSkill: (id) => inv('skills:export', id),
-  revealSkill: (id) => inv('skills:reveal', id),
-  listSkillScripts: (id) => inv('skills:scripts', id),
-  runSkillScript: (id, rel, args) => inv('skills:runScript', id, rel, args),
+  getSkill: () => inv('skill:get'),
+  listSkillFiles: () => inv('skill:files'),
+  readSkillFile: (rel) => inv('skill:read', rel),
+  writeSkillFile: (rel, content) => inv('skill:write', rel, content),
+  createSkillPath: (rel, isDir) => inv('skill:createPath', rel, isDir),
+  renameSkillPath: (from, to) => inv('skill:renamePath', from, to),
+  deleteSkillPath: (rel) => inv('skill:deletePath', rel),
+  initSkill: () => inv('skill:init'),
+  importSkill: (src, overwrite) => inv('skill:import', src, overwrite),
+  installSkillToClaude: (overwrite) => inv('skill:installToClaude', overwrite),
+  exportSkill: () => inv('skill:export'),
+  revealSkill: () => inv('skill:reveal'),
+  listSkillScripts: () => inv('skill:scripts'),
+  runSkillScript: (rel, args) => inv('skill:runScript', rel, args),
 
   listAnalyses: () => inv('analyses:list'),
   getAnalysis: (id) => inv('analyses:get', id),
@@ -89,8 +86,8 @@ const api: RlaApi = {
   cancelTranslation: (id) => inv('translations:cancel', id),
   deleteReportTranslation: (id, lang) => inv('translations:delete', id, lang),
   openWorkspace: (id) => inv('analyses:openWorkspace', id),
-  previewSystemPrompt: (dumpId, skills, agent, reportLanguage) =>
-    inv('analyses:previewPrompt', dumpId, skills, agent, reportLanguage),
+  previewSystemPrompt: (dumpId, agent, reportLanguage) =>
+    inv('analyses:previewPrompt', dumpId, agent, reportLanguage),
 
   on: (channel, listener) => {
     const wrapped = (_e: Electron.IpcRendererEvent, ...args: unknown[]): void => listener(...args)

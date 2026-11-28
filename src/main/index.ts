@@ -6,11 +6,11 @@ import { registerIpc } from './ipc'
 import { rescan } from './library'
 import { getRobotTypes } from './robotTypes'
 import { getSettings } from './settings'
-import { firstRunImport } from './skills'
+import { prepareSkill } from './skill'
 import { initVos } from './vos'
 import { cancelAll as cancelTranslations } from './translate'
 
-// Optional separate profile (settings, skills, analyses) - handy for testing: RLA_USER_DATA=C:\tmp\rla npm run dev
+// Optional separate profile (settings, skill, analyses) - handy for testing: RLA_USER_DATA=C:\tmp\rla npm run dev
 if (process.env.RLA_USER_DATA) app.setPath('userData', process.env.RLA_USER_DATA)
 
 function createWindow(): void {
@@ -70,10 +70,10 @@ app.whenReady().then(async () => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  // First launch: copy the user's existing Claude Code skills into the app's library,
-  // then seed robot types (which reference those skills).
+  // Prepare the bundled robot-log-diagnosis skill (in packaged builds, seed/sync userData from
+  // extraResources; in dev, uses skills/robot-log-diagnosis directly), then seed robot types.
   await getSettings()
-  await firstRunImport()
+  await prepareSkill()
   await getRobotTypes()
 
   registerIpc()

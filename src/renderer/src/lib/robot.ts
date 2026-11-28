@@ -1,4 +1,4 @@
-import type { Dump, RobotType, VosRobot } from "../../../shared/types";
+import { type Dump, type RobotType, SKILL_ID, type VosRobot } from '../../../shared/types'
 
 /** A robot to download logs from: its VOS number and/or IP (the number is looked up by IP). */
 export interface LogsRobot {
@@ -55,8 +55,8 @@ function escapeRegex(s: string): string {
 }
 
 /**
- * A pre-filled robot type for a new model. Vendor and skills are copied from an existing type whose
- * dumps share the same chassis family (robot_type), since those usually share the log layout.
+ * A pre-filled robot type for a new model. Vendor is copied from an existing type whose dumps share
+ * the same chassis family (robot_type).
  */
 export function suggestType(
   m: UnmatchedModel,
@@ -68,7 +68,6 @@ export function suggestType(
         dumps.some((d) => d.robot.robotType === m.family && typeOf(d, types)?.id === t.id)
       )
     : undefined
-  const skills = sibling?.skills ?? []
   return {
     name: sibling?.vendor ? `${sibling.vendor} ${m.model}` : m.model,
     vendor: sibling?.vendor ?? '',
@@ -80,12 +79,9 @@ export function suggestType(
           m.field === 'robot_type_name' ? `^${escapeRegex(m.model)}$` : `^${escapeRegex(m.model)}`
       }
     ],
-    skills,
-    notes: skills.length
-      ? [
-          `The shared skills (${skills.join(', ')}) were written for ${sibling!.name} and have not been checked against ${m.model} yet.`,
-          `If modules, log formats, fault codes, thresholds or sensors differ from what the skills describe, list them in a "Differences from the skill" section of the report and propose additions for these ${m.model} notes or for the skill.`
-        ].join('\n')
-      : ''
+    notes: [
+      `The diagnosis skill (${SKILL_ID}) has not been checked against ${m.model} yet.`,
+      `If modules, log formats, fault codes, thresholds or sensors differ from what the skill describes, list them in a "Differences from the skill" section of the report and propose additions for these ${m.model} notes or for the skill.`
+    ].join('\n')
   }
 }

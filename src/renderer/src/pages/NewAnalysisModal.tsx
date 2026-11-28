@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Play, Sparkles } from 'lucide-react'
+import { AlertTriangle, Play } from 'lucide-react'
 import { ReportLanguageSelect } from '../components/ReportLanguageSelect'
 import { Badge, Button, Field, Modal } from '../components/ui'
 import { cx, inputCls } from '../lib/cls'
@@ -11,7 +11,7 @@ import {
   useLibrary,
   useRobotTypes,
   useSettings,
-  useSkills
+  useSkill
 } from '../lib/hooks'
 import { formatCollected } from '../lib/format'
 import { typeOf } from '../lib/robot'
@@ -23,7 +23,8 @@ import {
   type AgentKind,
   normalizeReportLanguage,
   reportLanguageOptionText,
-  resolveReportLanguage
+  resolveReportLanguage,
+  SKILL_ID
 } from '../../../shared/types'
 
 export default function NewAnalysisModal({
@@ -39,7 +40,7 @@ export default function NewAnalysisModal({
 }): React.JSX.Element {
   const [lib] = useLibrary()
   const [types] = useRobotTypes()
-  const [skills] = useSkills()
+  const [skill, , skillLoaded] = useSkill()
   const settings = useSettings()
   const dump = lib.dumps.find((d) => d.id === dumpId)
   const type = dump ? typeOf(dump, types) : undefined
@@ -52,7 +53,6 @@ export default function NewAnalysisModal({
   const [incidentTime, setIncidentTime] = useState(prefill?.incidentTime ?? '')
   const [title, setTitle] = useState('')
   const [titleTouched, setTitleTouched] = useState(false)
-  const [selectedSkills, setSelectedSkills] = useState<string[] | null>(null)
   const [agentChoice, setAgentChoice] = useState<AgentKind | null>(null)
   const [reportLanguageChoice, setReportLanguageChoice] = useState<string | null>(null)
   const [model, setModel] = useState('')
@@ -96,21 +96,12 @@ export default function NewAnalysisModal({
         'agy default'
       : settings?.effort || 'Claude Code default'
 
-  // until the user changes the selection, the robot type's skills are used
-  const chosen = selectedSkills ?? type?.skills ?? []
-  const chosenKey = chosen.join('|')
-
   useEffect(() => {
     if (!previewOpen) return
     void api
-      .previewSystemPrompt(
-        dumpId,
-        chosenKey ? chosenKey.split('|') : [],
-        agent,
-        normalizeReportLanguage(reportLanguage)
-      )
+      .previewSystemPrompt(dumpId, agent, normalizeReportLanguage(reportLanguage))
       .then(setPreview)
-  }, [previewOpen, chosenKey, dumpId, agent, reportLanguage])
+  }, [previewOpen, dumpId, agent, reportLanguage])
 
   const autoTitle = useMemo(() => {
     const t = TEMPLATES.find((x) => x.id === template)
@@ -149,7 +140,6 @@ export default function NewAnalysisModal({
         dumpId: dump.id,
         title: titleTouched && title.trim() ? title : autoTitle,
         prompt,
-        skills: chosen,
         agent,
         model,
         effort: effectiveEffort,
@@ -266,58 +256,13 @@ export default function NewAnalysisModal({
           />
         </Field>
 
-        <div>
-          <div className="mb-1.5 text-[12px] font-medium text-gray-700">
-            Skills given to the agent
-          </div>
-          {skills.length === 0 ? (
-            <p className="text-[12.5px] text-amber-700">
-              No skills in the library yet. Add one on the Skills page, or run without skills.
-            </p>
-          ) : (
-            <div className="grid grid-cols-2 gap-2">
-              {skills.map((s) => {
-                const on = chosen.includes(s.id)
-                return (
-                  <label
-                    key={s.id}
-                    className={cx(
-                      'flex cursor-pointer gap-2.5 rounded-[9px] border p-2.5 transition-colors',
-                      on
-                        ? 'border-brand-500/35 bg-brand-500/[0.07]'
-                        : 'border-black/[0.08] bg-canvas/50 hover:border-black/[0.15] hover:bg-canvas'
-                    )}
-                  >
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 shrink-0"
-                      checked={on}
-                      onChange={(e) =>
-                        setSelectedSkills(
-                          e.target.checked ? [...chosen, s.id] : chosen.filter((x) => x !== s.id)
-                        )
-                      }
-                    />
-                    <span className="min-w-0">
-                      <span className="flex items-center gap-1 text-[13px] font-medium text-gray-900">
-                        <Sparkles size={12} className="shrink-0 text-brand-500" />
-                        <span className="truncate">{s.id}</span>
-                        {type?.skills.includes(s.id) && (
-                          <span className="text-[10.5px] font-normal text-gray-400">
-                            (robot type)
-                          </span>
-                        )}
-                      </span>
-                      <span className="mt-0.5 line-clamp-2 text-[11.5px] text-gray-500">
-                        {s.description}
-                      </span>
-                    </span>
-                  </label>
-                )
-              })}
-            </div>
-          )}
-        </div>
+        {skillLoaded && !skill && (
+          <p className="flex items-center gap-1.5 rounded-[9px] border border-amber-500/25 bg-amber-500/[0.08] px-3 py-2 text-[12px] text-amber-800">
+            <AlertTriangle size={13} className="shrink-0" />
+            The <code className="font-mono">{SKILL_ID}</code> skill is not installed yet — the agent
+            will investigate directly. You can import or create it on the Skill page.
+          </p>
+        )}
 
         <div className="grid grid-cols-3 gap-3 rounded-[10px] border border-black/[0.07] bg-canvas/70 p-3">
           <Field label="Agent" hint="Default set in Settings">

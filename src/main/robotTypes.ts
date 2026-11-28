@@ -1,5 +1,5 @@
 import { join } from 'path'
-import type { Dump, RobotType } from '../shared/types'
+import { type Dump, type RobotType, SKILL_ID } from '../shared/types'
 import { broadcast, exists, paths, readJson, shortId, slugify, writeJson } from './util'
 
 const file = (): string => join(paths.data, 'robot-types.json')
@@ -11,10 +11,12 @@ export async function getRobotTypes(): Promise<RobotType[]> {
   if (cache) return cache
   const firstRun = !(await exists(file()))
   cache = firstRun ? [] : await readJson<RobotType[]>(file(), [])
+  // Drop the retired per-type `skills` field saved by older versions.
+  for (const t of cache) delete (t as RobotType & { skills?: string[] }).skills
   // Add built-in types this profile hasn't seen yet. Each one is added only once,
   // so a type the user deletes stays deleted.
   const applied = await readJson<string[]>(migrationsFile(), [])
-  const defaults = await builtInTypes()
+  const defaults = builtInTypes()
   let changed = firstRun
   for (const t of defaults) {
     const key = `builtin:${t.id}`
@@ -30,31 +32,26 @@ export async function getRobotTypes(): Promise<RobotType[]> {
   return cache
 }
 
-const SHARED_SKILL = 'quicktron-agv-log-diagnosis'
-
 /** Model notes are passed to the agent with every analysis of that robot type. */
 function unverifiedModelNotes(model: string): string {
   return [
-    `The shared skill (${SHARED_SKILL}) was written from M5 dumps and has not been checked against ${model} yet.`,
+    `The diagnosis skill (${SKILL_ID}) was written from M5 dumps and has not been checked against ${model} yet.`,
     `${model} is expected to use mostly the same dump layout (params-v9.json, nav_client/, mcu_logger/, camera_server_ipu/, ...) and fault-code families, possibly with minor differences.`,
     `If modules, log formats, fault codes, thresholds or sensors differ from what the skill describes, list them in a "Differences from the skill" section of the report and propose additions for these ${model} notes or for the skill.`
   ].join('\n')
 }
 
-async function builtInTypes(): Promise<RobotType[]> {
-  const hasShared = await exists(join(paths.skills, SHARED_SKILL, 'SKILL.md'))
-  const skills = hasShared ? [SHARED_SKILL] : []
+function builtInTypes(): RobotType[] {
   return [
     {
       id: 'quicktron-m5',
       name: 'Quicktron M5',
       vendor: 'Quicktron',
       description:
-        'QingLuan-chassis QR-navigation AMR (robot_type_name M5). Reference model of the shared skill.',
+        'QingLuan-chassis QR-navigation AMR (robot_type_name M5). Reference model of the diagnosis skill.',
       color: '#38bdf8',
       rules: [{ field: 'robot_type_name', pattern: '^M5$' }],
-      skills,
-      notes: `Reference model: the shared skill's playbooks and worked example come from M5 dumps (QingLuan chassis, QR-code navigation).`
+      notes: `Reference model: the diagnosis skill's playbooks and worked examples come from M5 dumps (QingLuan chassis, QR-code navigation).`
     },
     {
       id: 'quicktron-m100',
@@ -67,7 +64,6 @@ async function builtInTypes(): Promise<RobotType[]> {
         { field: 'robot_type_name', pattern: '^M100$' },
         { field: 'robot_type_code', pattern: '^M100' }
       ],
-      skills,
       notes: unverifiedModelNotes('M100')
     },
     {
@@ -81,7 +77,6 @@ async function builtInTypes(): Promise<RobotType[]> {
         { field: 'robot_type_name', pattern: '^C56$' },
         { field: 'robot_type_code', pattern: '^C56' }
       ],
-      skills,
       notes: unverifiedModelNotes('C56')
     }
   ]
@@ -90,10 +85,13 @@ async function builtInTypes(): Promise<RobotType[]> {
 export async function saveRobotType(t: RobotType): Promise<RobotType[]> {
   const list = [...(await getRobotTypes())]
   const clean: RobotType = {
-    ...t,
     id: t.id || `${slugify(t.name) || 'robot'}-${shortId()}`,
     name: t.name.trim() || 'Unnamed robot type',
-    rules: t.rules.filter((r) => r.pattern.trim() !== '')
+    vendor: t.vendor,
+    description: t.description,
+    color: t.color,
+    rules: t.rules.filter((r) => r.pattern.trim() !== ''),
+    notes: t.notes
   }
   const i = list.findIndex((x) => x.id === clean.id)
   if (i >= 0) list[i] = clean
@@ -109,22 +107,6 @@ export async function deleteRobotType(id: string): Promise<RobotType[]> {
   await writeJson(file(), cache)
   broadcast('robotTypes:changed')
   return cache
-}
-
-/** Remove a deleted skill from every robot type. */
-export async function forgetSkill(skillId: string): Promise<void> {
-  const list = await getRobotTypes()
-  let changed = false
-  for (const t of list) {
-    if (t.skills.includes(skillId)) {
-      t.skills = t.skills.filter((s) => s !== skillId)
-      changed = true
-    }
-  }
-  if (changed) {
-    await writeJson(file(), list)
-    broadcast('robotTypes:changed')
-  }
 }
 
 function fieldValue(dump: Pick<Dump, 'robot' | 'path'>, field: string): string | undefined {

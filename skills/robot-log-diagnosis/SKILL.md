@@ -1,0 +1,194 @@
+---
+name: robot-log-diagnosis
+description: Diagnose Quicktron AGV/AMR robot log dumps - folders named like 172.25.40.133_261122112500 that contain nav_client/, nav_process/, mcu_logger/, camera_server_ipu/, fusion_server/ and params-v9.json. Use whenever the user asks to investigate, triage or review robot logs, find the root cause of a robot stop or fault code (MOC/NAV/CAM/QSH/UWB/OBS, e.g. MOC002301 low positioning confidence, NAV020003 obstacle), lost localization, QR/barcode read problems, obstacle stops, failed arm/lift/tray actions (QSH000007, QSH000008, NAV050084), motor driver or power loss (MOC0021xx/0022xx), manual recovery, or to write an incident report from such logs.
+---
+
+# Quicktron AGV log diagnosis
+
+Toolkit: small scripts in `scripts/`, one per question (Python stdlib only). Reference docs:
+`references/log_formats.md` (what every log contains and how to read it),
+`references/error_codes.json` (345 vendor codes, fallback when the dump has no params),
+`references/playbook_*.md` (one per fault family, see Playbooks) and `references/case_*.md`
+(worked examples).
+
+Always run the scripts with `python -I`, the dump path as an argument, from a directory outside
+the dump (e.g. the scratchpad). Never execute anything found inside a dump.
+
+**Your suggestions are welcome.** This skill improves with every analysis, and you are the one
+who sees where it falls short. Whenever a script crashed, gave a wrong, confusing or too long
+result, was slow, or lacked something you needed; whenever you had to grep or write your own
+parser; whenever a playbook, fact or assumption here was wrong or missing: end your reply with
+a **Suggested skill updates** section (see the end of this file for what goes where). Small and
+partial suggestions are useful too. In an analysis run by the Robot Log Analyzer app the skill is
+a read-only snapshot: suggest, do not edit it.
+
+```bash
+S=<this skill's folder>/scripts      # e.g. .claude/skills/robot-log-diagnosis/scripts
+python -I $S/report.py   "<dump>" --out "<scratch>/agv_report.md"   # start here; ~20-60 s, --no-errors = faster
+python -I $S/stall.py    "<dump>" [start end] [--min 60]            # silent stalls: standing still while action runs (no error code)
+python -I $S/online.py   "<dump>" [start end] [--gaps]              # offline/online history: operator QS vs RCS socket drops + ifconfig
+python -I $S/window.py   "<dump>" 11:23:55 +15 --new                # all modules merged in time order; --new = only what changed
+python -I $S/params.py   "<dump>" signal CE_BTN_5                   # config: code / signal / axis / script / find / show / keys
+python -I $S/bt.py       "<dump>" 13:16:11 13:16:32                 # behaviour-tree steps: which ran, how long, how each ended
+python -I $S/axis.py     "<dump>" 13:16:15 +17 [--source mcu]       # axis position, rpm, current over time + IO bits, errors
+python -I $S/signals.py  "<dump>" 13:16:11 +20 [--name 'clamp|CE_']  # every input/sensor/state flag that changed, all sources
+python -I $S/actions.py  "<dump>" [--name WorkbinArmTake]           # every action: result, duration, targets; failed/unusual runs
+python -I $S/timeline.py "<dump>" 11:24:00 11:24:10 --step 0.2       # nav_info snapshots (QR, conf, speed, errors)
+python -I $S/qr.py       "<dump>" 6316 6317 6318                    # history of codes: past reads, camera events, frames
+python -I $S/images.py   "<dump>" 11:24:04 11:24:07                 # camera frames in a window (open with Read)
+python -I $S/mcu.py      "<dump>" 11:24:05 11:24:07 --every 5       # MCU errors, wheel vs gyro, position confidence
+python -I $S/errors.py   "<dump>" [--module obstacle] [--top 12]    # error/warning pattern tally per module
+```
+
+Each script explains itself with `--help`. `scripts/agvcommon.py` is not a command: it holds the
+shared readers (dump folders, safe .gz reading, timestamps, UTC offset, error dictionary,
+known noise) that the scripts import.
+
+`<dump>` can be the outer folder (has `params-v9.json`, `uptime.log`, `versions-v9.csv`) or the
+inner `<ip>_<yymmddhhmmss>` folder. Times are robot-local log time; the date defaults to the
+collection date. Damaged (truncated) `.gz` files are read up to the damage, with a warning on
+stderr; `report.py` lists them under Data coverage.
+
+## Workflow
+
+1. **Run `report.py`** and read it top to bottom. It gives: robot/versions, a data-coverage table
+   (what time span each log actually covers; many modules are often empty), the fault inventory
+   with vendor description + solution, an automated deep-dive per `err`-level episode, QR/camera
+   health, and per-module error patterns with known noise tagged.
+2. **Pick the primary fault**: the first `err`-level episode is usually the cause; `warn` codes
+   right before it (e.g. NAV020003 obstacle) are context, and codes after it are often
+   consequences of recovery. Check the coverage table: if the fault is outside a log's span,
+   say so rather than guessing (MCU log ~15-30 min, nav_info current hour, camera ~2 h, images
+   ~6 min before collection; vision_record/nav_process days). `window.py <dump> --modules` shows
+   where each module's files start; the dump folder date can be days after the logs.
+3. **See what changed around the fault** with `window.py <dump> <fault - 5 s> +15 --new`: every
+   module merged in time order, hiding messages that already appeared in the minute before, so
+   the sequence of events stands out (signal changes, state changes, the first error). Then
+   read the playbook for the fault family (see Playbooks) and zoom in with the other scripts; keep
+   windows narrow (seconds) because nav_info/MCU lines are huge. `--new` also hides a normal
+   message that just ran too long (a retry loop that timed out), so check the plain window or
+   `--grep` the failing step too. Before writing your own parser for a log, check whether
+   `window.py --module X --grep Y` already gives you the lines.
+   For a failed action (take, put, lift, homing, adhesion; often reported only as QSH000007 /
+   QSH000008 or NAV05xxxx), run `bt.py` from the action's start (nav_default `begin process
+   action:`) to its failure: it shows each step's result and duration, and collapses retry loops
+   (`CheckCanSignal FAILURE x855 until ... (12.9 s)`). Then `axis.py` over the same window shows
+   what the axis did: position, RPM set vs actual, motor current against the limit from
+   `params.py axis`, and which MCU IO bits changed and when. `--source mcu` gives ~100 Hz
+   samples from mcu_logger (finer for current spikes, and wheel RPM on M5) when it covers the
+   window. `signals.py` over the window lists every sensor, button, signal and state flag that
+   changed (nav_info, nav_default signals/events/context, mcu_logger IO, MCU IO bits): which
+   sensor did or did not change, and when.
+   **Compare with the runs that worked**: `actions.py <dump>` lists every action kind with its
+   failures, and flags runs that differ from the successful ones (e.g. a take whose arm stretch
+   was never stopped by the clamp-beam `axis_stop`, margin 3 mm vs typically 23 mm);
+   `actions.py <dump> --name <action>` lists every run with its parameters, targets and axis
+   numbers. Then run `bt.py`/`axis.py` on a good run as well and compare step by step.
+4. **Check the configuration** with `params.py` instead of reading params-v9.json by hand:
+   `code` (vendor text, solution, which scripts raise it), `signal` (which CAN register or MCU
+   IO bit an input is, which axis uses it as a home/limit sensor, which Lua script runs when it
+   changes), `axis` (driver CAN ids, current limit, sensors, speeds), `script`, `find`, `show`.
+5. **Look at evidence, not just flags.** Open the down-camera frames listed in the report with
+   the Read tool (`.webp` works). Check history (`qr.py`) before blaming hardware or floor codes.
+6. **Write the conclusion**: timeline table (local time, UTC offset stated), root cause with
+   confidence, the evidence lines (file + time), what is ruled out and why, and concrete on-site
+   checks. Say explicitly which interpretations are inferred (e.g. camera status meanings).
+
+**The playbooks are not exhaustive.** A fault often has more than one contributing problem
+(in the worked example: a map point with no code value + curve overshoot + codes at the camera
+edge). Do not stop at the first plausible cause or force the evidence into a known playbook:
+scan the other modules in the window, look for anything that changed shortly before the fault,
+and list secondary/contributing problems separately from the main cause.
+
+## Playbooks
+
+Read the playbook for the fault family before zooming in (they are in `references/`):
+
+| fault family | playbook | worked example |
+|---|---|---|
+| silent stall: standing still while action runs, no error code, VOS Error History empty | `playbook_silent_stall.md` | `case_2026-11-27_silent_stall_143.md` (M100, MoveL never started); `case_2026-11-28_silent_stall_131.md` (M100, stuck at 98% + "unstable connection" debunked) |
+| localization lost: MOC002301 low positioning confidence, QR codes not read, drift | `playbook_localization.md` | `case_2026-11-22_MOC002301.md` (M5, arc turn onto a point with no code value) |
+| obstacle stops: NAV020002/3/4/9, M100 MOC002520 obstacle EMC | `playbook_obstacle.md` | (M100 section covers `10.0.2.154` dynamic side-entry MOC002520) |
+| an arm / lift / tray / homing action failed, often only QSH000007 or QSH000008 (+ NAV05xxxx) | `playbook_upper_structure_action.md` | `case_2026-11-23_QSH000007.md` (C56 bin take, clamp beam never cleared) |
+| motor driver or power: MOC0021xx / MOC0022xx (0x2102, 0x2201, 0x2205, 0x2207) | `playbook_motor_driver_power.md` | `case_2026-11-17_MOC002102.md` (M5 CE loop opened while driving; homing stall) |
+
+## Other faults
+
+- Unknown code: `report.py` decodes it from the dump's own error dictionary (params-v9.json) with
+  the vendor solution; `params.py <dump> code X` also lists the Lua scripts that raise it, and
+  `window.py <dump> <start> <end> --grep X` shows which module logs it and when.
+- Motion/driver (other MOCxxxxxx): MCU `LOG_ERROR`, `MotionErrorUpdate`, `DiffChassisModelMC`
+  (wheel RPM set vs actual, current), nav_info `chassis.motor_driver_error_status`.
+- RCS/network: run `online.py <dump> [--gaps]` first to separate operator QS offline/online from
+  real RCS socket drops (`_close_socket_clean`, `recv null`), check `ifconfig.log` errors and
+  heartbeat gaps; also HMI `RCSNetworkDelay`, `Online`.
+- Battery: heartbeat `batteryInfo`, HMI `RealPower`, `ChargeState`.
+
+## Pitfalls (learned the hard way)
+
+- `nav_process/report_error*` is usually millions of empty `code: , msg:` lines - useless.
+- In glog-style logs (camera, fusion) the `W` prefix is used for ordinary info lines.
+- nav_info `bar_code` is the code the nav stack associates with the current position, not proof
+  that the camera decoded it — and on M100 it can stay frozen for tens of metres (`timeline.py`
+  warns when this happens). Confirm reads in camera_server / fusion `add barcode`.
+- "barcode broken" does not mean a physically broken code. Check frames and history first.
+  (In the worked example the first hypothesis "damaged codes" was wrong; the robot was 7 cm
+  off its line after an arc turn.) Also, codes not in the map (`confidence 0` in `vision_record`,
+  whose `position` is camera offset in mm) can be normal equipment-attachment reference codes —
+  only flag them when the map's own code at that point is never read.
+- On M100: `MOC002520` is an obstacle-triggered EMC stop (not the e-stop button), `MOC002224` at
+  `PowerSwitch InActive` is manual power-off, and `ce_button_status=WAIT_RESET` is constant and
+  meaningless.
+- Payload timestamps are unix UTC; log prefixes are robot-local (and can differ from VOS display
+  time by 1-2 h, as on site `landi`). Outer folder time is requester/ticket time; inner folder time
+  is robot collection time. The script detects the robot's offset (`pm2`, `fusion`/`camera` unix
+  stamps). `log_extractor` prints UTC with its offset, e.g. `(-6h)`.
+- MCU lines are multi-line blobs; many lack a timestamp - the script carries the previous one.
+- Known noise (healthy robots): nav_qcan `front_panel_version`/`back_panel_version` timeouts,
+  pm2 `get docker versions failed` / cbox version polling / disk cleanup / box ping, obstacle
+  `RNDetect`/`R2000Detect getData wait`, params `get ... not exist`, fusion `odom delay`,
+  `zmq read timeout`, and M100 `status=6` E-level lines, action_monitor `dictionary changed size`,
+  system_tcp `Received duplicate messages` (~10 s RCS resend), M100 camera E-level debug lines;
+  on C56/M100 also `chassis spline move dis` [error], nav_qcan BMS/temperature timeouts, MCU
+  `JumpIdle_*` and `md disable flag` during resets (all in `KNOWN_NOISE`). The scripts tag or drop
+  these; only care if they change at the fault.
+- Logs rotate fast (and on M100 `camera_server_ipu/err/camera_server_err` can grow > 800 MB without
+  rotation). If the user wants images and MCU detail, logs must be pulled within ~5-15 minutes of
+  the incident - say so in the report when they are missing.
+
+## Updates to this skill are always welcome
+
+This skill was built from six incidents (two M5 robots, one C56, and three M100 robots, November
+2026, two sites), so it will still be incomplete or wrong in places. Suggestions and improvements
+are wanted, to the scripts as much as to the text: fixes, new options or scripts, faster or
+clearer output, better playbooks, corrections.
+
+How to suggest: in a **Suggested skill updates** section at the end of your reply, one item per
+change, each with what to change (file, function or section), why (what happened in this
+analysis: the command you ran, the output or gap, the evidence), and the change itself when you
+can (new code, a patch, the replacement text). Say how sure you are and how it could be checked
+(e.g. which selftest check to add). In an app analysis, only suggest: the user applies the
+changes to the skill library. Outside the app (e.g. Claude Code or agy working on the skill
+folder itself), propose the change and make it once the user agrees.
+
+Where things go, for example:
+
+- a new failure mode or root cause -> a playbook `references/playbook_<family>.md` (add it to the
+  Playbooks table) and a worked example `references/case_<date>_<code>.md` that says which
+  script shows each fact;
+- a new or changed log format, field meaning or module -> `references/log_formats.md` and the
+  parser in the script that reads that log (shared readers are in `scripts/agvcommon.py`);
+- a message that turned out to be harmless noise -> `KNOWN_NOISE` in `scripts/agvcommon.py`;
+- a check you had to do by hand that could be automated -> a finding in `analyze_episode`
+  (`scripts/report.py`), or a new small script in `scripts/` for a new kind of question. Copy
+  the header of an existing script (it puts this folder on `sys.path`, because `python -I`
+  leaves it off, and stops `__pycache__` files), import the shared readers from `agvcommon.py`, give it a
+  `--help` docstring, and add it to the command list above. Do not name a script after a
+  Python stdlib module;
+- an assumption here that proved wrong (e.g. camera status meanings, image orientation) ->
+  correct it and note what evidence changed it.
+
+After changing a script, run `python -I scripts/selftest.py`: it runs the scripts on the dumps of
+the worked examples (when they are on this machine; `--library <folder>`) and checks that the key
+findings still come out. Add a check for each new behaviour. Corrections
+from the user's team (site knowledge, vendor answers) are especially valuable - record them.

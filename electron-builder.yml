@@ -14,6 +14,15 @@ files:
   # The Agent SDK's platform packages each hold a copy of Claude Code (~370 MB): the app asks the
   # Claude Code installed on the machine, so none is shipped.
   - '!node_modules/@anthropic-ai/claude-agent-sdk-*{,/**}'
+  # Shipped unpacked via extraResources so Python scripts can run directly and users can inspect it.
+  - '!skills/**'
+extraResources:
+  - from: skills/robot-log-diagnosis
+    to: skills/robot-log-diagnosis
+    filter:
+      - '**/*'
+      - '!**/__pycache__/**'
+      - '!**/*.pyc'
 win:
   executableName: robot-log-analyzer
 nsis:

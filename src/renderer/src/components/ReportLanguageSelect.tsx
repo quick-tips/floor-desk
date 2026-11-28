@@ -9,7 +9,7 @@ import { cx, inputCls } from '../lib/cls'
 const OTHER = '__other'
 
 /**
- * Picks a target language for report.md: empty = auto (follow prompt/skills), any built-in
+ * Picks a target language for report.md: empty = auto (follow prompt/skill), any built-in
  * language from REPORT_LANGUAGES, or a custom language name entered inline.
  */
 export function ReportLanguageSelect({

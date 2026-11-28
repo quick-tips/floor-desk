@@ -1,18 +1,19 @@
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { promises as fsp } from 'fs'
 import { join } from 'path'
-import type {
-  AgentKind,
-  Location,
-  ReportLanguage,
-  RobotType,
-  Settings,
-  VosConnectionInput,
-  VosErrorLogRequest,
-  VosErrorRangeQuery,
-  VosEventQuery,
-  VosLogTarget,
-  VosRobotLogRequest
+import {
+  type AgentKind,
+  type Location,
+  type ReportLanguage,
+  type RobotType,
+  type Settings,
+  SKILL_ID,
+  type VosConnectionInput,
+  type VosErrorLogRequest,
+  type VosErrorRangeQuery,
+  type VosEventQuery,
+  type VosLogTarget,
+  type VosRobotLogRequest
 } from '../shared/types'
 import * as agent from './agent'
 import * as library from './library'
@@ -27,7 +28,7 @@ import {
   saveSettings,
   setActiveLocation
 } from './settings'
-import * as skills from './skills'
+import * as skill from './skill'
 import * as translate from './translate'
 import * as vos from './vos'
 import * as picks from './picks'
@@ -164,49 +165,32 @@ export function registerIpc(): void {
     return r
   })
 
-  // ---- skills
-  h('skills:list', () => skills.listSkills())
-  h('skills:files', (_e, id: string) => skills.listSkillFiles(id))
-  h('skills:read', (_e, id: string, rel: string) => skills.readSkillFile(id, rel))
-  h('skills:write', (_e, id: string, rel: string, content: string) =>
-    skills.writeSkillFile(id, rel, content)
-  )
-  h('skills:createPath', (_e, id: string, rel: string, isDir: boolean) =>
-    skills.createSkillPath(id, rel, isDir)
-  )
-  h('skills:renamePath', (_e, id: string, from: string, to: string) =>
-    skills.renameSkillPath(id, from, to)
-  )
-  h('skills:deletePath', (_e, id: string, rel: string) => skills.deleteSkillPath(id, rel))
-  h('skills:create', (_e, id: string, description: string) => skills.createSkill(id, description))
-  h('skills:duplicate', (_e, id: string, newId: string) => skills.duplicateSkill(id, newId))
-  h('skills:delete', async (_e, id: string) => {
-    await skills.deleteSkill(id)
-    await robotTypes.forgetSkill(id)
-  })
-  h('skills:discover', () => skills.discoverClaudeSkills())
-  h('skills:import', (_e, src: string, overwrite: boolean) => skills.importSkill(src, overwrite))
-  h('skills:installToClaude', (_e, id: string, overwrite: boolean) =>
-    skills.linkSkillInto(id, skills.claudeSkillsDir(), overwrite)
-  )
-  h('skills:export', async (_e, id: string) => {
+  // ---- diagnosis skill
+  h('skill:get', () => skill.getSkill())
+  h('skill:files', () => skill.listSkillFiles())
+  h('skill:read', (_e, rel: string) => skill.readSkillFile(rel))
+  h('skill:write', (_e, rel: string, content: string) => skill.writeSkillFile(rel, content))
+  h('skill:createPath', (_e, rel: string, isDir: boolean) => skill.createSkillPath(rel, isDir))
+  h('skill:renamePath', (_e, from: string, to: string) => skill.renameSkillPath(from, to))
+  h('skill:deletePath', (_e, rel: string) => skill.deleteSkillPath(rel))
+  h('skill:init', () => skill.initSkill())
+  h('skill:import', (_e, src: string, overwrite: boolean) => skill.importSkill(src, overwrite))
+  h('skill:installToClaude', (_e, overwrite: boolean) => skill.linkSkillToClaude(overwrite))
+  h('skill:export', async () => {
     const w = win()
     const opts = {
-      title: `Export skill "${id}" into folder`,
+      title: `Export "${SKILL_ID}" into folder`,
       properties: ['openDirectory' as const, 'createDirectory' as const]
     }
     const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
     if (r.canceled || !r.filePaths[0]) return null
-    const res = await skills.exportSkillTo(id, r.filePaths[0], true)
+    const res = await skill.exportSkillTo(r.filePaths[0], true)
     return res.path ?? null
   })
-  h('skills:scripts', (_e, id: string) => skills.listSkillScripts(id))
-  h('skills:runScript', (_e, id: string, rel: string, args: string[]) =>
-    skills.runSkillScript(id, rel, args)
-  )
-  h('skills:reveal', async (_e, id: string) => {
-    const list = await skills.listSkills()
-    const s = list.find((x) => x.id === id)
+  h('skill:scripts', () => skill.listSkillScripts())
+  h('skill:runScript', (_e, rel: string, args: string[]) => skill.runSkillScript(rel, args))
+  h('skill:reveal', async () => {
+    const s = await skill.getSkill()
     if (s) await shell.openPath(s.path)
   })
 
@@ -244,10 +228,8 @@ export function registerIpc(): void {
     const meta = agent.getMeta(id)
     if (meta) await shell.openPath(join(meta.workspace))
   })
-  h(
-    'analyses:previewPrompt',
-    (_e, dumpId: string, skillIds: string[], kind: AgentKind, reportLanguage?: string) =>
-      agent.previewSystemPrompt(dumpId, skillIds, kind, reportLanguage)
+  h('analyses:previewPrompt', (_e, dumpId: string, kind: AgentKind, reportLanguage?: string) =>
+    agent.previewSystemPrompt(dumpId, kind, reportLanguage)
   )
 
   // ---- report translations

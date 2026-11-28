@@ -8,3 +8,5 @@ out
 package-lock.json
 /build
 /.vscode
+__pycache__/
+*.pyc
