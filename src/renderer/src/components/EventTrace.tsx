@@ -5,13 +5,14 @@ import {
   Cpu,
   Download,
   FolderOpen,
+  Info,
   Loader2,
   MapPin,
   Search,
   UserRound
 } from 'lucide-react'
 import type { VosDownload, VosEvent, VosEventKind, VosEventPage } from '../../../shared/types'
-import { msToWall, wallMsOf } from '../../../shared/vos'
+import { eventTraceMissingText, msToWall, wallMsOf } from '../../../shared/vos'
 import { Button } from './ui'
 import RobotLogsDialog from './RobotLogsDialog'
 import { cx, inputBase, searchInputCls, tagStyle } from '../lib/cls'
@@ -102,6 +103,8 @@ function jsonOf(s: string): unknown {
 
 interface Result {
   key: string
+  /** Location whose VOS answered. */
+  locationId?: string
   /** The auto refresh this answers (see refreshKey). */
   refresh: number
   /** Pages loaded, newest first: VOS's last page, then the ones before it. */
@@ -119,7 +122,8 @@ const BROWSING_PX = 60
 
 /**
  * Events between `from` and `to` (epoch ms) for the robots in `ips` ([] = all robots; null = the
- * filters match no robot). `showRobot` adds each event's robot and a link to its timeline.
+ * filters match no robot). `showRobot` adds each event's robot and a link to its timeline. On a
+ * VOS server without the Event Trace (older than 1.4.0), says so, followed by `missingHint`.
  */
 export default function EventTrace({
   locationId,
@@ -130,7 +134,8 @@ export default function EventTrace({
   refreshKey = 0,
   showRobot,
   onOpenRobot,
-  onBrowsing
+  onBrowsing,
+  missingHint
 }: {
   locationId?: string
   ips: string[] | null
@@ -143,6 +148,8 @@ export default function EventTrace({
   onOpenRobot?: (ip: string, time: number) => void
   /** Whether the list is scrolled down to older events, so auto refresh should wait. */
   onBrowsing?: (browsing: boolean) => void
+  /** Where to look instead when this VOS server has no Event Trace. */
+  missingHint?: string
 }): React.JSX.Element {
   const [source, setSource] = useState<Source>('')
   const [text, setText] = useState('')
@@ -178,12 +185,13 @@ export default function EventTrace({
     const load = async (): Promise<Result> => {
       const head = await api.vosEvents({ ...base, page: 1 })
       const count = pageCountOf(head)
-      if (count <= 1) return { key, refresh: refreshKey, pages: [head], head, error: '' }
+      const r = { key, locationId, refresh: refreshKey, head, error: '' }
+      if (count <= 1) return { ...r, pages: [head] }
       const pages = [await api.vosEvents({ ...base, page: count })]
       // a nearly empty last page would leave the first screen bare: add the page before it
       if (pages[0].events.length < head.pageSize / 2)
         pages.push(count === 2 ? head : await api.vosEvents({ ...base, page: count - 1 }))
-      return { key, refresh: refreshKey, pages, head, error: '' }
+      return { ...r, pages }
     }
     load()
       .then((r) => {
@@ -202,7 +210,7 @@ export default function EventTrace({
     return () => {
       live = false
     }
-  }, [ips, base, key, refreshKey])
+  }, [ips, base, key, refreshKey, locationId])
 
   // a list that is gone is no longer being read
   const browsingRef = useRef(onBrowsing)
@@ -275,6 +283,22 @@ export default function EventTrace({
   const faults = first?.faults ?? events.filter((e) => KIND[e.kind].left).length
   const others = first?.others ?? events.length - faults
   const placeholder = SOURCES.find(([s]) => s === source)?.[2] ?? ''
+  /** This VOS server has no Event Trace (kept while other filters load: it is server-wide). */
+  const missing = res?.locationId === locationId ? res?.head?.missing : undefined
+
+  if (missing) {
+    return (
+      <div className="min-h-0 flex-1 bg-canvas/45 px-4 py-3">
+        <div className="selectable flex gap-1.5 rounded-[9px] border border-amber-500/25 bg-amber-500/[0.07] p-2.5 text-[12px] text-amber-800">
+          <Info size={13} className="mt-0.5 shrink-0" />
+          <span>
+            {eventTraceMissingText(missing)}
+            {missingHint && ` ${missingHint}`}
+          </span>
+        </div>
+      </div>
+    )
+  }
 
   const exportNow = async (): Promise<void> => {
     setExported({ state: 'busy' })

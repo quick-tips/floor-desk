@@ -7,7 +7,7 @@
 // Wall-clock strings ("YYYY-MM-DD HH:mm:ss") are handled as if they were UTC (wallToMs), so
 // differences between two walls on the same clock come out right without any time zone.
 
-import type { Dump, VosFault } from "./types";
+import type { Dump, VosEventTraceMissing, VosFault } from "./types";
 
 /** Minutes after the collection time still counted as "around the collection". */
 export const VOS_AFTER_MINUTES = 10
@@ -152,6 +152,12 @@ export function errorLogKey(vin: string, f: VosFault): string {
 
 export function faultStateLabel(state: number | null): string {
   return state === 1 ? 'active' : state === 0 ? 'cleared' : ''
+}
+
+/** Why a VOS server shows no Event Trace. */
+export function eventTraceMissingText(m: VosEventTraceMissing): string {
+  const runs = m.serverVersion ? `, and this server runs ${m.serverVersion}` : ''
+  return `This VOS server has no Event Trace: it came with VOS server ${m.since}${runs}. Upgrade the VOS server to see faults, VOS operations and hardware events here.`
 }
 
 /**

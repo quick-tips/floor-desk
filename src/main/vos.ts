@@ -27,6 +27,7 @@ import type {
   VosEventKind,
   VosEventPage,
   VosEventQuery,
+  VosEventTraceMissing,
   VosFault,
   VosFleetRobot,
   VosLogModules,
@@ -36,7 +37,7 @@ import type {
   VosStatus,
   VosTestResult
 } from "../shared/types";
-import { botKindOf, collectedEpoch, errorLogKey, faultSpan, VOS_MARGIN_HOURS, wallMsOf, wallToMs } from "../shared/vos";
+import { botKindOf, collectedEpoch, errorLogKey, eventTraceMissingText, faultSpan, VOS_MARGIN_HOURS, wallMsOf, wallToMs } from "../shared/vos";
 import { getDump, onNewDumps, runJob } from "./library";
 import { DEFAULT_LOCATION_ID, getSettings, resolveLocation } from "./settings";
 import { broadcast, exists, nowIso, paths, readJson, writeJson } from "./util";
@@ -55,6 +56,8 @@ const DOWNLOAD_STALL_MS = 120000
 type Rec = Record<string, unknown>
 
 class VosAuthError extends Error {}
+/** HTTP 404: this VOS server doesn't have the endpoint (e.g. it predates the feature). */
+class VosNotFoundError extends Error {}
 class VosCertError extends Error {
   constructor(readonly cert: VosCertInfo) {
     super('The VOS server certificate is not trusted')
@@ -174,6 +177,7 @@ async function request(
     )
   }
   if (res.status === 401) throw new VosAuthError('VOS rejected the login token')
+  if (res.status === 404) throw new VosNotFoundError(`VOS ${path} answered HTTP 404`)
   if (!res.ok) throw new Error(`VOS ${path} answered HTTP ${res.status}`)
   return res
 }
@@ -275,12 +279,14 @@ export function resetSession(locationId?: string): void {
     tokens.clear()
     loginPending.clear()
     pageCache.clear()
+    noEventTrace.clear()
     return
   }
   const prefix = `${locationId}|`
   for (const k of tokens.keys()) if (k.startsWith(prefix)) tokens.delete(k)
   for (const k of loginPending.keys()) if (k.startsWith(prefix)) loginPending.delete(k)
   for (const k of pageCache.keys()) if (k.startsWith(prefix)) pageCache.delete(k)
+  for (const k of noEventTrace.keys()) if (k.startsWith(prefix)) noEventTrace.delete(k)
 }
 
 function jwtExpiry(t: string): number | null {
@@ -1143,8 +1149,48 @@ export async function downloadRobotLogs(req: VosRobotLogRequest): Promise<VosDow
 //                                       eventSource?, behavior?, pageNumber, pageSize}
 //                                      -> {success, data: [event], total, statistics}
 //   POST /faas/event-timeline/export   the same filters without paging -> xlsx
+// Servers older than VOS 1.4.0 have no Event Trace and answer both with HTTP 404; their version:
+//   GET  /faas/sys/program/versions    -> {success, data: {server, agent: [...]}}
 
 const EVENT_PAGE_SIZE = 50
+
+/** First VOS server version with the Event Trace. */
+const EVENT_TRACE_SINCE = '1.4.0'
+/** A server found without the Event Trace is asked again after this long (it may be upgraded). */
+const NO_EVENT_TRACE_RECHECK_MS = 10 * 60e3
+
+/** Servers found without the Event Trace, by `<locationId>|<server>`. */
+const noEventTrace = new Map<string, { at: number; info: VosEventTraceMissing }>()
+const serverKey = (c: Conn): string => `${c.locationId}|${c.protocol}://${c.server}`
+
+/** The VOS server's version (as the VOS app's About shows it); undefined when it doesn't say. */
+async function serverVersionOf(c: Conn): Promise<string | undefined> {
+  try {
+    const b = await call(c, '/faas/sys/program/versions', undefined, { method: 'GET' })
+    const d = isRec(b.data) ? b.data : {}
+    const v = Array.isArray(d.server) ? d.server[0] : d.server
+    const s = isRec(v) ? firstStr(v.version, v.name) : str(v)
+    return /\d+(?:\.\d+)+/.exec(s)?.[0]
+  } catch {
+    return undefined
+  }
+}
+
+/** Set when this server was found without the Event Trace a short while ago. */
+function knownNoEventTrace(c: Conn): VosEventTraceMissing | undefined {
+  const m = noEventTrace.get(serverKey(c))
+  return m && Date.now() - m.at < NO_EVENT_TRACE_RECHECK_MS ? m.info : undefined
+}
+
+/** Remembers that this server answered an Event Trace call with 404. */
+async function markNoEventTrace(c: Conn): Promise<VosEventTraceMissing> {
+  const info: VosEventTraceMissing = {
+    since: EVENT_TRACE_SINCE,
+    serverVersion: await serverVersionOf(c)
+  }
+  noEventTrace.set(serverKey(c), { at: Date.now(), info })
+  return info
+}
 
 const FLEET_INFO_MAX_PAGES = 20
 
@@ -1297,15 +1343,35 @@ function eventFilters(q: VosEventQuery): Rec {
   }
 }
 
-/** One page (50 events) of the event trace, in VOS's order. */
+/**
+ * One page (50 events) of the event trace, in VOS's order. A server without the Event Trace gives
+ * an empty page with `missing` set.
+ */
 export async function getEvents(q: VosEventQuery): Promise<VosEventPage> {
   const c = connOrThrow(await getSettings(), q.locationId)
   const page = Math.max(1, Math.floor(q.page) || 1)
-  const b = await call(c, '/faas/nreport/event-trace', {
-    ...eventFilters(q),
-    pageNumber: page,
-    pageSize: EVENT_PAGE_SIZE
+  const empty = (missing: VosEventTraceMissing): VosEventPage => ({
+    events: [],
+    page,
+    pageSize: EVENT_PAGE_SIZE,
+    total: 0,
+    faults: null,
+    others: null,
+    missing
   })
+  const known = knownNoEventTrace(c)
+  if (known) return empty(known)
+  let b: Rec
+  try {
+    b = await call(c, '/faas/nreport/event-trace', {
+      ...eventFilters(q),
+      pageNumber: page,
+      pageSize: EVENT_PAGE_SIZE
+    })
+  } catch (e) {
+    if (e instanceof VosNotFoundError) return empty(await markNoEventTrace(c))
+    throw e
+  }
   const events = rowsOf(b).filter(isRec).map(toEvent)
   const st = isRec(b.statistics) ? b.statistics : null
   const num = (v: unknown): number | null =>
@@ -1323,16 +1389,25 @@ export async function getEvents(q: VosEventQuery): Promise<VosEventPage> {
 /** The event trace as VOS exports it (xlsx), saved into the Downloads folder. */
 export async function exportEvents(q: VosEventQuery): Promise<VosDownload> {
   const c = connOrThrow(await getSettings(), q.locationId)
+  const known = knownNoEventTrace(c)
+  if (known) throw new Error(eventTraceMissingText(known))
   const d = new Date()
   const p2 = (n: number): string => String(n).padStart(2, '0')
   const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`
-  return saveFile(
-    c,
-    '/faas/event-timeline/export',
-    eventFilters(q),
-    `Event Trace_${stamp}.xlsx`,
-    'event export'
-  )
+  try {
+    return await saveFile(
+      c,
+      '/faas/event-timeline/export',
+      eventFilters(q),
+      `Event Trace_${stamp}.xlsx`,
+      'event export'
+    )
+  } catch (e) {
+    if (e instanceof VosNotFoundError) {
+      throw new Error(eventTraceMissingText(await markNoEventTrace(c)), { cause: e })
+    }
+    throw e
+  }
 }
 
 // ---------------------------------------------------------------- auto-fetch for new dumps

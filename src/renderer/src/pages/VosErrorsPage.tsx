@@ -656,6 +656,7 @@ function FleetEvents({
         showRobot
         onOpenRobot={onOpenRobot}
         onBrowsing={(b) => (browsing.current = b)}
+        missingHint="Until then, pick a robot on the left to see its Error History."
       />
     </>
   )
@@ -848,6 +849,7 @@ function ErrorHistory({
             refreshKey={tick}
             showRobot={false}
             onBrowsing={(b) => (browsing.current = b)}
+            missingHint="Until then, Timeline and List show this robot's Error History."
           />
         ) : (
           <p className="p-4 text-[13px] text-gray-500">

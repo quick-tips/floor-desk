@@ -234,6 +234,16 @@ export interface VosEventPage {
   /** Fault / other event counts over all pages (when VOS reports them). */
   faults: number | null
   others: number | null
+  /** This VOS server has no Event Trace (the page is empty). */
+  missing?: VosEventTraceMissing
+}
+
+/** A VOS server older than the Event Trace, which answers its endpoints with HTTP 404. */
+export interface VosEventTraceMissing {
+  /** First VOS server version with the Event Trace. */
+  since: string
+  /** The server's own version, when it reports one. */
+  serverVersion?: string
 }
 
 /** A robot for the log endpoints: its VOS number, or its IP to look the number up. */

@@ -145,6 +145,10 @@ calls:
   robot category, one robot, event type and code / action text; **Export** saves VOS's xlsx export
   to Downloads. **Robot timeline →** on an event opens that robot's timeline with the event's time
   marked.
+- The event trace needs VOS server **1.4.0** or newer. Older servers answer it with HTTP 404, so
+  the app says the server has no Event Trace, with the version from `GET /faas/sys/program/versions`.
+  It asks again after 10 minutes, in case the server was upgraded. A robot's Error History
+  (Timeline, List) works on older servers too.
 - Pick a robot to see its Error History on a timeline (**Events** shows its event trace for the
   same window): one lane per error code
   (in order of first occurrence), a bar from each error's start to its end (red: still active), and
