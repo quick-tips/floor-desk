@@ -4,7 +4,6 @@ import { app } from 'electron'
 import { promises as fsp } from 'fs'
 import { homedir, tmpdir } from 'os'
 import { join, relative, sep } from 'path'
-import YAML from 'yaml'
 import {
   LEGACY_SKILL_ID,
   SKILL_ID,
@@ -15,6 +14,14 @@ import {
   type SkillScriptRun,
   type SkillVersion
 } from '../shared/types'
+import {
+  bumpedSkillMd,
+  frontmatterVersion,
+  nextVersion,
+  parseFrontmatter,
+  versionOfText,
+  withVersion
+} from './skillVersion'
 import { broadcast, exists, paths, readJson, safeJoin, writeJson } from './util'
 
 const MAX_EDIT_BYTES = 5 * 1024 * 1024
@@ -62,28 +69,6 @@ async function samePlace(a: string, b: string): Promise<boolean> {
   return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y
 }
 
-export function parseFrontmatter(text: string): Record<string, unknown> | null {
-  const m = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\s*(\r?\n|$)/.exec(text)
-  if (!m) return null
-  try {
-    const v = YAML.parse(m[1])
-    return v && typeof v === 'object' ? (v as Record<string, unknown>) : null
-  } catch {
-    return null
-  }
-}
-
-/**
- * `metadata.version` (the Agent Skills spec's place for extra fields), or a top-level `version`.
- * A number is kept as YAML read it, so quote versions like "1.10".
- */
-function frontmatterVersion(fm: Record<string, unknown> | null): string {
-  const meta = fm?.metadata
-  const v = meta && typeof meta === 'object' ? (meta as Record<string, unknown>).version : undefined
-  const raw = v ?? fm?.version
-  return typeof raw === 'string' || typeof raw === 'number' ? String(raw).trim() : ''
-}
-
 async function readSkillHeader(dir: string): Promise<{
   name: string
   description: string
@@ -106,7 +91,7 @@ async function readSkillHeader(dir: string): Promise<{
     )
   if (fm && !version)
     warnings.push(
-      'Frontmatter has no metadata.version - add one (e.g. "1.0.0") and bump it when you change the skill, so suggested skill updates say which version they are for.'
+      'Frontmatter has no metadata.version - the next change saved here sets it to 1.0.0, so suggested skill updates can say which version they are for.'
     )
   if (name && name !== SKILL_ID)
     warnings.push(`Frontmatter name "${name}" differs from the folder name "${SKILL_ID}".`)
@@ -185,10 +170,41 @@ export async function readSkillFile(rel: string): Promise<SkillFileContent> {
   return { content: binary ? '' : buf.toString('utf8'), binary, tooLarge: false, size: st.size }
 }
 
-export async function writeSkillFile(rel: string, content: string): Promise<void> {
-  const p = safeJoin(skillDir(), rel)
-  await fsp.writeFile(p, content, 'utf8')
+/**
+ * Raise the last number of SKILL.md's version on disk after another skill file changed, so each
+ * changed skill an analysis can run with has its own version. Returns the version now in SKILL.md.
+ */
+async function bumpSkillVersion(): Promise<string> {
+  const md = join(skillDir(), 'SKILL.md')
+  const text = await fsp.readFile(md, 'utf8').catch(() => null)
+  if (text === null) return ''
+  const next = withVersion(text, nextVersion(versionOfText(text)))
+  if (next === null) return versionOfText(text)
+  await fsp.writeFile(md, next, 'utf8')
+  return versionOfText(next)
+}
+
+/**
+ * Save a file from the Skill page and bump the skill's version (for SKILL.md itself, in the text
+ * being saved, unless the user raised the version by hand). Saving unchanged text changes nothing.
+ * Returns the text written, which for SKILL.md carries the new version, and that version.
+ */
+export async function writeSkillFile(
+  rel: string,
+  content: string
+): Promise<{ content: string; version: string }> {
+  const base = skillDir()
+  const p = safeJoin(base, rel)
+  const previous = await fsp.readFile(p, 'utf8').catch(() => null)
+  const isSkillMd = p === join(base, 'SKILL.md')
+  if (previous === content) {
+    return { content, version: (await skillVersionOf())?.version ?? '' }
+  }
+  const written = isSkillMd ? bumpedSkillMd(content, previous ?? '') : content
+  await fsp.writeFile(p, written, 'utf8')
+  const version = isSkillMd ? versionOfText(written) : await bumpSkillVersion()
   broadcast('skill:changed')
+  return { content: written, version }
 }
 
 export async function createSkillPath(rel: string, isDir: boolean): Promise<void> {
@@ -198,6 +214,7 @@ export async function createSkillPath(rel: string, isDir: boolean): Promise<void
   else {
     await fsp.mkdir(join(p, '..'), { recursive: true })
     await fsp.writeFile(p, '', 'utf8')
+    await bumpSkillVersion() // an empty folder is not part of the fingerprint, a file is
   }
   broadcast('skill:changed')
 }
@@ -210,6 +227,7 @@ export async function renameSkillPath(from: string, to: string): Promise<void> {
   if (await exists(dst)) throw new Error(`${to} already exists`)
   await fsp.mkdir(join(dst, '..'), { recursive: true })
   await fsp.rename(src, dst)
+  await bumpSkillVersion()
   broadcast('skill:changed')
 }
 
@@ -220,6 +238,7 @@ export async function deleteSkillPath(rel: string): Promise<void> {
     throw new Error('SKILL.md is required and cannot be deleted')
   }
   await fsp.rm(p, { recursive: true, force: true })
+  await bumpSkillVersion()
   broadcast('skill:changed')
 }
 

@@ -30,12 +30,15 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
   The **Scripts** view lists the skill's scripts with each script's purpose and usage (from its
   docstring), shows a script's `--help`, runs `selftest.py`, and marks scripts with uncommitted
   changes when the skill folder is a git repository.
-- **Skill version:** `SKILL.md` carries a version in its frontmatter (`metadata.version`, bumped
-  by hand when the skill changes). The app adds an 8-digit fingerprint of the skill's files, which
-  changes with any edit even if nobody bumped the version, e.g. `1.0.0 (3f2a9c1e)`. The Skill page
-  shows it, each analysis records the version it ran with (shown under the analysis title), and
-  the agent starts its **Suggested skill updates** section with `Skill version: …`, so you can tell
-  which version a suggestion was made against.
+- **Skill version:** `SKILL.md` carries a version in its frontmatter (`metadata.version`). Every
+  change saved on the Skill page (saving a file, or adding, renaming or deleting one) raises its
+  last number, 1.0.3 → 1.0.4. Setting a higher version yourself in `SKILL.md`, e.g. 1.1.0 for a
+  new playbook, keeps yours. Edits made outside the app (Claude Code, an editor, git) are not
+  bumped automatically, so the app adds an 8-digit fingerprint of the skill's files that changes
+  with any edit, e.g. `1.0.4 (3f2a9c1e)`. The Skill page shows it, each analysis records the
+  version it ran with (shown under the analysis title), and the agent starts its **Suggested
+  skill updates** section with `Skill version: …`, so you can tell which version a suggestion was
+  made against.
 
 ## Requirements
 
@@ -304,6 +307,7 @@ src/main/        Electron main process
   robotTypes.ts  robot types + detection rules
   robotLogs.ts   robot logs from VOS → library → analysis (Download & analyze)
   skill.ts       robot-log-diagnosis skill (files, scripts, import/export, workspace snapshot)
+  skillVersion.ts SKILL.md frontmatter: reading and bumping metadata.version
   settings.ts    settings (an empty CLI path means the installed one is found)
   translate.ts   one-shot report translation with the analysis' agent, cached per language
   vos.ts         VOS client: login, pinned certificate, robot matching, Error History cache

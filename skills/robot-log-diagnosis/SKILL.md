@@ -177,10 +177,12 @@ only suggest: the user applies the changes to the skill library. Outside the app
 Code or agy working on the skill folder itself), propose the change and make it once the user
 agrees.
 
-When you change the skill, bump `metadata.version` in the frontmatter: the last number for a fix
-or correction (1.0.0 -> 1.0.1), the middle number for a new script, option, playbook or worked
-example (1.0.1 -> 1.1.0), and the first number when the workflow or a script's output changes so
-much that suggestions made against the old version no longer fit (1.1.0 -> 2.0.0).
+Every change saved in the app's Skill page raises the last number of `metadata.version` by itself.
+When you change the skill files directly (e.g. Claude Code or agy working on this folder), bump it
+yourself, once per change: the last number for a fix or correction (1.0.0 -> 1.0.1), the middle
+number for a new script, option, playbook or worked example (1.0.1 -> 1.1.0), and the first number
+when the workflow or a script's output changes so much that suggestions made against the old
+version no longer fit (1.1.0 -> 2.0.0).
 
 Where things go, for example:
 

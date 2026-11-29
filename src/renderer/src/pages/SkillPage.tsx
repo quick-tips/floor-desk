@@ -150,9 +150,11 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
 
   const save = useCallback(async () => {
     if (!dirty || info?.binary || info?.tooLarge) return
-    await api.writeSkillFile(openPath, content)
-    setOriginal(content)
-    setStatus(`Saved ${openPath}`)
+    const saved = await api.writeSkillFile(openPath, content)
+    // SKILL.md comes back with the bumped version; keep anything typed while saving
+    setContent((cur) => (cur === content ? saved.content : cur))
+    setOriginal(saved.content)
+    setStatus(`Saved ${openPath}${saved.version ? ` · skill version ${saved.version}` : ''}`)
     setTimeout(() => setStatus(''), 2500)
   }, [dirty, info, openPath, content])
 
@@ -234,7 +236,7 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
               {skill.id}
               <span
                 className="font-mono text-[12px] font-normal text-gray-500"
-                title="metadata.version in SKILL.md (bump it when you change the skill), then a fingerprint of the skill's files that changes with any edit. Analyses record both, so their suggested skill updates say which version they are for."
+                title="metadata.version in SKILL.md, whose last number goes up with every change saved here, then a fingerprint of the skill's files that changes with any edit, also ones made outside the app. Analyses record both, so their suggested skill updates say which version they are for."
               >
                 {skillVersionLabel(skill)}
               </span>

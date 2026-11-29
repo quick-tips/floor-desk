@@ -171,7 +171,8 @@ export interface RlaApi {
 
   readSkillFile(rel: string): Promise<SkillFileContent>
 
-  writeSkillFile(rel: string, content: string): Promise<void>
+  /** Saves and bumps the skill's version; returns the text written (SKILL.md: with the new version). */
+  writeSkillFile(rel: string, content: string): Promise<{ content: string; version: string }>
 
   createSkillPath(rel: string, isDir: boolean): Promise<void>
 
