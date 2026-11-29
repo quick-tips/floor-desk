@@ -8,13 +8,17 @@ import { promises as fsp } from 'fs'
 import { join } from 'path'
 import {
   AGY_NOT_INSTALLED,
+  type AgentEvent,
+  type AgentStreamReader,
+  agyRule,
+  agyStreamReader,
   CLAUDE_NOT_INSTALLED,
+  claudeStreamReader,
   killTree,
   resolveAgyChoice,
   spawnAgent
 } from '@dawnlit/agent-harness'
 import type {
-  AnalysisEvent,
   AnalysisMeta,
   ReportLanguage,
   ReportTranslation,
@@ -22,7 +26,7 @@ import type {
   TranslationEvent
 } from '../shared/types'
 import { analysisDir, getMeta, listAnalyses, readReport } from './agent'
-import { AgyConverter, agyInput } from './agy'
+import { agyInput } from './agy'
 import { agents } from './agents'
 import { DEFAULT_AGY_DENY, getSettings } from './settings'
 import { broadcast, nowIso, readJson, writeJson } from './util'
@@ -188,7 +192,8 @@ interface Launch {
   exe: string
   args: string[]
   input: string
-  convert: (raw: unknown) => AnalysisEvent[]
+  /** Reads the agent's stdout, Claude Code's or agy's, into the same events. */
+  reader: AgentStreamReader
 }
 
 async function launchFor(meta: AnalysisMeta, prompt: string, cwd: string): Promise<Launch> {
@@ -204,7 +209,7 @@ async function launchFor(meta: AnalysisMeta, prompt: string, cwd: string): Promi
     await writeJson(settingsFile, {
       permissions: {
         allow: [],
-        deny: [...DEFAULT_AGY_DENY, 'command(*)', 'write_file(*)']
+        deny: [...DEFAULT_AGY_DENY, agyRule.command(), agyRule.writeFile()]
       }
     })
     const rawModel = meta.model || settings.agyModel
@@ -222,8 +227,7 @@ async function launchFor(meta: AnalysisMeta, prompt: string, cwd: string): Promi
     ]
     if (model) args.push('--model', model)
     if (effort) args.push('--effort', effort)
-    const converter = new AgyConverter(model, [])
-    return { exe, args, input: agyInput(prompt), convert: (raw) => converter.convert(raw) }
+    return { exe, args, input: agyInput(prompt), reader: agyStreamReader() }
   }
   const exe = harness.locate('claude')
   if (!exe) throw new Error(CLAUDE_NOT_INSTALLED)
@@ -245,7 +249,7 @@ async function launchFor(meta: AnalysisMeta, prompt: string, cwd: string): Promi
   ]
   const model = meta.model || settings.model
   if (model) args.push('--model', model)
-  return { exe, args, input: prompt, convert: (raw) => [raw as AnalysisEvent] }
+  return { exe, args, input: prompt, reader: claudeStreamReader() }
 }
 
 /** Resolves with the cleaned translation. */
@@ -282,32 +286,20 @@ async function translate(meta: AnalysisMeta, run: Run, source: string): Promise<
       timer = setTimeout(sendText, Math.max(0, 150 - (Date.now() - lastSent)))
     }
 
-    const onEvent = (evt: AnalysisEvent): void => {
-      if (evt.type === 'stream_event') {
-        const se = evt.event
-        if (se?.type === 'content_block_start' && se.content_block?.type === 'text') {
-          run.text = '' // show the newest text block: the translation, after any preamble
-          queueText()
-        } else if (se?.type === 'content_block_delta' && se.delta?.type === 'text_delta') {
-          run.text += se.delta.text ?? ''
-          queueText()
-        }
-      } else if (evt.type === 'assistant') {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const content: any[] = Array.isArray(evt.message?.content) ? evt.message.content : []
-        const text = content
-          .filter((c) => c?.type === 'text')
-          .map((c) => String(c.text ?? ''))
-          .join('')
-        if (text.trim()) {
-          lastAssistant = text
-          run.text = text
-          queueText()
-        }
+    const onEvent = (evt: AgentEvent): void => {
+      if (evt.type === 'delta' && evt.block === 'text') {
+        // the newest text block so far: the translation, after any preamble
+        run.text = evt.text
+        queueText()
+      } else if (evt.type === 'text' && evt.text.trim()) {
+        lastAssistant = evt.text
+        run.text = evt.text
+        queueText()
       } else if (evt.type === 'result') {
+        const r = evt.result
         result = {
-          text: typeof evt.result === 'string' ? evt.result : '',
-          isError: !!evt.is_error
+          text: r.ok ? r.response : r.error || r.response || r.status || '',
+          isError: !r.ok
         }
       }
     }
@@ -321,11 +313,7 @@ async function translate(meta: AnalysisMeta, run: Run, source: string): Promise<
         const line = buf.slice(0, nl).trim()
         buf = buf.slice(nl + 1)
         if (!line) continue
-        try {
-          for (const evt of launch.convert(JSON.parse(line))) onEvent(evt)
-        } catch {
-          // not JSON
-        }
+        for (const evt of launch.reader.read(line)) onEvent(evt)
       }
     })
     proc.stderr.setEncoding('utf8')

@@ -1,7 +1,7 @@
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
-import { locateAgent } from '@dawnlit/agent-harness'
+import { agyRule, locateAgent } from '@dawnlit/agent-harness'
 import {
   type AgentKind,
   ALL_LOCATIONS,
@@ -30,9 +30,9 @@ export const DEFAULT_ALLOWED_TOOLS = [
 ]
 
 /** agy runs: shell commands are allowed (the skill runs Python scripts). */
-export const DEFAULT_AGY_ALLOW = ['command(*)']
+export const DEFAULT_AGY_ALLOW = [agyRule.command()]
 /** agy runs: no web access, like Claude Code without WebFetch in the allowed tools. */
-export const DEFAULT_AGY_DENY = ['read_url(*)', 'execute_url(*)', 'download_url(*)']
+export const DEFAULT_AGY_DENY = agyRule.web()
 
 const file = (): string => join(paths.data, 'settings.json')
 

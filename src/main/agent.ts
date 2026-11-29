@@ -409,8 +409,19 @@ interface Launch {
   args: string[]
   /** Written to the CLI's stdin. */
   input: string
-  /** Turns one parsed stdout line into stored/broadcast events. */
-  convert: (raw: unknown) => AnalysisEvent[]
+  /** Turns one stdout line into stored/broadcast events (none for a line that is not one). */
+  convert: (line: string) => AnalysisEvent[]
+}
+
+/** One line of Claude Code's stream-json, which is already the app's event shape (it is stored as is). */
+function claudeEvents(line: string): AnalysisEvent[] {
+  let raw: unknown
+  try {
+    raw = JSON.parse(line)
+  } catch {
+    return []
+  }
+  return raw && typeof raw === 'object' ? [raw as AnalysisEvent] : []
 }
 
 async function claudeLaunch(meta: AnalysisMeta, text: string, settings: Settings): Promise<Launch> {
@@ -439,7 +450,7 @@ async function claudeLaunch(meta: AnalysisMeta, text: string, settings: Settings
   if (model) args.push('--model', model)
   if (effort) args.push('--effort', effort)
   if (meta.sessionId) args.push('--resume', meta.sessionId)
-  return { exe, args, input: text, convert: (raw) => [raw as AnalysisEvent] }
+  return { exe, args, input: text, convert: claudeEvents }
 }
 
 async function agyLaunch(meta: AnalysisMeta, text: string, settings: Settings): Promise<Launch> {
@@ -475,7 +486,7 @@ async function agyLaunch(meta: AnalysisMeta, text: string, settings: Settings): 
       conversationId: meta.sessionId
     }),
     input: agyInput(text),
-    convert: (raw) => converter.convert(raw)
+    convert: (line) => converter.convert(line)
   }
 }
 
@@ -533,13 +544,7 @@ async function runTurn(meta: AnalysisMeta, text: string): Promise<void> {
       const line = buf.slice(0, nl).trim()
       buf = buf.slice(nl + 1)
       if (!line) continue
-      let raw: unknown
-      try {
-        raw = JSON.parse(line)
-      } catch {
-        continue
-      }
-      for (const evt of launch.convert(raw)) {
+      for (const evt of launch.convert(line)) {
         if (evt.type === 'result') sawResult = true
         void handleEvent(meta, evt)
       }
