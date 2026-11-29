@@ -12,7 +12,8 @@ import {
   type SkillFileContent,
   type SkillInfo,
   type SkillScript,
-  type SkillScriptRun
+  type SkillScriptRun,
+  type SkillVersion
 } from '../shared/types'
 import { broadcast, exists, paths, readJson, safeJoin, writeJson } from './util'
 
@@ -72,9 +73,23 @@ export function parseFrontmatter(text: string): Record<string, unknown> | null {
   }
 }
 
-async function readSkillHeader(
-  dir: string
-): Promise<{ name: string; description: string; warnings: string[] } | null> {
+/**
+ * `metadata.version` (the Agent Skills spec's place for extra fields), or a top-level `version`.
+ * A number is kept as YAML read it, so quote versions like "1.10".
+ */
+function frontmatterVersion(fm: Record<string, unknown> | null): string {
+  const meta = fm?.metadata
+  const v = meta && typeof meta === 'object' ? (meta as Record<string, unknown>).version : undefined
+  const raw = v ?? fm?.version
+  return typeof raw === 'string' || typeof raw === 'number' ? String(raw).trim() : ''
+}
+
+async function readSkillHeader(dir: string): Promise<{
+  name: string
+  description: string
+  version: string
+  warnings: string[]
+} | null> {
   const md = join(dir, 'SKILL.md')
   if (!(await exists(md))) return null
   const text = await fsp.readFile(md, 'utf8')
@@ -82,15 +97,20 @@ async function readSkillHeader(
   const warnings: string[] = []
   const name = typeof fm?.name === 'string' ? fm.name : ''
   const description = typeof fm?.description === 'string' ? fm.description : ''
+  const version = frontmatterVersion(fm)
   if (!fm) warnings.push('SKILL.md has no valid YAML frontmatter (--- name / description ---).')
   if (fm && !name) warnings.push('Frontmatter is missing "name".')
   if (fm && !description)
     warnings.push(
       'Frontmatter is missing "description" - agents use it to decide when to load the skill.'
     )
+  if (fm && !version)
+    warnings.push(
+      'Frontmatter has no metadata.version - add one (e.g. "1.0.0") and bump it when you change the skill, so suggested skill updates say which version they are for.'
+    )
   if (name && name !== SKILL_ID)
     warnings.push(`Frontmatter name "${name}" differs from the folder name "${SKILL_ID}".`)
-  return { name: name || SKILL_ID, description, warnings }
+  return { name: name || SKILL_ID, description, version, warnings }
 }
 
 /** Depth-first listing with SKILL.md first, then folders, then files alphabetically per folder. */
@@ -131,6 +151,8 @@ export async function getSkill(): Promise<SkillInfo | null> {
     id: SKILL_ID,
     name: header?.name ?? SKILL_ID,
     description: header?.description ?? '',
+    version: header?.version ?? '',
+    fingerprint: fingerprintOf(await dirHash(dir)),
     path: dir,
     fileCount: files.filter((f) => !f.isDir).length,
     warnings: header ? header.warnings : ['Folder has no SKILL.md.']
@@ -139,6 +161,15 @@ export async function getSkill(): Promise<SkillInfo | null> {
 
 export async function skillExists(): Promise<boolean> {
   return exists(join(skillDir(), 'SKILL.md'))
+}
+
+const fingerprintOf = (hash: string | null): string => (hash ?? '').slice(0, 8)
+
+/** Version and fingerprint of the skill folder `dir`, or null when it has no SKILL.md. */
+export async function skillVersionOf(dir = skillDir()): Promise<SkillVersion | null> {
+  const header = await readSkillHeader(dir)
+  if (!header) return null
+  return { version: header.version, fingerprint: fingerprintOf(await dirHash(dir)) }
 }
 
 export async function listSkillFiles(): Promise<SkillFile[]> {
@@ -195,6 +226,8 @@ export async function deleteSkillPath(rel: string): Promise<void> {
 const STARTER_SKILL = `---
 name: ${SKILL_ID}
 description: Diagnose robot log dumps (nav_client/, nav_process/, mcu_logger/, camera_server_ipu/, fusion_server/, params-v9.json).
+metadata:
+  version: "0.1.0"
 ---
 
 # Robot log diagnosis
@@ -342,15 +375,17 @@ export async function linkSkillToClaude(
 /**
  * Copy the skill into a workspace skills folder (<workspace>/.claude/skills for Claude Code,
  * <workspace>/.agents/skills for agy) so each analysis runs on an isolated snapshot.
+ * Returns the snapshot's version, or null when there is no skill to copy.
  */
-export async function installSkillInto(target: string): Promise<boolean> {
-  if (!(await skillExists())) return false
+export async function installSkillInto(target: string): Promise<SkillVersion | null> {
+  if (!(await skillExists())) return null
+  const dst = join(target, SKILL_ID)
   await fsp.mkdir(target, { recursive: true })
-  await fsp.cp(skillDir(), join(target, SKILL_ID), {
+  await fsp.cp(skillDir(), dst, {
     recursive: true,
     filter: (s) => !s.split(/[\\/]/).some((part) => SKIP_DIRS.has(part))
   })
-  return true
+  return skillVersionOf(dst)
 }
 
 // ---------------------------------------------------------------- scripts

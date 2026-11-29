@@ -20,14 +20,16 @@ import {
   resolveReportLanguage,
   type RobotType,
   type Settings,
-  SKILL_ID
+  SKILL_ID,
+  type SkillVersion,
+  skillVersionLabel
 } from '../shared/types'
 import { AGY_RULE_FILE_LIMIT, agyArgs, AgyConverter, agyInput, agySessionSettings } from './agy'
 import { agents } from './agents'
 import { getDump } from './library'
 import { effectiveTypeId, getRobotTypes } from './robotTypes'
 import { getSettings } from './settings'
-import { installSkillInto, skillExists } from './skill'
+import { installSkillInto, skillVersionOf } from './skill'
 import {
   collectedEpoch,
   faultLine,
@@ -158,7 +160,8 @@ function record(id: string, evt: AnalysisEvent): void {
 export async function buildSystemPrompt(
   dump: Dump,
   type: RobotType | undefined,
-  hasSkill: boolean,
+  /** The installed skill snapshot, or null when there is no skill. */
+  skill: SkillVersion | null,
   workspace: string,
   agent: AgentKind,
   reportLanguage?: string
@@ -193,12 +196,14 @@ export async function buildSystemPrompt(
     '',
     '## Skill'
   ]
-  if (hasSkill) {
+  if (skill) {
+    const version = skillVersionLabel(skill)
     lines.push(
       `The diagnosis skill (${SKILL_ID}) is installed in ${skillPath}.`,
+      `Skill version: ${version} - the version from SKILL.md's frontmatter, then a fingerprint of the skill's files that changes with any edit.`,
       'Load it before you start and follow its workflow; all playbooks, sub-skills, references and scripts live inside it.',
       `If the skill's text points at a path under ~/.claude/skills/<skill>/, use ${skillPath}${sep} instead - that copy is the version the user maintains in this app.`,
-      "Suggestions to improve the skill are welcome: a script that crashed, gave a wrong or confusing result or lacked an option you needed, a parser or grep you had to write yourself, a new failure mode, a wrong assumption, harmless noise, a manual check that could be automated. Describe each proposed change in a 'Suggested skill updates' section at the end of your reply (what to change, why, and the new code or text when you can). Do not edit the skill copy in the working directory: the user edits the skill in the app's Skill page, and copies are not kept."
+      `Suggestions to improve the skill are welcome: a script that crashed, gave a wrong or confusing result or lacked an option you needed, a parser or grep you had to write yourself, a new failure mode, a wrong assumption, harmless noise, a manual check that could be automated. Describe each proposed change in a 'Suggested skill updates' section at the end of your reply (what to change, why, and the new code or text when you can). Start that section with the line \`Skill version: ${version}\` so the user knows which version of the skill the suggestions are for. Do not edit the skill copy in the working directory: the user edits the skill in the app's Skill page, and copies are not kept.`
     )
   } else {
     lines.push(
@@ -303,7 +308,7 @@ export async function previewSystemPrompt(
   const types = await getRobotTypes()
   const type = types.find((t) => t.id === effectiveTypeId(dump))
   const workspace = join(paths.analyses, '<analysis-id>', 'workspace')
-  return buildSystemPrompt(dump, type, await skillExists(), workspace, agent, reportLanguage)
+  return buildSystemPrompt(dump, type, await skillVersionOf(), workspace, agent, reportLanguage)
 }
 
 /**
@@ -351,11 +356,11 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
   const reportLanguage = normalizeReportLanguage(input.reportLanguage ?? settings.reportLanguage)
   const workspace = join(dirOf(id), 'workspace')
   await fsp.mkdir(workspace, { recursive: true })
-  const hasSkill = await installSkillInto(skillsDirFor(workspace, kind))
+  const skillVersion = await installSkillInto(skillsDirFor(workspace, kind))
   const systemPrompt = await buildSystemPrompt(
     dump,
     type,
-    hasSkill,
+    skillVersion,
     workspace,
     kind,
     reportLanguage
@@ -376,6 +381,7 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
     model: input.model,
     effort: input.effort,
     ...(reportLanguage ? { reportLanguage } : {}),
+    ...(skillVersion ? { skillVersion } : {}),
     status: 'running',
     createdAt: nowIso(),
     updatedAt: nowIso(),

@@ -1,6 +1,8 @@
 ---
 name: robot-log-diagnosis
 description: Diagnose Quicktron AGV/AMR robot log dumps - folders named like 172.25.40.133_261122112500 that contain nav_client/, nav_process/, mcu_logger/, camera_server_ipu/, fusion_server/ and params-v9.json. Use whenever the user asks to investigate, triage or review robot logs, find the root cause of a robot stop or fault code (MOC/NAV/CAM/QSH/UWB/OBS, e.g. MOC002301 low positioning confidence, NAV020003 obstacle), lost localization, QR/barcode read problems, obstacle stops, failed arm/lift/tray actions (QSH000007, QSH000008, NAV050084), motor driver or power loss (MOC0021xx/0022xx), manual recovery, or to write an incident report from such logs.
+metadata:
+  version: "1.0.0"
 ---
 
 # Quicktron AGV log diagnosis
@@ -163,13 +165,22 @@ This skill was built from six incidents (two M5 robots, one C56, and three M100 
 are wanted, to the scripts as much as to the text: fixes, new options or scripts, faster or
 clearer output, better playbooks, corrections.
 
-How to suggest: in a **Suggested skill updates** section at the end of your reply, one item per
-change, each with what to change (file, function or section), why (what happened in this
-analysis: the command you ran, the output or gap, the evidence), and the change itself when you
-can (new code, a patch, the replacement text). Say how sure you are and how it could be checked
-(e.g. which selftest check to add). In an app analysis, only suggest: the user applies the
-changes to the skill library. Outside the app (e.g. Claude Code or agy working on the skill
-folder itself), propose the change and make it once the user agrees.
+How to suggest: in a **Suggested skill updates** section at the end of your reply. Start it with
+the line `Skill version: <version>`, so the user knows which version the suggestions are for, as
+the skill may have changed by the time they read them. In an app analysis the system prompt gives
+the exact line (this version plus a fingerprint of the files); elsewhere use `metadata.version`
+from this file's frontmatter. Then one item per change, each with what to change (file, function
+or section), why (what happened in this analysis: the command you ran, the output or gap, the
+evidence), and the change itself when you can (new code, a patch, the replacement text). Say how
+sure you are and how it could be checked (e.g. which selftest check to add). In an app analysis,
+only suggest: the user applies the changes to the skill library. Outside the app (e.g. Claude
+Code or agy working on the skill folder itself), propose the change and make it once the user
+agrees.
+
+When you change the skill, bump `metadata.version` in the frontmatter: the last number for a fix
+or correction (1.0.0 -> 1.0.1), the middle number for a new script, option, playbook or worked
+example (1.0.1 -> 1.1.0), and the first number when the workflow or a script's output changes so
+much that suggestions made against the old version no longer fit (1.1.0 -> 2.0.0).
 
 Where things go, for example:
 

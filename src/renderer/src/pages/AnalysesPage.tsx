@@ -21,7 +21,8 @@ import {
   ALL_LOCATIONS,
   type AnalysisEvent,
   type AnalysisMeta,
-  resolveReportLanguage
+  resolveReportLanguage,
+  skillVersionLabel
 } from '../../../shared/types'
 import { Markdown } from '../components/Markdown'
 import { ReportPane } from '../components/ReportPane'
@@ -298,6 +299,11 @@ function AnalysisView({
               {meta.model && <span>· {meta.model}</span>}
               {meta.effort && <span>· effort {meta.effort}</span>}
               {reportLang && <span>· report: {reportLang.label}</span>}
+              {meta.skillVersion && (
+                <span title="The skill snapshot this analysis ran with: SKILL.md version, then a fingerprint of the skill's files">
+                  · skill {skillVersionLabel(meta.skillVersion)}
+                </span>
+              )}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">

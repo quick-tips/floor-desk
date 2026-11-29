@@ -21,7 +21,8 @@ import {
   SKILL_ID,
   type SkillFile,
   type SkillFileContent,
-  type SkillInfo
+  type SkillInfo,
+  skillVersionLabel
 } from '../../../shared/types'
 import { CodeEditor } from '../components/CodeEditor'
 import { Markdown } from '../components/Markdown'
@@ -231,6 +232,12 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
             <h1 className="flex items-center gap-2 text-[16px] font-semibold tracking-[-0.015em] text-gray-900">
               <Sparkles size={15} className="text-brand-500" />
               {skill.id}
+              <span
+                className="font-mono text-[12px] font-normal text-gray-500"
+                title="metadata.version in SKILL.md (bump it when you change the skill), then a fingerprint of the skill's files that changes with any edit. Analyses record both, so their suggested skill updates say which version they are for."
+              >
+                {skillVersionLabel(skill)}
+              </span>
             </h1>
             <p className="mt-0.5 line-clamp-2 text-[12px] text-gray-500">
               {skill.description || 'Diagnosis skill used by every analysis.'}

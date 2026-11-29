@@ -30,6 +30,12 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
   The **Scripts** view lists the skill's scripts with each script's purpose and usage (from its
   docstring), shows a script's `--help`, runs `selftest.py`, and marks scripts with uncommitted
   changes when the skill folder is a git repository.
+- **Skill version:** `SKILL.md` carries a version in its frontmatter (`metadata.version`, bumped
+  by hand when the skill changes). The app adds an 8-digit fingerprint of the skill's files, which
+  changes with any edit even if nobody bumped the version, e.g. `1.0.0 (3f2a9c1e)`. The Skill page
+  shows it, each analysis records the version it ran with (shown under the analysis title), and
+  the agent starts its **Suggested skill updates** section with `Skill version: …`, so you can tell
+  which version a suggestion was made against.
 
 ## Requirements
 
@@ -62,7 +68,7 @@ $env:RLA_USER_DATA = "C:\tmp\rla-test"; npm run dev
 
 1. A workspace is created at `%APPDATA%\robot-log-analyzer\analyses\<id>\workspace`.
 2. The `robot-log-diagnosis` skill is **copied** into `workspace\.claude\skills\` as a
-   snapshot, so each analysis records exactly which skill version it used.
+   snapshot, and the snapshot's version and fingerprint are saved with the analysis.
 3. The app runs:
 
    ```

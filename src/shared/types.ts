@@ -452,7 +452,20 @@ export interface RobotType {
   notes: string
 }
 
-export interface SkillInfo {
+/** Which skill an analysis ran with, so its suggested skill updates can be matched to it. */
+export interface SkillVersion {
+  /** `metadata.version` from SKILL.md's frontmatter, bumped by hand; '' when there is none. */
+  version: string
+  /** First 8 hex digits of a hash of every skill file: changes with any edit, even without a bump. */
+  fingerprint: string
+}
+
+/** e.g. `1.2.0 (3f2a9c1e)`, or `unversioned (3f2a9c1e)`. */
+export function skillVersionLabel(v: SkillVersion): string {
+  return `${v.version || 'unversioned'} (${v.fingerprint})`
+}
+
+export interface SkillInfo extends SkillVersion {
   id: string
   name: string
   description: string
@@ -528,6 +541,8 @@ export interface AnalysisMeta {
   effort: string
   /** Target language report.md was generated in (code from REPORT_LANGUAGES or custom name); omitted when auto. */
   reportLanguage?: string
+  /** The skill snapshot copied into the workspace (missing on older analyses or without a skill). */
+  skillVersion?: SkillVersion
   /** Claude Code session id or agy conversation id, for follow-ups. */
   sessionId?: string
   status: AnalysisStatus
