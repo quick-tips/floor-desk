@@ -5,7 +5,6 @@ import {
   FolderTree,
   History,
   MapPin,
-  ScanSearch,
   ScrollText,
   Settings as SettingsIcon,
   Sparkles
@@ -119,19 +118,8 @@ function App(): React.JSX.Element {
               isMac ? 'bg-sidebar/75 backdrop-blur-2xl' : 'bg-sidebar'
             )}
           >
-            <div
-              className={cx(
-                'app-drag flex items-center gap-2.5 px-3.5 pb-3',
-                isMac ? 'pt-10' : 'pt-4'
-              )}
-            >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-gradient-to-b from-[#ff8826] to-[#ec6800] text-white shadow-[0_1px_3px_rgba(236,104,0,0.34),inset_0_0.5px_0_rgba(255,255,255,0.35)]">
-                <ScanSearch size={15} strokeWidth={2.2} />
-              </span>
-              <div className="min-w-0 truncate text-[13.5px] font-semibold tracking-[-0.015em] text-gray-900">
-                Robot Log Analyzer
-              </div>
-            </div>
+            {/* macOS draws the traffic lights over this strip (hidden title bar); it drags the window */}
+            <div className={cx('shrink-0', isMac ? 'app-drag h-11' : 'h-3')} />
 
             <LocationSwitcher settings={settings} dumps={lib.dumps} />
 
