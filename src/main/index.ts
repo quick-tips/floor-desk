@@ -1,7 +1,8 @@
 import { app, BrowserWindow, shell } from 'electron'
 import { join } from 'path'
-import { electronApp, is, optimizer } from '@electron-toolkit/utils'
+import { electronApp, is } from '@electron-toolkit/utils'
 import { stopAll } from './agent'
+import { watchWindowShortcuts } from './devtools'
 import { registerIpc } from './ipc'
 import { rescan } from './library'
 import { getRobotTypes } from './robotTypes'
@@ -67,7 +68,7 @@ app.whenReady().then(async () => {
   electronApp.setAppUserModelId('com.robotloganalyzer.app')
 
   app.on('browser-window-created', (_, window) => {
-    optimizer.watchWindowShortcuts(window)
+    watchWindowShortcuts(window)
   })
 
   // Prepare the bundled robot-log-diagnosis skill (in packaged builds, seed/sync userData from

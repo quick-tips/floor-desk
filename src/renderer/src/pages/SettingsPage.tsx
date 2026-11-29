@@ -72,7 +72,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
       vosAutoFetch: s.vosAutoFetch,
       vosHoursBefore: s.vosHoursBefore,
       vosRefreshSeconds: s.vosRefreshSeconds,
-      picksSeason: s.picksSeason
+      picksSeason: s.picksSeason,
+      devTools: s.devTools
     }
     const r = await api.saveSettings(patch)
     setS(r)
@@ -483,6 +484,23 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 <option value="fall">Fall 🍂</option>
                 <option value="christmas">Christmas 🎄</option>
               </select>
+            </div>
+          </SettingsCard>
+
+          <SettingsCard title="Advanced">
+            <div className="flex items-center justify-between gap-4 p-4">
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-medium text-gray-900">Developer tools</div>
+                <div className="mt-0.5 text-[11.5px] text-gray-500">
+                  Lets F12 or Ctrl+Shift+I open Chromium&apos;s Developer Tools, for debugging the
+                  app. Turning it off closes them if they are open.
+                </div>
+              </div>
+              <Toggle
+                checked={s.devTools}
+                onChange={(v) => set('devTools', v)}
+                ariaLabel="Enable developer tools"
+              />
             </div>
           </SettingsCard>
         </div>

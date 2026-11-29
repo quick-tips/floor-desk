@@ -1,5 +1,6 @@
 import { existsSync } from 'fs'
 import { join } from 'path'
+import { is } from '@electron-toolkit/utils'
 import { locateAgent } from '@dawnlit/agent-harness'
 import {
   type AgentKind,
@@ -10,6 +11,7 @@ import {
   normalizeReportLanguage,
   type Settings
 } from '../shared/types'
+import { setDevToolsEnabled } from './devtools'
 import { broadcast, paths, readJson, slugify, writeJson } from './util'
 
 export const DEFAULT_LOCATION_ID = 'default'
@@ -110,7 +112,8 @@ function defaults(): Settings {
     vosAutoFetch: true,
     vosHoursBefore: 2,
     vosRefreshSeconds: 60,
-    picksSeason: 'server'
+    picksSeason: 'server',
+    devTools: is.dev
   }
 }
 
@@ -183,9 +186,11 @@ export async function getSettings(): Promise<Settings> {
     vosAutoFetch: stored?.vosAutoFetch ?? base.vosAutoFetch,
     vosHoursBefore: stored?.vosHoursBefore ?? base.vosHoursBefore,
     vosRefreshSeconds: stored?.vosRefreshSeconds ?? base.vosRefreshSeconds,
-    picksSeason: stored?.picksSeason ?? base.picksSeason
+    picksSeason: stored?.picksSeason ?? base.picksSeason,
+    devTools: typeof stored?.devTools === 'boolean' ? stored.devTools : base.devTools
   }
   cache = loaded
+  setDevToolsEnabled(loaded.devTools)
 
   if (firstRun || migrated) await writeJson(file(), loaded)
   return loaded
@@ -208,6 +213,7 @@ export async function saveSettings(patch: Partial<Settings>): Promise<Settings> 
   const next: Settings = { ...current, ...rest }
   cache = next
   await writeJson(file(), next)
+  setDevToolsEnabled(next.devTools)
   broadcast('settings:changed')
   return next
 }

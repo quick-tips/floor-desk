@@ -109,6 +109,11 @@ export interface Settings {
   vosRefreshSeconds: number
   /** Seasonal theme for the Floor & Big TV screens ('server' follows DATA.season). */
   picksSeason: PicksSeasonSetting
+  /**
+   * Allow Developer Tools (F12 / Ctrl+Shift+I). Defaults to on when running from source and off in
+   * the installed app, which keeps its own settings.
+   */
+  devTools: boolean
 }
 
 /** A robot as listed by VOS (/faas/sys/getRobotsInfo). */
