@@ -42,15 +42,12 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
 
 ## Requirements
 
-- Node.js 20+ (developed with Node 24)
+- Node.js 24+ (agent-harness requires it)
 - At least one agent CLI, installed and signed in. Analyses run it headless with your existing login.
   - [Claude Code](https://code.claude.com): run `claude` in a terminal once.
   - Antigravity CLI (`agy`, tested with 1.5.15): run `agy` in a terminal once. Settings → Agent picks
     which one new analyses use; each analysis can still pick the other.
 - Python 3 on PATH (the Quicktron skill's scripts use it)
-- [agent-harness](../agent-harness) checked out next to this folder, with `npm install` run in it
-  first: it finds the agent CLIs and asks them for their version, sign-in, usage and models, and
-  Patchbay shares it.
 
 ## Run
 
