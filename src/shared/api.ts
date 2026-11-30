@@ -101,9 +101,18 @@ export interface RlaApi {
 
   unhideAll(): Promise<void>
 
+  /**
+   * Asks where to save, then exports the dump folder as a .7z (LZMA2 level 9, solid) as a job in
+   * the jobs list. Resolves with the chosen path once the export has started; null if cancelled.
+   */
+  exportDump(dumpId: string): Promise<string | null>
+
   getJobs(): Promise<Job[]>
 
   clearFinishedJobs(): Promise<void>
+
+  /** Stops a running job that can be cancelled (an export). */
+  cancelJob(id: string): Promise<void>
 
   // VOS (Vehicle Operation Suit)
   vosStatus(locationId?: string): Promise<VosStatus>

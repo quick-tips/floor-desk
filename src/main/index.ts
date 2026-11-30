@@ -4,7 +4,7 @@ import { electronApp, is } from '@electron-toolkit/utils'
 import { stopAll } from './agent'
 import { watchWindowShortcuts } from './devtools'
 import { registerIpc } from './ipc'
-import { rescan } from './library'
+import { cancelAllJobs, rescan } from './library'
 import { getRobotTypes } from './robotTypes'
 import { getSettings } from './settings'
 import { prepareSkill } from './skill'
@@ -91,6 +91,7 @@ app.whenReady().then(async () => {
 app.on('before-quit', () => {
   stopAll()
   cancelTranslations()
+  cancelAllJobs() // an export's tar would keep running after the app on Windows
 })
 
 app.on('window-all-closed', () => {

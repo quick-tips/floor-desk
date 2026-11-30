@@ -12,6 +12,14 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
 - **Log dumps:** a library of dump folders (one folder per location). It accepts drag & drop or browse, copies dumps into the
   active location's library, and extracts `.tar.gz` / `.7z` / `.zip` archives. The list sorts by when the logs were
   collected or when they were added (click the column header; again for oldest first).
+- **Export 7z:** a dump's panel saves the dump folder as a `.7z` (to Downloads by default, named
+  after its `<ip>_<yymmddhhmmss>` folder), packed as small as the system's `tar` (bsdtar) makes it:
+  LZMA2 at level 9 (64 MB dictionary) in one solid block. A 356 MB dump came to 81 MB (PPMd: 84 MB);
+  most of that is the rotated `*_gz` logs and camera JPEGs, which are already compressed. Files go
+  in unchanged (the `.gz` logs stay gzip, as the skill reads them), so adding the archive to a
+  library again gives the same dump. It runs on one CPU core at about 5 MB/s, so a 3 GB dump takes
+  around 10 minutes: the jobs list shows its progress and can cancel it, and the archive appears
+  under its name only once it is complete.
 - **Robot types:** each dump is auto-detected from its `params-v9.json` (`robot_type_name`,
   `robot_type`, `robot_code`, …) using rules you define, and you can override the type per dump.
   Each robot type has its own model-specific notes for the agent.
@@ -301,6 +309,7 @@ src/main/        Electron main process
   agents.ts      the agent CLIs through agent-harness: where each is, status, usage, models
   agy.ts         agy command line, permission settings, agy → Claude stream-json conversion
   library.ts     dump discovery, archive extraction, import/copy
+  dumpExport.ts  a dump folder → .7z (bsdtar, LZMA2 level 9, solid), with progress and cancel
   robotTypes.ts  robot types + detection rules
   robotLogs.ts   robot logs from VOS → library → analysis (Download & analyze)
   skill.ts       robot-log-diagnosis skill (files, scripts, import/export, workspace snapshot)

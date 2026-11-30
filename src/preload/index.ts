@@ -30,8 +30,10 @@ const api: RlaApi = {
   setDumpNotes: (id, notes) => inv('library:setNotes', id, notes),
   removeDump: (id, del) => inv('library:remove', id, del),
   unhideAll: () => inv('library:unhideAll'),
+  exportDump: (id) => inv('library:export', id),
   getJobs: () => inv('jobs:get'),
   clearFinishedJobs: () => inv('jobs:clear'),
+  cancelJob: (id) => inv('jobs:cancel', id),
 
   vosStatus: (locationId) => inv('vos:status', locationId),
   vosDetect: () => inv('vos:detect'),

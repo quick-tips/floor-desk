@@ -4,8 +4,10 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Ban,
   CheckCircle2,
   Download,
+  FileArchive,
   FolderInput,
   FolderOpen,
   FolderSearch,
@@ -286,9 +288,32 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                 )}
                 {j.status === 'done' && <CheckCircle2 size={13} className="text-emerald-600" />}
                 {j.status === 'error' && <XCircle size={13} className="text-red-500" />}
+                {j.status === 'cancelled' && <Ban size={13} className="text-gray-400" />}
                 <span className="text-gray-800">{j.label}</span>
+                {j.status === 'running' && j.progress !== undefined && (
+                  <span className="text-gray-500 tabular-nums">
+                    {Math.floor(j.progress * 100)}%
+                  </span>
+                )}
+                {j.status === 'cancelled' && <span className="text-gray-500">— cancelled</span>}
                 {j.error && <span className="truncate text-red-600">— {j.error}</span>}
                 <span className="text-gray-400 tabular-nums">{timeAgo(j.startedAt)}</span>
+                {j.status === 'running' && j.cancellable && (
+                  <button
+                    className="text-[11.5px] font-medium text-brand-600 hover:underline"
+                    onClick={() => void api.cancelJob(j.id)}
+                  >
+                    Cancel
+                  </button>
+                )}
+                {j.status === 'done' && j.outputPath && (
+                  <button
+                    className="text-[11.5px] font-medium text-brand-600 hover:underline"
+                    onClick={() => void api.showItem(j.outputPath!)}
+                  >
+                    Show in folder
+                  </button>
+                )}
               </div>
             ))}
             {jobs.some((j) => j.status !== 'running') && (
@@ -565,6 +590,14 @@ function DumpDetail({
           </Button>
           <Button size="sm" icon={<FolderOpen size={13} />} onClick={() => api.openPath(dump.path)}>
             Open
+          </Button>
+          <Button
+            size="sm"
+            icon={<FileArchive size={13} />}
+            title="Save this dump as a .7z, compressed as small as it gets (LZMA2, level 9, solid). The files go in unchanged; progress shows in the jobs list."
+            onClick={() => void api.exportDump(dump.id)}
+          >
+            Export 7z
           </Button>
           <div className="flex-1" />
           <Button

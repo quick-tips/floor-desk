@@ -26,7 +26,8 @@ const MODULE_DIRS = new Set([
   'qslam_m'
 ])
 const ARCHIVE_RE = /\.(tar\.gz|tgz|tar\.xz|tar\.bz2|tar|7z|zip)$/i
-const DUMP_NAME_RE = /^(\d{1,3}(?:\.\d{1,3}){3})_(\d{12})$/
+/** A folder named by the robot's IP and collection time, e.g. 172.25.40.133_261122112500. */
+export const DUMP_NAME_RE = /^(\d{1,3}(?:\.\d{1,3}){3})_(\d{12})$/
 const MAX_DEPTH = 6
 
 interface StoredLibrary {
@@ -107,26 +108,67 @@ export function clearFinishedJobs(): void {
   broadcast('jobs:changed', jobs)
 }
 
-/** Runs `work` as a job in the jobs list; resolves with the job (status 'done' or 'error'). */
+/** Aborts the running cancellable jobs, by job id. */
+const cancellers = new Map<string, AbortController>()
+/** When each running job last told the windows about its progress. */
+const progressSentAt = new Map<string, number>()
+
+/**
+ * Runs `work` as a job in the jobs list; resolves with the job (status 'done', 'error' or
+ * 'cancelled'). A `cancellable` job's work gets a signal that cancelJob aborts: it should stop and
+ * throw (an AbortError from a child process started with that signal does).
+ */
 export async function runJob(
   kind: Job['kind'],
   label: string,
-  work: () => Promise<void>
+  work: (job: Job, signal: AbortSignal) => Promise<void>,
+  opts: { cancellable?: boolean } = {}
 ): Promise<Job> {
   const job: Job = { id: shortId(), kind, label, status: 'running', startedAt: nowIso() }
+  const abort = new AbortController()
+  if (opts.cancellable) {
+    job.cancellable = true
+    cancellers.set(job.id, abort)
+  }
   jobs.unshift(job)
   if (jobs.length > 50) jobs.length = 50
   broadcast('jobs:changed', jobs)
   try {
-    await work()
+    await work(job, abort.signal)
     job.status = 'done'
   } catch (e) {
-    job.status = 'error'
-    job.error = e instanceof Error ? e.message : String(e)
+    if (abort.signal.aborted) job.status = 'cancelled'
+    else {
+      job.status = 'error'
+      job.error = e instanceof Error ? e.message : String(e)
+    }
   }
+  cancellers.delete(job.id)
+  progressSentAt.delete(job.id)
+  delete job.cancellable
+  delete job.progress
   job.finishedAt = nowIso()
   broadcast('jobs:changed', jobs)
   return job
+}
+
+/** Sets a running job's progress (0–1); the windows hear of it at most twice a second. */
+export function setJobProgress(job: Job, progress: number): void {
+  job.progress = Math.min(1, Math.max(0, progress))
+  const now = Date.now()
+  if (now - (progressSentAt.get(job.id) ?? 0) < 500) return
+  progressSentAt.set(job.id, now)
+  broadcast('jobs:changed', jobs)
+}
+
+/** Stops a running cancellable job (an export); it ends as 'cancelled'. */
+export function cancelJob(id: string): void {
+  cancellers.get(id)?.abort()
+}
+
+/** Stops every running cancellable job, so no child process outlives the app. */
+export function cancelAllJobs(): void {
+  for (const c of cancellers.values()) c.abort()
 }
 
 // ---------------------------------------------------------------- scanning
@@ -542,8 +584,8 @@ export async function redetect(): Promise<void> {
 
 // ---------------------------------------------------------------- import
 
-function tarBinary(): string {
-  // Windows and macOS both bundle bsdtar (reads .tar.gz, .zip and .7z); full paths avoid GNU tar on PATH.
+export function tarBinary(): string {
+  // Windows and macOS both bundle bsdtar (reads .tar.gz, .zip and .7z, writes .7z); full paths avoid GNU tar on PATH.
   if (process.platform === 'win32')
     return join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
   return '/usr/bin/tar'

@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { promises as fsp } from 'fs'
 import { join } from 'path'
 import {
@@ -17,6 +17,7 @@ import {
   type VosRobotLogRequest
 } from '../shared/types'
 import * as agent from './agent'
+import * as dumpExport from './dumpExport'
 import * as library from './library'
 import * as robotTypes from './robotTypes'
 import * as robotLogs from './robotLogs'
@@ -124,8 +125,23 @@ export function registerIpc(): void {
   h('library:setNotes', (_e, id: string, notes: string) => library.setDumpNotes(id, notes))
   h('library:remove', (_e, id: string, del: boolean) => library.removeDump(id, del))
   h('library:unhideAll', () => library.unhideAll())
+  h('library:export', async (_e, id: string) => {
+    const dump = await library.getDump(id)
+    if (!dump) return null
+    const w = win()
+    const opts = {
+      title: `Export ${dump.name} as 7z`,
+      defaultPath: join(app.getPath('downloads'), dumpExport.archiveName(dump)),
+      filters: [{ name: '7z archive', extensions: ['7z'] }]
+    }
+    const r = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts)
+    if (r.canceled || !r.filePath) return null
+    void dumpExport.exportDump(dump, r.filePath)
+    return r.filePath
+  })
   h('jobs:get', () => library.getJobs())
   h('jobs:clear', () => library.clearFinishedJobs())
+  h('jobs:cancel', (_e, id: string) => library.cancelJob(id))
 
   // ---- VOS
   h('vos:status', (_e, locationId?: string) => vos.getStatus(locationId))

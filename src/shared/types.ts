@@ -515,12 +515,18 @@ export interface SkillScriptRun {
 
 export interface Job {
   id: string
-  kind: 'extract' | 'copy' | 'scan' | 'vos'
+  kind: 'extract' | 'copy' | 'scan' | 'vos' | 'export'
   label: string
-  status: 'running' | 'done' | 'error'
+  status: 'running' | 'done' | 'error' | 'cancelled'
   error?: string
   startedAt: string
   finishedAt?: string
+  /** 0–1, for jobs that report how far they are (exports). */
+  progress?: number
+  /** True while the job can be stopped with cancelJob. */
+  cancellable?: boolean
+  /** The file a finished job made (an exported archive). */
+  outputPath?: string
 }
 
 export type AnalysisStatus = 'running' | 'done' | 'error' | 'stopped'
