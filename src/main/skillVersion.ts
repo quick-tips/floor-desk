@@ -1,4 +1,4 @@
-import YAML from 'yaml'
+import YAML from "yaml";
 
 /** Opening `---`, the YAML, closing `---` (groups 1-3), as at the top of SKILL.md. */
 const FRONTMATTER_RE = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---\s*(?:\r?\n|$))/

@@ -10,8 +10,11 @@ point to a fixed object near the path; random poses point to people/forklifts or
 
 ## M100 (nav_process `356_00_429_01`, Pepperl+Fuchs R2000 lidars)
 
-Learned from `10.0.2.154_261128093620` (2026-11-28 09:34:31, loaded CE drive at 1.04 m/s) and
-multiple `MOC002520` events on `10.0.2.131` and `10.0.2.143`:
+Learned from `10.0.2.154_261128093620` (2026-11-28 09:34:31, loaded CE drive at 1.04 m/s),
+`10.0.2.119_261128101833` (rack caught a guardrail, section 8) and multiple `MOC002520` events on
+`10.0.2.131` and `10.0.2.143`. Which lidar a robot has shows in `obstacle` (`R2000Detect` /
+`[R2000][ID4]` vs `RNDetect` / `[RN][ID4]`), not in the module list: `sick_nano` and `scan` can
+exist with only connection errors (10.0.2.111).
 
 1. **`MOC002520` ("Emergency stop") is an obstacle-triggered EMC stop, NOT the e-stop button.**
    Confirm the chain: `oa_detect_result` `start emc stop` -> `planner_control` `SendEmcStopCmd(0)`
@@ -42,7 +45,13 @@ multiple `MOC002520` events on `10.0.2.131` and `10.0.2.143`:
    - Track `Found Barrier: true, x, y, z` after the robot stops (`v=0`): if `(x, y)` moves across
      tens of cm and leaves, it was a moving object (person/cart/AGV) rather than a static fixture or
      reflection.
-   - Note: `report.py` now automates steps 2-4 in `analyze_episode` for `MOC002520`/`NAV02000x`.
+   - **But first check that it is not the robot's own load** (section 8): a point that keeps its `x`
+     while the robot drives is carried by the robot, and also "appears well inside the zone".
+   - Note: `report.py` automates steps 2-4 and the section 8 checks in `analyze_episode` for
+     `MOC002520`/`NAV02000x`. It follows the object that triggered the stop (the last hit before the
+     EMC at the strategy's `barrier_y`, which is unsigned) back to its first point, and looks back
+     10 min for the live bbox and the rack size (`load info rack type: PA, length: 1.34, width: 1.09`),
+     which are logged when the move starts.
 5. **CE mode limits:** when `ce_type: true` (`IS_CE_ROBOT: true`), check `*_ce` parameters in
    `params-v9.json` (e.g. `/hardware/basic.loaded_max_speed_ce = 1.2` vs non-CE `1.0`).
 6. **Hard-stop skid & evidence loss:**
@@ -61,3 +70,23 @@ multiple `MOC002520` events on `10.0.2.131` and `10.0.2.143`:
    - If the robot is taken offline during the fault, `pm2_agent` re-sends `report_fault MOC002520`
      with `at=(?)` and a longer duration, creating a duplicate VOS Error History entry for the same
      stop.
+8. **Load hit above the lidar plane, then the robot's own rack leg stops it** (lift robots;
+   `case_2026-11-28_MOC002520_rack_shift.md`). The front lidar scans one plane (z = 0.197 m on M100)
+   and only ahead of the zone's near edge (x >= 0.72 m), so a rack or its load can scrape a guardrail,
+   rack or station frame at the side or above without any obstacle warning. Signs, in order:
+   - **Wheel current imbalance while driving straight**: one wheel at >= 4x the other and >= 8 A more
+     for >= 3 samples (10.0.2.119: right 12-16 A vs left 1-3 A while decelerating). report.py finds it;
+     `axis.py <dump> <t-2s> +3 --axis wheel` shows it. Normal: a loaded robot can draw 10-13 A vs 4-6 A
+     while accelerating with an off-centre load. Also `JumpIdle_InstantCheck [tray_rotate]` (the rack
+     pushed on the tray) and mcu_logger `gOmega` against `set_omega`.
+   - **The obstacle moves with the robot**: the hit appears at the zone's near edge (x ~ 0.72 m) at
+     about the rack's half width (y ~ 0.28-0.55 m) and keeps its `x` while the robot drives (a fixed
+     object would get closer by the distance driven) and while it stands: the rack turned on the tray
+     and its own leg entered the zone. Not a person, not a static obstacle.
+   - **Up-camera frames** (`camera_server_ipu/up_image_jpg`, listed by report.py): the rack code
+     centred before, off-centre / at an angle / not decoded after `TrayPutDown`.
+   - **Compare with the good passes**: `actions.py <dump> --path <line_code>` lists every pass over the
+     segment (stopped short, lateral offset, wheel ratio, errors).
+   - Margins: rack half width (from `load info rack type`) vs bbox half width; 0.545 vs 0.575 m left
+     30 mm on 10.0.2.119. On site: scrape marks on the rack and the guardrail, their height, load
+     sticking out after a workstation, guardrails leaning into the lane.

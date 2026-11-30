@@ -10,103 +10,397 @@ The dumps are looked up by folder name in --library (default: the Robot Log Anal
 check fails. Run it after changing a script, and add a check for each new finding a script
 should keep producing. About 30-60 s.
 """
+
 import os
 import sys
 
 sys.dont_write_bytecode = True  # keep the skill folder free of __pycache__
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves this folder off sys.path
+sys.path.insert(
+    0, os.path.dirname(os.path.abspath(__file__))
+)  # python -I leaves this folder off sys.path
 
 import argparse
 import concurrent.futures
 import re
 import subprocess
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # case -> dump folder names (first one found in the library is used)
 DUMPS = {
-    "ref": ["172.25.40.133_261122112400", "172.25.40.133_261122112500"],  # MOC002301 arc turn (M5)
-    "c56": ["172.25.40.165_261123132022"],                                # QSH000007 bin take (C56)
-    "m5": ["172.25.40.149_261117064500"],                                 # MOC002102 CE loop + homing (M5)
-    "m100_143": ["10.0.2.143_261127114700"],                              # silent stall: MoveL 5093-5096 never started (M100)
-    "m100_131": ["10.0.2.131_261128092933"],                              # silent stall: stuck at 98.07% + no link drop (M100)
-    "m100_154": ["10.0.2.154_261128093620"],                              # MOC002520 obstacle EMC dynamic side-entry (M100)
+    "ref": [
+        "172.25.40.133_261122112400",
+        "172.25.40.133_261122112500",
+    ],  # MOC002301 arc turn (M5)
+    "c56": ["172.25.40.165_261123132022"],  # QSH000007 bin take (C56)
+    "m5": ["172.25.40.149_261117064500"],  # MOC002102 CE loop + homing (M5)
+    "m100_143": [
+        "10.0.2.143_261127114700"
+    ],  # silent stall: MoveL 5093-5096 never started (M100)
+    "m100_131": [
+        "10.0.2.131_261128092933"
+    ],  # silent stall: stuck at 98.07% + no link drop (M100)
+    "m100_154": [
+        "10.0.2.154_261128093620"
+    ],  # MOC002520 obstacle EMC dynamic side-entry (M100)
+    "m100_111": [
+        "10.0.2.111_261130091920"
+    ],  # MOC002521 bumper edge stuck pressed, 4 power cycles (M100)
+    "m100_119": [
+        "10.0.2.119_261128101833"
+    ],  # MOC002520 by the robot's own rack after a guardrail hit (M100)
 }
 
-# (case, script, args, [regexes that must all appear in stdout; "stderr:<regex>" checks stderr])
+# (case, script, args, [regexes that must all appear in stdout; "stderr:<regex>" checks stderr; "!<regex>"
+#  must NOT appear]). "{tmp}" in args becomes a fresh temporary folder.
 CHECKS = [
-    ("ref", "report.py", ["--no-errors"], [r"MOC002301", r"ENDS on point 10657 which has NO code value",
-                                           r"Pe position too low", r"dis_barcode .* reached 4\.37 m", r"Code 6318 WAS read before"]),
-    ("ref", "qr.py", ["6316", "6317", "6318"], [r"=== barcode 6318\nvision_record reads: 4"]),
-    ("ref", "mcu.py", ["11:24:05", "11:24:07", "--every", "5"], [r"PushError .*0x2301", r"Pe position too low"]),
+    (
+        "ref",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"MOC002301",
+            r"ENDS on point 10657 which has NO code value",
+            r"Pe position too low",
+            r"dis_barcode .* reached 4\.37 m",
+            r"Code 6318 WAS read before",
+        ],
+    ),
+    (
+        "ref",
+        "qr.py",
+        ["6316", "6317", "6318"],
+        [r"=== barcode 6318\nvision_record reads: 4"],
+    ),
+    (
+        "ref",
+        "mcu.py",
+        ["11:24:05", "11:24:07", "--every", "5"],
+        [r"PushError .*0x2301", r"Pe position too low"],
+    ),
     ("ref", "window.py", ["11:24:03", "+6", "--new"], [r"add error:MOC002301"]),
     ("ref", "stall.py", [], [r"No silent stalls"]),
-
     ("c56", "report.py", ["--no-errors"], [r"QSH000007"]),
-    ("c56", "actions.py", [], [r"FAILED\s+WorkbinArmTake\s+NfhFwpVjmo9FTpeZ_y-_J\s+err QSH000007.*arm_stretch margin 3 mm",
-                               r"no arm_stretch axis_stop", r"arm_stretch axis_stop in 77/77"]),
-    ("c56", "bt.py", ["13:16:11.8", "13:16:32"], [r"CheckCanSignal\s+FAILURE\s+x855 until 13:16:30\.825",
-                                                  r"ExecSubTree subtree \[WorkbinArmTake\] status: \[FAILURE\]"]),
+    (
+        "c56",
+        "actions.py",
+        [],
+        [
+            r"FAILED\s+WorkbinArmTake\s+NfhFwpVjmo9FTpeZ_y-_J\s+err QSH000007.*arm_stretch margin 3 mm",
+            r"no arm_stretch axis_stop",
+            r"arm_stretch axis_stop in 77/77",
+        ],
+    ),
+    (
+        "c56",
+        "bt.py",
+        ["13:16:11.8", "13:16:32"],
+        [
+            r"CheckCanSignal\s+FAILURE\s+x855 until 13:16:30\.825",
+            r"ExecSubTree subtree \[WorkbinArmTake\] status: \[FAILURE\]",
+        ],
+    ),
     ("c56", "signals.py", ["13:16:11.8", "+20"], [r"clamp_beam_sensor_state\s+0 -> 1"]),
-    ("c56", "axis.py", ["13:16:15.5", "13:16:32"], [r"# arm_stretch: .*pos -0\.0021 -> 0\.8782", r"io arm_stretch_zero 1 -> 0"]),
-    ("c56", "window.py", ["13:16:15", "13:16:32", "--new"], [r"event name: ArmTakeFailed", r"report_error_code:QSH000007"]),
-    ("c56", "params.py", ["axis", "arm_stretch"], [r"current_threshold 35 A", r"homeSensor: arm_stretch_zero"]),
-    ("c56", "errors.py", ["--module", "nav_default"], [r"chassis spline move dis.*noise"]),
-
+    (
+        "c56",
+        "axis.py",
+        ["13:16:15.5", "13:16:32"],
+        [r"# arm_stretch: .*pos -0\.0021 -> 0\.8782", r"io arm_stretch_zero 1 -> 0"],
+    ),
+    (
+        "c56",
+        "window.py",
+        ["13:16:15", "13:16:32", "--new"],
+        [r"event name: ArmTakeFailed", r"report_error_code:QSH000007"],
+    ),
+    (
+        "c56",
+        "params.py",
+        ["axis", "arm_stretch"],
+        [r"current_threshold 35 A", r"homeSensor: arm_stretch_zero"],
+    ),
+    (
+        "c56",
+        "errors.py",
+        ["--module", "nav_default"],
+        [r"chassis spline move dis.*noise"],
+    ),
     ("m5", "report.py", ["--no-errors"], [r"NAV050084", r"MOC002102"]),
-    ("m5", "errors.py", ["--module", "nav_qcan"], [r"stderr:damaged file, read up to the damage: .*nav_qcan_2026-11-05_225938\.gz",
-                                                  r"front_panel_version.*noise"]),
-    ("m5", "window.py", ["2026-11-17 05:39:53", "+3", "--new"], [r"CE_BTN_4_INACT InActive", r"add error:MOC002102"]),
-    ("m5", "signals.py", ["2026-11-17 06:50:27", "+12"], [r"wait io tray_lift_limit\s+0 \(first seen\)",
-                                                          r"io\s+tray_lift_limit\s+0 -> 1", r"TrayZeroPositionAct\s+Active"]),
-    ("m5", "bt.py", ["2026-11-17 06:50:27", "+4"], [r"AxisHome\s+FAILURE\s+took 0\.95 s", r"IsTrayHome\s+FAILURE"]),
-    ("m5", "axis.py", ["2026-11-17 06:50:28.5", "+10"], [r"I\s+15\.98 A .*peak current", r"tray_lift errors: 0x2102 \(MOC002102\)",
-                                                         r"io tray_lift_limit 0 -> 1"]),
-    ("m5", "axis.py", ["2026-11-17 06:30:00", "+1", "--axis", "wheel"], [r"left_wheel .*rpm\s+734\.0/\s+0\.0 .*drv -1"]),
-    ("m5", "axis.py", ["2026-11-17 06:50:29.5", "+0.6", "--source", "mcu", "--axis", "tray_lift"], [r"I\s+16\.00 A"]),
-    ("m5", "params.py", ["signal", "tray_lift_limit"], [r"frame 2, byte 5, mask 64 \(0x40\)", r"homeSensor of axis tray_lift"]),
-    ("m5", "params.py", ["signal", "CE_BTN_5"], [r"reg 17, mask 32 \(0x20\)", r"script onCE_BTN_5_INACT"]),
-    ("m5", "params.py", ["show", "/system/nav/basic.axis.tray_lift.home_velocity"], [r"^0\.02$"]),
-    ("m5", "actions.py", ["--no-axes"], [r"FAILED\s+Newadsorption\s+\S+\s+err QSH000008"]),
-    ("m5", "mcu.py", ["2026-11-17 06:30:00", "+0.3", "--every", "50"], [r"x=1701\.\d+ y=3002\.\d+"]),
+    (
+        "m5",
+        "errors.py",
+        ["--module", "nav_qcan"],
+        [
+            r"stderr:damaged file, read up to the damage: .*nav_qcan_2026-11-05_225938\.gz",
+            r"front_panel_version.*noise",
+        ],
+    ),
+    (
+        "m5",
+        "window.py",
+        ["2026-11-17 05:39:53", "+3", "--new"],
+        [r"CE_BTN_4_INACT InActive", r"add error:MOC002102"],
+    ),
+    (
+        "m5",
+        "signals.py",
+        ["2026-11-17 06:50:27", "+12"],
+        [
+            r"wait io tray_lift_limit\s+0 \(first seen\)",
+            r"io\s+tray_lift_limit\s+0 -> 1",
+            r"TrayZeroPositionAct\s+Active",
+        ],
+    ),
+    (
+        "m5",
+        "bt.py",
+        ["2026-11-17 06:50:27", "+4"],
+        [r"AxisHome\s+FAILURE\s+took 0\.95 s", r"IsTrayHome\s+FAILURE"],
+    ),
+    (
+        "m5",
+        "axis.py",
+        ["2026-11-17 06:50:28.5", "+10"],
+        [
+            r"I\s+15\.98 A .*peak current",
+            r"tray_lift errors: 0x2102 \(MOC002102\)",
+            r"io tray_lift_limit 0 -> 1",
+        ],
+    ),
+    (
+        "m5",
+        "axis.py",
+        ["2026-11-17 06:30:00", "+1", "--axis", "wheel"],
+        [r"left_wheel .*rpm\s+734\.0/\s+0\.0 .*drv -1"],
+    ),
+    (
+        "m5",
+        "axis.py",
+        ["2026-11-17 06:50:29.5", "+0.6", "--source", "mcu", "--axis", "tray_lift"],
+        [r"I\s+16\.00 A"],
+    ),
+    (
+        "m5",
+        "params.py",
+        ["signal", "tray_lift_limit"],
+        [r"frame 2, byte 5, mask 64 \(0x40\)", r"homeSensor of axis tray_lift"],
+    ),
+    (
+        "m5",
+        "params.py",
+        ["signal", "CE_BTN_5"],
+        [r"reg 17, mask 32 \(0x20\)", r"script onCE_BTN_5_INACT"],
+    ),
+    (
+        "m5",
+        "params.py",
+        ["show", "/system/nav/basic.axis.tray_lift.home_velocity"],
+        [r"^0\.02$"],
+    ),
+    (
+        "m5",
+        "actions.py",
+        ["--no-axes"],
+        [r"FAILED\s+Newadsorption\s+\S+\s+err QSH000008"],
+    ),
+    (
+        "m5",
+        "mcu.py",
+        ["2026-11-17 06:30:00", "+0.3", "--every", "50"],
+        [r"x=1701\.\d+ y=3002\.\d+"],
+    ),
     ("m5", "online.py", [], [r"_close_socket_clean"]),
-
-    ("m100_143", "stall.py", [], [r"Silent stall 1: 2026-11-27 11:34:55 .* standing 1261 s",
-                                  r"PowerSwitch InActive at 11:55:59\.469, then cancelled \(CancelAction\) at 11:55:59\.883",
-                                  r"MoveL id 5093", r"MoveL id 5096"]),
-    ("m100_143", "report.py", ["--no-errors"], [r"Asked for \(outer folder\): 2026-11-27 11:47:00",
-                                                r"\| STALL \| err \| Silent stall: standing 1261 s",
-                                                r"### Silent stalls \(no error code\)",
-                                                r"decode events: success 141785, failed 104595.*insufficient contrast 11054",
-                                                r"attachment reference code"]),
-    ("m100_143", "online.py", [], [r"15 RCS socket drop\(s\) \(_close_socket_clean\) and 16 recv-null reconnect\(s\)",
-                                   r"2026-11-27 11:55:28\s+utils\s+QS request: unregister"]),
+    (
+        "m100_143",
+        "stall.py",
+        [],
+        [
+            r"Silent stall 1: 2026-11-27 11:34:55 .* standing 1261 s",
+            r"PowerSwitch InActive at 11:55:59\.469, then cancelled \(CancelAction\) at 11:55:59\.883",
+            r"MoveL id 5093",
+            r"MoveL id 5096",
+        ],
+    ),
+    (
+        "m100_143",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"Asked for \(outer folder\): 2026-11-27 11:47:00",
+            r"\| STALL \| err \| Silent stall: standing 1261 s",
+            r"### Silent stalls \(no error code\)",
+            r"decode events: success 141785, failed 104595.*insufficient contrast 11054",
+            r"attachment reference code",
+        ],
+    ),
+    # the 04:38-04:53 reconnects came after a reboot, before the robot registered: idle-socket recycles, not drops
+    (
+        "m100_143",
+        "online.py",
+        [],
+        [
+            r"Verdict: 0 RCS socket drops in logs.*Not counted: 15 socket close\(s\) and 16 recv-null",
+            r"2026-11-27 11:55:28\s+utils\s+QS request: unregister",
+        ],
+    ),
     ("m100_143", "qr.py", ["8325"], [r"conf 0 offset \(.*mm.*camera offset"]),
-
-    ("m100_131", "stall.py", [], [r"Silent stall 1: 2026-11-28 07:21:04 .* standing 479 s",
-                                  r"cancelled \(CancelAction\) at 07:29:04\.118",
-                                  r"path 16438 move x23895", r"cmd_cmpl_pct=0\.980739"]),
-    ("m100_131", "report.py", ["--no-errors"], [r"Asked for \(outer folder\): 2026-11-28 09:29:33",
-                                                r"Large unrotated log files \(> 200 MB\): `camera_server_ipu/err/camera_server_err` \(809 MB\)",
-                                                r"\| STALL \| err \| Silent stall: standing 479 s",
-                                                r"decode events: success 0, failed 10464.*E-level log only"]),
-    ("m100_131", "online.py", [], [r"0 RCS socket drops in logs",
-                                   r"ethUSB0\s+\(10\.0\.2\.131\)\s+RX pkt=\d+\s+err=0\s+drop=0"]),
-    ("m100_131", "timeline.py", ["07:19:00", "07:21:10", "--step", "2.0"], [r"nav_info bar_code stayed fixed at 387 while the robot moved 50\.\d m"]),
-
+    (
+        "m100_131",
+        "stall.py",
+        [],
+        [
+            r"Silent stall 1: 2026-11-28 07:21:04 .* standing 479 s",
+            r"cancelled \(CancelAction\) at 07:29:04\.118",
+            r"path 16438 move x23895",
+            r"cmd_cmpl_pct=0\.980739",
+        ],
+    ),
+    (
+        "m100_131",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"Asked for \(outer folder\): 2026-11-28 09:29:33",
+            r"Large unrotated log files \(> 200 MB\): `camera_server_ipu/err/camera_server_err` \(809 MB\)",
+            r"\| STALL \| err \| Silent stall: standing 479 s",
+            r"decode events: success 0, failed 10464.*E-level log only",
+        ],
+    ),
+    (
+        "m100_131",
+        "online.py",
+        [],
+        [
+            r"0 RCS socket drops in logs",
+            r"ethUSB0\s+\(10\.0\.2\.131\)\s+RX pkt=\d+\s+err=0\s+drop=0",
+        ],
+    ),
+    (
+        "m100_131",
+        "timeline.py",
+        ["07:19:00", "07:21:10", "--step", "2.0"],
+        [r"nav_info bar_code stayed fixed at 387 while the robot moved 50\.\d m"],
+    ),
     ("m100_154", "stall.py", [], [r"No silent stalls"]),
-    ("m100_154", "report.py", ["--no-errors"], [r"\| fusion_server \| 2026-11-28 09:21:20 \| .* \| 52\.1 \|",
-                                                r"start emc stop at 09:34:31\.168: cur_speed=1\.04 m/s, agv_2_barrer_dis=0\.35 m, soft_dis=1\.55 m",
-                                                r"Live obstacle bbox before fault: x=\[0\.72, 6\.72\] m",
-                                                r"entered from the side \(dynamic object\)",
-                                                r"While stopped, Found Barrier moved",
-                                                r"EMC flush throttled",
-                                                r"OBSEMC_NEED_RESET_LOCATION",
-                                                r"CheckBarcodeMode=-",
-                                                r"decode events: success 83209, failed 46549.*insufficient contrast 6915"]),
-    ("m100_154", "online.py", [], [r"0 RCS socket drops in logs", r"VOS command: TrayPutDown"]),
-    ("m100_154", "errors.py", ["--module", "fusion_server"], [r"Barcode error: barcode not in map, status=N.*noise"]),
+    (
+        "m100_154",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"\| fusion_server \| 2026-11-28 09:21:20 \| .* \| 52\.1 \|",
+            r"start emc stop at 09:34:31\.168: cur_speed=1\.04 m/s, agv_2_barrer_dis=0\.35 m, soft_dis=1\.55 m",
+            r"Live obstacle bbox before fault: x=\[0\.72, 6\.72\] m",
+            r"First obstacle hit at x=1\.44 m, y=-0\.57 m .* entered from the side \(dynamic object\)",
+            r"!kept its place in the robot frame",
+            r"While stopped, Found Barrier moved",
+            r"EMC flush throttled",
+            r"OBSEMC_NEED_RESET_LOCATION",
+            r"CheckBarcodeMode=-",
+            r"decode events: success 83209, failed 46549.*insufficient contrast 6915",
+        ],
+    ),
+    (
+        "m100_154",
+        "online.py",
+        [],
+        [r"0 RCS socket drops in logs", r"VOS command: TrayPutDown"],
+    ),
+    (
+        "m100_154",
+        "errors.py",
+        ["--module", "fusion_server"],
+        [r"Barcode error: barcode not in map, status=N.*noise"],
+    ),
+    (
+        "m100_111",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"\*\*MOC002521 still active\*\* .*present since 2026-11-30 06:05:30 .*through 4 power cycles",
+            r"shows it ending at 08:45:01\.143: that is when the RCS heartbeat stopped",
+            r"Inputs still active .*C14_6Act since 06:05:32\.297, EdgeTouched since 06:05:47\.637\.",
+            r"MCU IO bits at .*bbc=1, estop=0, fbc=1",
+            r"Power-offs in the last 24 h .*: 5: ",
+            r"Registered with the RCS at the end: no, offline",
+            r"edge was pressed at 06:04:35\.257 while driving at 0\.72 m/s",
+            r"edge was pressed at 06:05:29\.503 while the robot stood still",
+            r"!PowerSwitchAct since",
+        ],
+    ),
+    (
+        "m100_111",
+        "online.py",
+        [],
+        [
+            r"Verdict: 0 RCS socket drops.*Not counted: 23 socket close\(s\) and 24 recv-null",
+            r"Registered with the RCS at the end of the logs: no \(offline\)",
+        ],
+    ),
+    (
+        "m100_111",
+        "actions.py",
+        ["--path", "^1546_1547$"],
+        [
+            r"11-29 13:42:02\.916\s+1546_1547\s+PA\s+4\.7 s\s+100%",
+            r"06:04:33\.536\s+1546_1547 .*NAV060064; MOC002521; stopped 0\.53 m short",
+        ],
+    ),
+    (
+        "m100_111",
+        "params.py",
+        ["code", "NAV060064|NAV060065"],
+        [r"== NAV060064 .*\n.*Touch edge abnormality", r"== NAV060065"],
+    ),
+    (
+        "m100_119",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"Deep-dives for 6 of 13 err-level episodes \(the latest",
+            r"### MOC002520 Emergency stop at 2026-11-28 10:16:25",
+            r"load: rack PA 1\.34 x 1\.09 m",
+            r"obstacle at x=0\.72 m, y=\+0\.27 m kept its place in the robot frame .* drove 0\.2\d m",
+            r"Wheel current imbalance while driving straight .*: right wheel 12\.\d-16\.\d A vs left",
+            r"Up-camera \(rack QR\) frames before and after",
+            r"before: 2026-11-28 10:11:52 st=2 id=570",
+            r"No active error codes",
+            r"!entered from the side",
+        ],
+    ),
+    (
+        "m100_119",
+        "report.py",
+        ["--no-errors", "--at", "07:21:36", "--out", "{tmp}/nested/r.md"],
+        [r"Report written to .*nested.r\.md"],
+    ),
+    (
+        "m100_119",
+        "actions.py",
+        ["--path", "^1550_1551$"],
+        [
+            r"09:35:08\.073\s+1550_1551\s+PA\s+4\.5 s\s+100%",
+            r"10:16:23\.361\s+1550_1551 .*MOC002520.*stopped 0\.40 m short.*one wheel \d+x the other",
+        ],
+    ),
+    (
+        "m100_119",
+        "window.py",
+        [
+            "10:04:08.640",
+            "+0.01",
+            "--module",
+            "mcu_logger",
+            "--keep",
+            "0",
+            "--width",
+            "0",
+            "--all",
+            "--noise",
+        ],
+        [r"location raw data,t.1795878248", "!\x00"],
+    ),
 ]
 
 
@@ -147,9 +441,14 @@ def find_dump(libraries, names):
 
 def run(check, dump, verbose):
     case, script, args, expects = check
-    cmd = [sys.executable, "-I", os.path.join(HERE, script), dump] + args
-    t0 = time.time()
-    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    with tempfile.TemporaryDirectory() as tmp:
+        cmd = [sys.executable, "-I", os.path.join(HERE, script), dump] + [
+            x.replace("{tmp}", tmp) for x in args
+        ]
+        t0 = time.time()
+        p = subprocess.run(
+            cmd, capture_output=True, text=True, encoding="utf-8", errors="replace"
+        )
     problems = []
     if p.returncode != 0:
         problems.append("exit code %d" % p.returncode)
@@ -157,22 +456,42 @@ def run(check, dump, verbose):
         problems.append("traceback: " + p.stderr.strip().splitlines()[-1][:200])
     for rx in expects:
         text = p.stdout
-        if rx.startswith("stderr:"):  # expectation on the warnings instead of the output
-            rx, text = rx[len("stderr:"):], p.stderr
+        if rx.startswith(
+            "stderr:"
+        ):  # expectation on the warnings instead of the output
+            rx, text = rx[len("stderr:") :], p.stderr
+        if rx.startswith("!"):  # must not appear
+            m = re.search(rx[1:], text, re.M)
+            if m:
+                problems.append(
+                    "unexpected /%s/: %s"
+                    % (
+                        rx[1:].replace("\x00", "\\x00"),
+                        text[m.start() : m.start() + 80].replace("\x00", "\\x00"),
+                    )
+                )
+            continue
         m = re.search(rx, text, re.M)
         if not m:
             problems.append("missing /%s/" % rx)
         elif verbose:
-            line = text[text.rfind("\n", 0, m.start()) + 1:].split("\n", 1)[0]
+            line = text[text.rfind("\n", 0, m.start()) + 1 :].split("\n", 1)[0]
             print("    %s %s: %s" % (case, script, line[:160]))
     return check, cmd, problems, time.time() - t0
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--library", help="folder holding the dumps (by folder name; default: library + libraries/*)")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--library",
+        help="folder holding the dumps (by folder name; default: library + libraries/*)",
+    )
     ap.add_argument("--only", help="comma list of cases: " + ",".join(DUMPS))
-    ap.add_argument("-v", "--verbose", action="store_true", help="print the matching lines")
+    ap.add_argument(
+        "-v", "--verbose", action="store_true", help="print the matching lines"
+    )
     args = ap.parse_args()
     libs = [args.library] if args.library else default_libraries()
     libs = [p for p in libs if p and os.path.isdir(p)]
@@ -182,11 +501,21 @@ def main():
     dumps = {c: find_dump(libs, names) for c, names in DUMPS.items() if c in only}
     todo = [c for c in CHECKS if dumps.get(c[0])]
     skipped = sorted({c for c in only if not dumps.get(c)})
-    print("selftest: %d checks on %s%s" % (len(todo), ", ".join("%s=%s" % (c, os.path.basename(p)) for c, p in dumps.items() if p),
-                                           "; skipped (dump not found): " + ", ".join(skipped) if skipped else ""))
+    print(
+        "selftest: %d checks on %s%s"
+        % (
+            len(todo),
+            ", ".join(
+                "%s=%s" % (c, os.path.basename(p)) for c, p in dumps.items() if p
+            ),
+            "; skipped (dump not found): " + ", ".join(skipped) if skipped else "",
+        )
+    )
     t0 = time.time()
     failed = 0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 4)) as ex:
+    with concurrent.futures.ThreadPoolExecutor(
+        max_workers=min(8, os.cpu_count() or 4)
+    ) as ex:
         futs = [ex.submit(run, c, dumps[c[0]], args.verbose) for c in todo]
         for f in concurrent.futures.as_completed(futs):
             (case, script, sargs, _), cmd, problems, secs = f.result()
@@ -196,10 +525,16 @@ def main():
                 print("FAIL %s (%.0f s)" % (label, secs))
                 for pr in problems:
                     print("     " + pr)
-                print("     rerun: python -I %s" % " ".join('"%s"' % x if " " in x else x for x in cmd[2:]))
+                print(
+                    "     rerun: python -I %s"
+                    % " ".join('"%s"' % x if " " in x else x for x in cmd[2:])
+                )
             else:
                 print("ok   %s (%.0f s)" % (label, secs))
-    print("%d passed, %d failed, %d case(s) skipped (%.0f s)" % (len(todo) - failed, failed, len(skipped), time.time() - t0))
+    print(
+        "%d passed, %d failed, %d case(s) skipped (%.0f s)"
+        % (len(todo) - failed, failed, len(skipped), time.time() - t0)
+    )
     sys.exit(1 if failed else 0)
 
 

@@ -1,8 +1,8 @@
 ---
 name: robot-log-diagnosis
-description: Diagnose Quicktron AGV/AMR robot log dumps - folders named like 172.25.40.133_261122112500 that contain nav_client/, nav_process/, mcu_logger/, camera_server_ipu/, fusion_server/ and params-v9.json. Use whenever the user asks to investigate, triage or review robot logs, find the root cause of a robot stop or fault code (MOC/NAV/CAM/QSH/UWB/OBS, e.g. MOC002301 low positioning confidence, NAV020003 obstacle), lost localization, QR/barcode read problems, obstacle stops, failed arm/lift/tray actions (QSH000007, QSH000008, NAV050084), motor driver or power loss (MOC0021xx/0022xx), manual recovery, or to write an incident report from such logs.
+description: Diagnose Quicktron AGV/AMR robot log dumps - folders named like 172.25.40.133_261122112500 that contain nav_client/, nav_process/, mcu_logger/, camera_server_ipu/, fusion_server/ and params-v9.json. Use whenever the user asks to investigate, triage or review robot logs, find the root cause of a robot stop or fault code (MOC/NAV/CAM/QSH/UWB/OBS, e.g. MOC002301 low positioning confidence, NAV020003 obstacle), lost localization, QR/barcode read problems, obstacle stops, bumper / safety edge stops that will not reset (MOC002521, NAV060064), failed arm/lift/tray actions (QSH000007, QSH000008, NAV050084), motor driver or power loss (MOC0021xx/0022xx), manual recovery, or to write an incident report from such logs.
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Quicktron AGV log diagnosis
@@ -26,7 +26,7 @@ a read-only snapshot: suggest, do not edit it.
 
 ```bash
 S=<this skill's folder>/scripts      # e.g. .claude/skills/robot-log-diagnosis/scripts
-python -I $S/report.py   "<dump>" --out "<scratch>/agv_report.md"   # start here; ~20-60 s, --no-errors = faster
+python -I $S/report.py   "<dump>" --out "<scratch>/agv_report.md"   # start here; ~20-60 s, --no-errors = faster, --at 10:16:25 = that episode
 python -I $S/stall.py    "<dump>" [start end] [--min 60]            # silent stalls: standing still while action runs (no error code)
 python -I $S/online.py   "<dump>" [start end] [--gaps]              # offline/online history: operator QS vs RCS socket drops + ifconfig
 python -I $S/window.py   "<dump>" 11:23:55 +15 --new                # all modules merged in time order; --new = only what changed
@@ -35,6 +35,7 @@ python -I $S/bt.py       "<dump>" 13:16:11 13:16:32                 # behaviour-
 python -I $S/axis.py     "<dump>" 13:16:15 +17 [--source mcu]       # axis position, rpm, current over time + IO bits, errors
 python -I $S/signals.py  "<dump>" 13:16:11 +20 [--name 'clamp|CE_']  # every input/sensor/state flag that changed, all sources
 python -I $S/actions.py  "<dump>" [--name WorkbinArmTake]           # every action: result, duration, targets; failed/unusual runs
+python -I $S/actions.py  "<dump>" --path 1550_1551                  # every pass over a path segment: how far, offset, wheel currents, errors
 python -I $S/timeline.py "<dump>" 11:24:00 11:24:10 --step 0.2       # nav_info snapshots (QR, conf, speed, errors)
 python -I $S/qr.py       "<dump>" 6316 6317 6318                    # history of codes: past reads, camera events, frames
 python -I $S/images.py   "<dump>" 11:24:04 11:24:07                 # camera frames in a window (open with Read)
@@ -55,9 +56,14 @@ stderr; `report.py` lists them under Data coverage.
 
 1. **Run `report.py`** and read it top to bottom. It gives: robot/versions, a data-coverage table
    (what time span each log actually covers; many modules are often empty), the fault inventory
-   with vendor description + solution, an automated deep-dive per `err`-level episode, QR/camera
-   health, and per-module error patterns with known noise tagged.
-2. **Pick the primary fault**: the first `err`-level episode is usually the cause; `warn` codes
+   with vendor description + solution, the **state at the end of the logs** (codes still active and
+   since when, through how many power cycles and ResetErrors, inputs still pressed, MCU IO bits,
+   online or not), an automated deep-dive per `err`-level episode (the latest ones, nearest the
+   collection, plus every code still active; `--at HH:MM:SS` for others), QR/camera health, and
+   per-module error patterns with known noise tagged. The inventory comes from the RCS heartbeat,
+   which stops while the robot is offline or off: a fault that never cleared can look short there.
+2. **Pick the primary fault**: usually the incident that made someone pull the logs, near the
+   collection time; in it the first `err`-level episode is usually the cause; `warn` codes
    right before it (e.g. NAV020003 obstacle) are context, and codes after it are often
    consequences of recovery. Check the coverage table: if the fault is outside a log's span,
    say so rather than guessing (MCU log ~15-30 min, nav_info current hour, camera ~2 h, images
@@ -85,13 +91,16 @@ stderr; `report.py` lists them under Data coverage.
    failures, and flags runs that differ from the successful ones (e.g. a take whose arm stretch
    was never stopped by the clamp-beam `axis_stop`, margin 3 mm vs typically 23 mm);
    `actions.py <dump> --name <action>` lists every run with its parameters, targets and axis
-   numbers. Then run `bt.py`/`axis.py` on a good run as well and compare step by step.
+   numbers. Then run `bt.py`/`axis.py` on a good run as well and compare step by step. For a
+   stop while driving, `actions.py <dump> --path <line_code>` lists every pass over that segment
+   (the line_code is in the ChassisMove params, e.g. `1550_1551`).
 4. **Check the configuration** with `params.py` instead of reading params-v9.json by hand:
    `code` (vendor text, solution, which scripts raise it), `signal` (which CAN register or MCU
    IO bit an input is, which axis uses it as a home/limit sensor, which Lua script runs when it
    changes), `axis` (driver CAN ids, current limit, sensors, speeds), `script`, `find`, `show`.
 5. **Look at evidence, not just flags.** Open the down-camera frames listed in the report with
-   the Read tool (`.webp` works). Check history (`qr.py`) before blaming hardware or floor codes.
+   the Read tool (`.webp` and `.jpg` work), and on lift robots the up-camera (rack) frames before
+   and after a collision. Check history (`qr.py`) before blaming hardware or floor codes.
 6. **Write the conclusion**: timeline table (local time, UTC offset stated), root cause with
    confidence, the evidence lines (file + time), what is ruled out and why, and concrete on-site
    checks. Say explicitly which interpretations are inferred (e.g. camera status meanings).
@@ -110,7 +119,8 @@ Read the playbook for the fault family before zooming in (they are in `reference
 |---|---|---|
 | silent stall: standing still while action runs, no error code, VOS Error History empty | `playbook_silent_stall.md` | `case_2026-11-27_silent_stall_143.md` (M100, MoveL never started); `case_2026-11-28_silent_stall_131.md` (M100, stuck at 98% + "unstable connection" debunked) |
 | localization lost: MOC002301 low positioning confidence, QR codes not read, drift | `playbook_localization.md` | `case_2026-11-22_MOC002301.md` (M5, arc turn onto a point with no code value) |
-| obstacle stops: NAV020002/3/4/9, M100 MOC002520 obstacle EMC | `playbook_obstacle.md` | (M100 section covers `10.0.2.154` dynamic side-entry MOC002520) |
+| obstacle stops: NAV020002/3/4/9, M100 MOC002520 obstacle EMC (incl. the robot's own rack after a collision above the lidar plane) | `playbook_obstacle.md` | `case_2026-11-28_MOC002520_rack_shift.md` (M100, rack caught a guardrail, its leg stopped the robot); the M100 section covers `10.0.2.154` dynamic side-entry |
+| bumper / safety edge: MOC002521, NAV060064 (C14_6), NAV060065 (C14_5), "edge will not reset" | `playbook_safety_edge.md` | `case_2026-11-30_MOC002521.md` (M100, edge stuck pressed through 4 power cycles) |
 | an arm / lift / tray / homing action failed, often only QSH000007 or QSH000008 (+ NAV05xxxx) | `playbook_upper_structure_action.md` | `case_2026-11-23_QSH000007.md` (C56 bin take, clamp beam never cleared) |
 | motor driver or power: MOC0021xx / MOC0022xx (0x2102, 0x2201, 0x2205, 0x2207) | `playbook_motor_driver_power.md` | `case_2026-11-17_MOC002102.md` (M5 CE loop opened while driving; homing stall) |
 
@@ -122,8 +132,9 @@ Read the playbook for the fault family before zooming in (they are in `reference
 - Motion/driver (other MOCxxxxxx): MCU `LOG_ERROR`, `MotionErrorUpdate`, `DiffChassisModelMC`
   (wheel RPM set vs actual, current), nav_info `chassis.motor_driver_error_status`.
 - RCS/network: run `online.py <dump> [--gaps]` first to separate operator QS offline/online from
-  real RCS socket drops (`_close_socket_clean`, `recv null`), check `ifconfig.log` errors and
-  heartbeat gaps; also HMI `RCSNetworkDelay`, `Online`.
+  real RCS socket drops (`_close_socket_clean`, `recv null` while registered; while offline the idle
+  socket is recycled every ~60 s, which is not a drop), check `ifconfig.log` errors and heartbeat
+  gaps; also HMI `RCSNetworkDelay`, `Online`.
 - Battery: heartbeat `batteryInfo`, HMI `RealPower`, `ChargeState`.
 
 ## Pitfalls (learned the hard way)
@@ -141,6 +152,15 @@ Read the playbook for the fault family before zooming in (they are in `reference
 - On M100: `MOC002520` is an obstacle-triggered EMC stop (not the e-stop button), `MOC002224` at
   `PowerSwitch InActive` is manual power-off, and `ce_button_status=WAIT_RESET` is constant and
   meaningless.
+- A `ResetError` that reports success does not mean the fault cleared: a level-triggered code
+  (MOC002521 bumper) is back within seconds while the cause remains. Count what came back
+  (*State at the end of the logs*). After a reboot `onStartup` clears NAV060064, so only MOC002521
+  shows although C14_6 is still set.
+- While the robot is offline, neither the RCS heartbeat nor VOS Error History records new faults;
+  nav_default does (`errors code changed new errors:[...]`). Power cycles are in nav_default
+  (`roboot [Restart]`), not always in `last_reboot.log`.
+- A module folder does not prove the hardware: `sick_nano` on 10.0.2.111 only logged connection
+  errors while the R2000 did the obstacle detection.
 - Payload timestamps are unix UTC; log prefixes are robot-local (and can differ from VOS display
   time by 1-2 h, as on site `landi`). Outer folder time is requester/ticket time; inner folder time
   is robot collection time. The script detects the robot's offset (`pm2`, `fusion`/`camera` unix
@@ -152,15 +172,17 @@ Read the playbook for the fault family before zooming in (they are in `reference
   `zmq read timeout`, and M100 `status=6` E-level lines, action_monitor `dictionary changed size`,
   system_tcp `Received duplicate messages` (~10 s RCS resend), M100 camera E-level debug lines;
   on C56/M100 also `chassis spline move dis` [error], nav_qcan BMS/temperature timeouts, MCU
-  `JumpIdle_*` and `md disable flag` during resets (all in `KNOWN_NOISE`). The scripts tag or drop
-  these; only care if they change at the fault.
+  `JumpIdle_*` and `md disable flag` during resets, and on M100 the MCU's ~100 Hz
+  `traj-track error happend, errType:0` / `odomAvailability emc stop flag` while any e-stop is
+  active (all in `KNOWN_NOISE`). The scripts tag or drop these; only care if they change at the
+  fault (`JumpIdle` on `tray_rotate` right before an obstacle stop can mean the rack was pushed).
 - Logs rotate fast (and on M100 `camera_server_ipu/err/camera_server_err` can grow > 800 MB without
   rotation). If the user wants images and MCU detail, logs must be pulled within ~5-15 minutes of
   the incident - say so in the report when they are missing.
 
 ## Updates to this skill are always welcome
 
-This skill was built from six incidents (two M5 robots, one C56, and three M100 robots, November
+This skill was built from eight incidents (two M5 robots, one C56, and five M100 robots, November
 2026, two sites), so it will still be incomplete or wrong in places. Suggestions and improvements
 are wanted, to the scripts as much as to the text: fixes, new options or scripts, faster or
 clearer output, better playbooks, corrections.

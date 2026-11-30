@@ -28,11 +28,14 @@ For each stall the script adds what explains it:
 Times are robot-local log time; [start end] limits the search ("HH:MM[:SS]" on the collection
 date, or "YYYY-MM-DD HH:MM:SS"; end may be "+SECONDS").
 """
+
 import os
 import sys
 
 sys.dont_write_bytecode = True  # keep the skill folder free of __pycache__
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves this folder off sys.path
+sys.path.insert(
+    0, os.path.dirname(os.path.abspath(__file__))
+)  # python -I leaves this folder off sys.path
 
 import argparse
 import collections
@@ -44,12 +47,18 @@ from agvcommon import DEFAULT_YEAR, Dump, fmt_dt, fmt_t, iter_window
 ACT = re.compile(r"action_id:([^,\s]+),action_status:(-?\d+)")
 CANCELLED = re.compile(r"Action (\S+) cancelled")
 PWR_OFF = re.compile(r"PowerSwitch InActive")
-NAV_POSE = re.compile(r"pose:\((-?\d+),(-?\d+)\) heading:(-?\d+), id:(\d+),ctl_state:(-?\d+),mcu_state:(-?\d+)")
+NAV_POSE = re.compile(
+    r"pose:\((-?\d+),(-?\d+)\) heading:(-?\d+), id:(\d+),ctl_state:(-?\d+),mcu_state:(-?\d+)"
+)
 OBST = re.compile(r"obstacle avoid status:(-?\d+)")
 NOT_DONE = re.compile(r"path id: ?(\d+), motion:(\w+) has not complete yet")
-CTRL = re.compile(r"x: (-?[\d.]+), y: (-?[\d.]+), h: (-?[\d.]+), v: (-?[\d.]+), omega: (-?[\d.]+), cs: (-?\d+), "
-                  r"mcs\.mt: (-?\d+), mcs\.id: (-?\d+), mcs\.cmd_cmpl_pct: ([\d.]+), ms: (-?\d+)")
-MOVE = re.compile(r"\[ChassisController\] (Move[LR]): start: \[([^\]]*)\], target: \[([^\]]*)\].*?id: (\d+)")
+CTRL = re.compile(
+    r"x: (-?[\d.]+), y: (-?[\d.]+), h: (-?[\d.]+), v: (-?[\d.]+), omega: (-?[\d.]+), cs: (-?\d+), "
+    r"mcs\.mt: (-?\d+), mcs\.id: (-?\d+), mcs\.cmd_cmpl_pct: ([\d.]+), ms: (-?\d+)"
+)
+MOVE = re.compile(
+    r"\[ChassisController\] (Move[LR]): start: \[([^\]]*)\], target: \[([^\]]*)\].*?id: (\d+)"
+)
 PAUSE_START = ("PauseAsync", "Pause(Sync)", "[ChassisController] Start")
 
 STILL_MM = 30
@@ -73,7 +82,10 @@ def find_stalls(d, start=None, end=None, min_s=60.0):
             r = running.pop(m.group(1), None)
             if r and r["best"][0] >= min_s:
                 if last_pwr_off and 0 <= (t - last_pwr_off).total_seconds() <= 5.0:
-                    why = "PowerSwitch InActive at %s, then cancelled (CancelAction) at %s" % (fmt_t(last_pwr_off), fmt_t(t))
+                    why = (
+                        "PowerSwitch InActive at %s, then cancelled (CancelAction) at %s"
+                        % (fmt_t(last_pwr_off), fmt_t(t))
+                    )
                 else:
                     why = "cancelled (CancelAction) at %s" % fmt_t(t)
                 r["end"] = (t, why)
@@ -82,9 +94,17 @@ def find_stalls(d, start=None, end=None, min_s=60.0):
         m = NAV_POSE.search(line)
         if m:
             p = (int(m.group(1)), int(m.group(2)))
-            if still_pose is None or abs(p[0] - still_pose[0]) + abs(p[1] - still_pose[1]) > STILL_MM:
+            if (
+                still_pose is None
+                or abs(p[0] - still_pose[0]) + abs(p[1] - still_pose[1]) > STILL_MM
+            ):
                 still_pose, still_since = p, t
-            nav_state = {"pose": p, "planner_id": m.group(4), "ctl_state": m.group(5), "mcu_state": m.group(6)}
+            nav_state = {
+                "pose": p,
+                "planner_id": m.group(4),
+                "ctl_state": m.group(5),
+                "mcu_state": m.group(6),
+            }
             continue
         m = ACT.search(line)
         if not m:
@@ -96,7 +116,9 @@ def find_stalls(d, start=None, end=None, min_s=60.0):
                 r["end"] = (t, "action status %s at %s" % (status, fmt_t(t)))
                 done.append(r)
             continue
-        r = running.setdefault(act, {"action": act, "since": t, "best": (0.0, None, None)})
+        r = running.setdefault(
+            act, {"action": act, "since": t, "best": (0.0, None, None)}
+        )
         r["last"] = t
         if still_since is not None:
             frm = max(still_since, r["since"])
@@ -106,13 +128,24 @@ def find_stalls(d, start=None, end=None, min_s=60.0):
                 r["nav"] = dict(nav_state or {})
     for r in running.values():
         if r["best"][0] >= min_s:
-            r["end"] = (r["last"], "no status after its last running report at %s (power-off or log end)" % fmt_t(r["last"]))
+            r["end"] = (
+                r["last"],
+                "no status after its last running report at %s (power-off or log end)"
+                % fmt_t(r["last"]),
+            )
             done.append(r)
     stalls = []
     for r in sorted(done, key=lambda r: r["best"][1]):
         secs, frm, to = r["best"]
-        s = {"action": r["action"], "running_since": r["since"], "from": frm, "to": to, "seconds": secs,
-             "ended": r["end"][1], "nav": r.get("nav", {})}
+        s = {
+            "action": r["action"],
+            "running_since": r["since"],
+            "from": frm,
+            "to": to,
+            "seconds": secs,
+            "ended": r["end"][1],
+            "nav": r.get("nav", {}),
+        }
         s.update(_nav_details(d, frm, to))
         s.update(_planner_details(d, frm, to))
         stalls.append(s)
@@ -135,7 +168,12 @@ def _nav_details(d, frm, to):
 
 def _planner_details(d, frm, to):
     files = d.nav("planner_control")
-    out = {"moves_not_started": [], "controller": None, "pause_start": [], "planner_log": bool(files)}
+    out = {
+        "moves_not_started": [],
+        "controller": None,
+        "pause_start": [],
+        "planner_log": bool(files),
+    }
     if not files:
         return out
     accepted = {}
@@ -145,46 +183,93 @@ def _planner_details(d, frm, to):
         if m:
             accepted[int(m.group(4))] = (t, m.group(1), m.group(3))
             continue
-        if any(k in line for k in PAUSE_START) and t <= frm + dt.timedelta(seconds=5) and len(out["pause_start"]) < 10:
+        if (
+            any(k in line for k in PAUSE_START)
+            and t <= frm + dt.timedelta(seconds=5)
+            and len(out["pause_start"]) < 10
+        ):
             msg = line.split("] ", 3)[-1].strip()
             out["pause_start"].append("%s %s" % (fmt_t(t), msg[:150]))
             continue
         m = CTRL.search(line)
         if m:
             mcs_id = int(m.group(8))
-            out["controller"] = "cs=%s ms=%s v=%s mcs.id=%s cmd_cmpl_pct=%s at (%s, %s)" % (
-                m.group(6), m.group(10), m.group(4), m.group(8), m.group(9), m.group(1), m.group(2))
+            out["controller"] = (
+                "cs=%s ms=%s v=%s mcs.id=%s cmd_cmpl_pct=%s at (%s, %s)"
+                % (
+                    m.group(6),
+                    m.group(10),
+                    m.group(4),
+                    m.group(8),
+                    m.group(9),
+                    m.group(1),
+                    m.group(2),
+                )
+            )
             for cid in [c for c in accepted if mcs_id >= c]:
                 del accepted[cid]
-    out["moves_not_started"] = ["%s id %d -> [%s] (accepted %s)" % (k, cid, tgt, fmt_t(t))
-                                for cid, (t, k, tgt) in sorted(accepted.items())]
+    out["moves_not_started"] = [
+        "%s id %d -> [%s] (accepted %s)" % (k, cid, tgt, fmt_t(t))
+        for cid, (t, k, tgt) in sorted(accepted.items())
+    ]
     return out
 
 
 def print_stalls(stalls, w=print, indent=""):
     for i, s in enumerate(stalls, 1):
-        w("%sSilent stall %d: %s -> %s, standing %.0f s while action %s ran (no error code)" % (
-            indent, i, fmt_dt(s["from"]), fmt_t(s["to"]), s["seconds"], s["action"]))
+        w(
+            "%sSilent stall %d: %s -> %s, standing %.0f s while action %s ran (no error code)"
+            % (indent, i, fmt_dt(s["from"]), fmt_t(s["to"]), s["seconds"], s["action"])
+        )
         nav = s["nav"]
         if nav:
-            w("%s  pose (%.3f, %.3f); nav planner path id %s, ctl_state %s, mcu_state %s" % (
-                indent, nav["pose"][0] / 1000, nav["pose"][1] / 1000, nav["planner_id"], nav["ctl_state"], nav["mcu_state"]))
-        w("%s  action running since %s; ended: %s" % (indent, fmt_t(s["running_since"]), s["ended"]))
+            w(
+                "%s  pose (%.3f, %.3f); nav planner path id %s, ctl_state %s, mcu_state %s"
+                % (
+                    indent,
+                    nav["pose"][0] / 1000,
+                    nav["pose"][1] / 1000,
+                    nav["planner_id"],
+                    nav["ctl_state"],
+                    nav["mcu_state"],
+                )
+            )
+        w(
+            "%s  action running since %s; ended: %s"
+            % (indent, fmt_t(s["running_since"]), s["ended"])
+        )
         obs = s["obstacle_status"]
         busy = {k: v for k, v in obs.items() if k != "0"}
-        w("%s  obstacle avoid status while standing: %s%s" % (
-            indent, ", ".join("%s x%d" % kv for kv in sorted(obs.items())) or "not logged",
-            "  <- an obstacle wait, not a silent stall" if busy and sum(busy.values()) >= sum(obs.values()) / 2 else ""))
+        w(
+            "%s  obstacle avoid status while standing: %s%s"
+            % (
+                indent,
+                ", ".join("%s x%d" % kv for kv in sorted(obs.items())) or "not logged",
+                (
+                    "  <- an obstacle wait, not a silent stall"
+                    if busy and sum(busy.values()) >= sum(obs.values()) / 2
+                    else ""
+                ),
+            )
+        )
         if s["not_complete"]:
-            w("%s  nav_default 'has not complete yet': %s" % (
-                indent, ", ".join("%s x%d" % kv for kv in s["not_complete"].items())))
+            w(
+                "%s  nav_default 'has not complete yet': %s"
+                % (indent, ", ".join("%s x%d" % kv for kv in s["not_complete"].items()))
+            )
         if not s["planner_log"]:
             w("%s  planner_control: no log in this dump" % indent)
             continue
         if s["controller"]:
-            w("%s  planner_control last controller state: %s" % (indent, s["controller"]))
+            w(
+                "%s  planner_control last controller state: %s"
+                % (indent, s["controller"])
+            )
         if s["moves_not_started"]:
-            w("%s  moves accepted but never started: %s" % (indent, "; ".join(s["moves_not_started"])))
+            w(
+                "%s  moves accepted but never started: %s"
+                % (indent, "; ".join(s["moves_not_started"]))
+            )
         if s["pause_start"]:
             w("%s  pause / start just before and after it stopped:" % indent)
             for x in s["pause_start"]:
@@ -193,11 +278,18 @@ def print_stalls(stalls, w=print, indent=""):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("dump")
     ap.add_argument("start", nargs="?")
     ap.add_argument("end", nargs="?")
-    ap.add_argument("--min", type=float, default=60.0, help="seconds standing while an action runs (default 60)")
+    ap.add_argument(
+        "--min",
+        type=float,
+        default=60.0,
+        help="seconds standing while an action runs (default 60)",
+    )
     args = ap.parse_args()
     d = Dump(args.dump)
     if d.collected:
@@ -208,7 +300,10 @@ def main():
         sys.exit("no nav_default logs in this dump")
     stalls = find_stalls(d, start, end, args.min)
     if not stalls:
-        print("No silent stalls: no action stayed running while the robot stood still for %.0f s or more." % args.min)
+        print(
+            "No silent stalls: no action stayed running while the robot stood still for %.0f s or more."
+            % args.min
+        )
         return
     print_stalls(stalls)
 

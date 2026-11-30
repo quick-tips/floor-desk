@@ -18,11 +18,14 @@ same action that worked (run bt.py on that window too) before calling it the cau
 --raw prints the transitions themselves (no grouping), consecutive repeats collapsed.
 Times are robot-local log time, "HH:MM:SS[.fff]" (date = collection date) or "YYYY-MM-DD HH:MM:SS".
 """
+
 import os
 import sys
 
 sys.dont_write_bytecode = True  # keep the skill folder free of __pycache__
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves this folder off sys.path
+sys.path.insert(
+    0, os.path.dirname(os.path.abspath(__file__))
+)  # python -I leaves this folder off sys.path
 
 import argparse
 import collections
@@ -33,11 +36,36 @@ import statistics
 from agvcommon import DEFAULT_YEAR, Dump, fmt_t, iter_window
 from window import msg_key, parse_end, render
 
-CONTROL = {"Sequence", "SequenceStar", "ReactiveSequence", "Fallback", "ReactiveFallback", "IfThenElse", "WhileDoElse",
-           "AlwaysSuccess", "AlwaysFailure", "ForceSuccess", "ForceFailure", "Inverter", "Parallel", "ParallelAll",
-           "Switch2", "Switch3", "Switch4", "Switch5", "Switch6", "KeepRunningUntilFailure", "Repeat", "ManualSelector"}
-RX_BT = re.compile(r"node name:\s*(.+?)\s*, previous state:\[(\w+)\], current state:\[(\w+)\]")
-RX_NAV_CTX = re.compile(r"begin process action:|event name:|execute sub tree:|action error|errors code changed|add error:")
+CONTROL = {
+    "Sequence",
+    "SequenceStar",
+    "ReactiveSequence",
+    "Fallback",
+    "ReactiveFallback",
+    "IfThenElse",
+    "WhileDoElse",
+    "AlwaysSuccess",
+    "AlwaysFailure",
+    "ForceSuccess",
+    "ForceFailure",
+    "Inverter",
+    "Parallel",
+    "ParallelAll",
+    "Switch2",
+    "Switch3",
+    "Switch4",
+    "Switch5",
+    "Switch6",
+    "KeepRunningUntilFailure",
+    "Repeat",
+    "ManualSelector",
+}
+RX_BT = re.compile(
+    r"node name:\s*(.+?)\s*, previous state:\[(\w+)\], current state:\[(\w+)\]"
+)
+RX_NAV_CTX = re.compile(
+    r"begin process action:|event name:|execute sub tree:|action error|errors code changed|add error:"
+)
 
 
 def transitions(d, a, b):
@@ -64,7 +92,15 @@ def executions(trans):
             open_.setdefault(node, (t, prev == "IDLE"))
         elif cur in ("SUCCESS", "FAILURE"):
             st = open_.pop(node, None)
-            out.append(Exec(node, st[0] if st else t, t, cur, bool(st and st[1]) or (st is None and prev == "IDLE")))
+            out.append(
+                Exec(
+                    node,
+                    st[0] if st else t,
+                    t,
+                    cur,
+                    bool(st and st[1]) or (st is None and prev == "IDLE"),
+                )
+            )
         elif cur == "IDLE" and prev == "RUNNING":
             st = open_.pop(node, None)
             out.append(Exec(node, st[0] if st else t, t, "HALTED", bool(st and st[1])))
@@ -108,18 +144,45 @@ def run_line(r, nodew):
         span = ((e1.end or e1.start) - e0.start).total_seconds()
         durs = [(e.end - e.start).total_seconds() for e in r if e.end and e.start_known]
         each = statistics.median(durs) if durs else 0
-        note = "x%d until %s (%.1f s)%s" % (n, fmt_t(e1.end or e1.start), span, ", each ~%.2f s" % each if each >= 0.005 else "")
-    return (e0.start, "%s  %-*s %-8s %s" % (fmt_t(e0.start), nodew, e0.node, e0.result, note))
+        note = "x%d until %s (%.1f s)%s" % (
+            n,
+            fmt_t(e1.end or e1.start),
+            span,
+            ", each ~%.2f s" % each if each >= 0.005 else "",
+        )
+    return (
+        e0.start,
+        "%s  %-*s %-8s %s" % (fmt_t(e0.start), nodew, e0.node, e0.result, note),
+    )
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("dump"); ap.add_argument("start"); ap.add_argument("end", help="end time, or +SECONDS after start")
-    ap.add_argument("--node", help="only nodes matching this regex (control-flow nodes included)")
-    ap.add_argument("--all-nodes", action="store_true", help="also show control-flow nodes")
-    ap.add_argument("--raw", action="store_true", help="print transitions instead of executions")
-    ap.add_argument("--max-runs", type=int, default=8, help="most runs shown per node (first and last half)")
-    ap.add_argument("--no-context", action="store_true", help="leave out bt_status/nav_default messages")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("dump")
+    ap.add_argument("start")
+    ap.add_argument("end", help="end time, or +SECONDS after start")
+    ap.add_argument(
+        "--node", help="only nodes matching this regex (control-flow nodes included)"
+    )
+    ap.add_argument(
+        "--all-nodes", action="store_true", help="also show control-flow nodes"
+    )
+    ap.add_argument(
+        "--raw", action="store_true", help="print transitions instead of executions"
+    )
+    ap.add_argument(
+        "--max-runs",
+        type=int,
+        default=8,
+        help="most runs shown per node (first and last half)",
+    )
+    ap.add_argument(
+        "--no-context",
+        action="store_true",
+        help="leave out bt_status/nav_default messages",
+    )
     args = ap.parse_args()
     d = Dump(args.dump)
     if d.collected:
@@ -129,8 +192,18 @@ def main():
     trans, ctx = transitions(d, a, b)
     if not trans:
         fs = d.nav("bt_status")
-        print("No behaviour-tree transitions in this window. bt_status files: %d%s." % (
-            len(fs), "" if not fs else "; times without a date use the collection date %s" % (d.collected.date() if d.collected else "?")))
+        print(
+            "No behaviour-tree transitions in this window. bt_status files: %d%s."
+            % (
+                len(fs),
+                (
+                    ""
+                    if not fs
+                    else "; times without a date use the collection date %s"
+                    % (d.collected.date() if d.collected else "?")
+                ),
+            )
+        )
         return
     rx = re.compile(args.node) if args.node else None
 
@@ -167,9 +240,20 @@ def main():
                 half = max(1, args.max_runs // 2)
                 mid = rs[half:-half]
                 cnt = collections.Counter(r[0].result for r in mid for _ in r)
-                out.append((mid[0][0].start, "%s  %-*s ... %d more runs here until %s (%s)" % (
-                    fmt_t(mid[0][0].start), nodew, node, len(mid), fmt_t(mid[-1][-1].end or mid[-1][-1].start),
-                    ", ".join("%s %d" % kv for kv in cnt.most_common()))))
+                out.append(
+                    (
+                        mid[0][0].start,
+                        "%s  %-*s ... %d more runs here until %s (%s)"
+                        % (
+                            fmt_t(mid[0][0].start),
+                            nodew,
+                            node,
+                            len(mid),
+                            fmt_t(mid[-1][-1].end or mid[-1][-1].start),
+                            ", ".join("%s %d" % kv for kv in cnt.most_common()),
+                        ),
+                    )
+                )
                 rs = rs[:half] + rs[-half:]
             out += [run_line(r, nodew) for r in rs]
     if not args.no_context:
@@ -182,19 +266,45 @@ def main():
         for k, (t, mod, text) in seen.items():
             if rx and not rx.search(text):
                 continue
-            out.append((t, "%s  [%s] %s%s" % (fmt_t(t), mod, text[:200], "  [x%d]" % cnt[k] if cnt[k] > 1 else "")))
+            out.append(
+                (
+                    t,
+                    "%s  [%s] %s%s"
+                    % (
+                        fmt_t(t),
+                        mod,
+                        text[:200],
+                        "  [x%d]" % cnt[k] if cnt[k] > 1 else "",
+                    ),
+                )
+            )
     out.sort(key=lambda x: x[0])
-    print("# behaviour tree %s .. %s robot-local (UTC%+g h): %d transitions%s" % (
-        fmt_t(a), fmt_t(b), d.offset_h, len(trans), "" if args.all_nodes or rx else "; control-flow nodes hidden (--all-nodes)"))
+    print(
+        "# behaviour tree %s .. %s robot-local (UTC%+g h): %d transitions%s"
+        % (
+            fmt_t(a),
+            fmt_t(b),
+            d.offset_h,
+            len(trans),
+            "" if args.all_nodes or rx else "; control-flow nodes hidden (--all-nodes)",
+        )
+    )
     for _, line in out:
         print(line)
     if not args.raw:
         execs = executions(trans)
-        fails = collections.Counter(e.node for e in execs if e.result == "FAILURE" and keep(e.node))
-        halted = collections.Counter(e.node for e in execs if e.result == "HALTED" and keep(e.node))
+        fails = collections.Counter(
+            e.node for e in execs if e.result == "FAILURE" and keep(e.node)
+        )
+        halted = collections.Counter(
+            e.node for e in execs if e.result == "HALTED" and keep(e.node)
+        )
         running = [e.node for e in execs if e.result == "RUNNING" and keep(e.node)]
         if fails:
-            print("# FAILURE results: " + ", ".join("%s %d" % kv for kv in fails.most_common()))
+            print(
+                "# FAILURE results: "
+                + ", ".join("%s %d" % kv for kv in fails.most_common())
+            )
         if halted:
             print("# HALTED: " + ", ".join("%s %d" % kv for kv in halted.most_common()))
         if running:

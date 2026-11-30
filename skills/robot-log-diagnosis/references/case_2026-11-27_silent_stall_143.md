@@ -35,9 +35,11 @@ Versions: `nav_process 356_00_429_01`, `nav_client 356_00_429_00`, `FlashHoldMC 
    second pause hit `no mcu feedback cur_cmd_t: 0`.
 3. **`MOC002224` and `QSH000008` are consequences, not causes:** `PowerSwitch InActive` occurred at
    11:55:59.469, 21 minutes into the stall, during manual recovery.
-4. **Network / RCS ruled out for the stall:** `online.py` shows an unrelated burst of RCS TCP
-   reconnects (`_close_socket_clean` / `recv null`) much earlier at 04:38-04:53, and zero drops
-   around 11:34-11:55.
+4. **Network / RCS ruled out for the stall:** `online.py` shows zero socket drops around 11:34-11:55.
+   The burst of `_close_socket_clean` / `recv null` reconnects at 04:38-04:53 (counted as "15 RCS
+   socket drops" before skill 1.1.0) came right after a reboot, before the robot registered: an
+   unregistered robot's idle socket is closed and reopened about every 60 s, so these were not drops
+   either.
 
 ## Bonus finding in this dump (map/code audit)
 

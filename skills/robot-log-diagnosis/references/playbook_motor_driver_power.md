@@ -29,6 +29,9 @@ homing stall).
    ChassisEnable(0)). A CE_BTN *_INACT with no EMCStopDown or EdgeTouched means the CE loop
    opened without a logged button press: a loose contact, a relay, vibration, or a button press
    the robot does not log as an e-stop. That is inferred: check on site.
+   An `EdgeTouched` (bumper, MOC002521 / NAV060064) is its own family: `playbook_safety_edge.md`.
+   On CE M100, low drive power (MCU 0x2224, MOC002224) after a boot or an e-stop until the CE reset
+   button closes the main contactor (C14_4, NAV060066) is part of the recovery, not a power fault.
 4. **Consequences, not causes:**
    - wheel RPM frozen at its last value after a driver timeout (`axis.py --axis wheel`: rpm not 0
      with set 0 and driver -1; mcu_logger `DiffChassisModelMC_s`). Odometry keeps integrating it,

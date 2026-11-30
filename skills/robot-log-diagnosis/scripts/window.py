@@ -28,30 +28,69 @@ motion_control_chip `status_update` lines.
 Times are robot-local log time, "HH:MM:SS[.fff]" (date = collection date) or "YYYY-MM-DD HH:MM:SS".
 Keep windows short (seconds to a few minutes); add --grep or --module for longer ones.
 """
+
 import os
 import sys
 
 sys.dont_write_bytecode = True  # keep the skill folder free of __pycache__
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves this folder off sys.path
+sys.path.insert(
+    0, os.path.dirname(os.path.abspath(__file__))
+)  # python -I leaves this folder off sys.path
 
 import argparse
 import collections
 import datetime as dt
 import re
 
-from agvcommon import DEFAULT_YEAR, Dump, fmt_dt, fmt_t, head_lines, name_ts, noise_tag, norm_msg, open_text, parse_ts_any
+from agvcommon import (
+    DEFAULT_YEAR,
+    Dump,
+    fmt_dt,
+    fmt_t,
+    head_lines,
+    name_ts,
+    noise_tag,
+    norm_msg,
+    open_text,
+    parse_ts_any,
+)
 
 # --------------------------------------------------------------------------- modules
 
-SKIP_EXT = {".json", ".sh", ".bash", ".toml", ".csv", ".webp", ".jpg", ".jpeg", ".png", ".bmp", ".pgm",
-            ".yaml", ".yml", ".tar", ".zst", ".zip", ".bin", ".pcd", ".db", ".md", ".py", ".lua"}
+SKIP_EXT = {
+    ".json",
+    ".sh",
+    ".bash",
+    ".toml",
+    ".csv",
+    ".webp",
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".bmp",
+    ".pgm",
+    ".yaml",
+    ".yml",
+    ".tar",
+    ".zst",
+    ".zip",
+    ".bin",
+    ".pcd",
+    ".db",
+    ".md",
+    ".py",
+    ".lua",
+}
 SKIP_DIRS = {"map", "param", "version", "config", "start_sh", "merge_log_tools"}
 
 # label -> (regex of the lines to skip, or None for the whole module; why / what to use instead)
 STATE_DUMPS = {
     "nav_info": (None, "robot context snapshots every 0.1 s: use timeline.py"),
     "agv_location": (None, "pose every 0.1 s: use timeline.py"),
-    "system_pd_heartbeat": (None, "RCS heartbeat every 0.1-0.2 s: report.py has its fault codes"),
+    "system_pd_heartbeat": (
+        None,
+        "RCS heartbeat every 0.1-0.2 s: report.py has its fault codes",
+    ),
     "nav_hmi": (None, "HMI JSON state"),
     "report_error": (None, "millions of empty 'code: , msg:' lines"),
     "motion_control_chip": (re.compile(r"status_update"), "MCU status JSON at 20 Hz"),
@@ -93,7 +132,9 @@ class LogFile:
     @property
     def series(self):
         """Files of one series share their name apart from the digits (date, hour, rotation)."""
-        return os.path.dirname(self.path), re.sub(r"[\d_.-]+", "", os.path.basename(self.path))
+        return os.path.dirname(self.path), re.sub(
+            r"[\d_.-]+", "", os.path.basename(self.path)
+        )
 
 
 def discover(d):
@@ -101,8 +142,18 @@ def discover(d):
     timestamp; files without any are returned separately."""
     mods, untimed = collections.defaultdict(list), collections.defaultdict(list)
     for dp, dn, fn in os.walk(d.inner):
-        dn[:] = sorted(x for x in dn if x not in SKIP_DIRS and not x.endswith(("_image_webp", "_image_jpg", "_image", "_png")) and "image" not in x.lower())
-        parts = [] if os.path.normpath(dp) == os.path.normpath(d.inner) else os.path.relpath(dp, d.inner).split(os.sep)
+        dn[:] = sorted(
+            x
+            for x in dn
+            if x not in SKIP_DIRS
+            and not x.endswith(("_image_webp", "_image_jpg", "_image", "_png"))
+            and "image" not in x.lower()
+        )
+        parts = (
+            []
+            if os.path.normpath(dp) == os.path.normpath(d.inner)
+            else os.path.relpath(dp, d.inner).split(os.sep)
+        )
         for f in sorted(fn):
             p = os.path.join(dp, f)
             ext = os.path.splitext(f)[1].lower()
@@ -134,7 +185,9 @@ def may_overlap(lf, start, end):
         return False
     if lf.next_first is not None and lf.next_first < start - dt.timedelta(seconds=2):
         return False
-    t = name_ts(lf.path)  # rotated *_YYYY-MM-DD_HHMMSS.gz: named by rotation (= last line) time
+    t = name_ts(
+        lf.path
+    )  # rotated *_YYYY-MM-DD_HHMMSS.gz: named by rotation (= last line) time
     if t is not None and t < start - dt.timedelta(seconds=1):
         return False
     return True
@@ -142,20 +195,48 @@ def may_overlap(lf, start, end):
 
 # --------------------------------------------------------------------------- lines
 
-RX_P_SPD = re.compile(r"^\[\d{4}-\d\d-\d\d [\d:.]+\]\s*(?:\[([^\]]+)\]\s*)?(?:\[(trace|debug|info|warning|warn|error|critical)\]\s*)?")
+RX_P_SPD = re.compile(
+    r"^\[\d{4}-\d\d-\d\d [\d:.]+\]\s*(?:\[([^\]]+)\]\s*)?(?:\[(trace|debug|info|warning|warn|error|critical)\]\s*)?"
+)
 RX_P_GLOG = re.compile(r"^([IWEDF])(?:\d{8}|\d{4}) [\d:.]+\s+(?:\d+\s+)?(?::\]\s*)?")
 RX_P_PM2 = re.compile(r"^\d{4}-\d\d-\d\d [\d:.]+ [+-]\d\d:\d\d:\s*")
-RX_P_QDEV = re.compile(r"^\d\d-\d\d-\d\d [\d:.]+\([+-]?[\d.]+h\)\s+(TRACE|DEBUG|INFO|WARN|ERROR)?\s*")
-RX_P_ROS = re.compile(r"^(?:\x1b\[[0-9;]*m)?\[\s*(DEBUG|INFO|WARN|ERROR|FATAL)\s*\]\s*\[[\d.]+\]:\s*")
+RX_P_QDEV = re.compile(
+    r"^\d\d-\d\d-\d\d [\d:.]+\([+-]?[\d.]+h\)\s+(TRACE|DEBUG|INFO|WARN|ERROR)?\s*"
+)
+RX_P_ROS = re.compile(
+    r"^(?:\x1b\[[0-9;]*m)?\[\s*(DEBUG|INFO|WARN|ERROR|FATAL)\s*\]\s*\[[\d.]+\]:\s*"
+)
 RX_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 RX_MCU_SRC = re.compile(r"^\[McuSaveLogNode\.cc:\d+\]\s*")
-RANK = {"trace": 0, "debug": 0, "D": 0, "DEBUG": 0, "TRACE": 0, "info": 1, "I": 1, "INFO": 1,
-        "warning": 2, "warn": 2, "W": 2, "WARN": 2, "error": 3, "critical": 3, "E": 3, "F": 3, "ERROR": 3, "FATAL": 3}
+RANK = {
+    "trace": 0,
+    "debug": 0,
+    "D": 0,
+    "DEBUG": 0,
+    "TRACE": 0,
+    "info": 1,
+    "I": 1,
+    "INFO": 1,
+    "warning": 2,
+    "warn": 2,
+    "W": 2,
+    "WARN": 2,
+    "error": 3,
+    "critical": 3,
+    "E": 3,
+    "F": 3,
+    "ERROR": 3,
+    "FATAL": 3,
+}
 
 
-RX_IDS = (re.compile(r"\b\d+#[A-Za-z0-9_-]{6,}"),  # nav action ids: 28#n7XAyJ19j2Vq3thrWRydH
-          re.compile(r"\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{12,}\b"),  # long random ids
-          re.compile(r"(?:\b[0-9A-Fa-f]{2}\b\s*){3,}"))  # CAN payload bytes: 01 40 00 6F 00 A8 FF EA
+RX_IDS = (
+    re.compile(r"\b\d+#[A-Za-z0-9_-]{6,}"),  # nav action ids: 28#n7XAyJ19j2Vq3thrWRydH
+    re.compile(
+        r"\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{12,}\b"
+    ),  # long random ids
+    re.compile(r"(?:\b[0-9A-Fa-f]{2}\b\s*){3,}"),
+)  # CAN payload bytes: 01 40 00 6F 00 A8 FF EA
 
 
 def msg_key(text):
@@ -175,7 +256,7 @@ def render(label, line):
     m = RX_P_SPD.match(line)
     if m:
         tag, lvl = m.group(1), m.group(2)
-        text = line[m.end():]
+        text = line[m.end() :]
         if tag and tag != label and tag not in TAG_ALIASES.get(label, ()):
             text = "[%s] %s" % (tag, text)
         if label == "mcu_logger":
@@ -189,7 +270,7 @@ def render(label, line):
             m = rx.match(line)
             if m:
                 lvl = m.group(1) if m.groups() else None
-                text = line[m.end():]
+                text = line[m.end() :]
                 break
         if lvl == "W" and label in GLOG_W_IS_INFO:
             lvl = "I"
@@ -209,7 +290,11 @@ def read_window(d, mods, start, end, args):
     kept, counts, last_t, noise = [], collections.Counter(), {}, collections.Counter()
     per_module, routine, seq = collections.Counter(), collections.Counter(), 0
     for label, files in mods.items():
-        skip_rx = STATE_DUMPS[label][0] if label in STATE_DUMPS and not args.state_ok(label) else None
+        skip_rx = (
+            STATE_DUMPS[label][0]
+            if label in STATE_DUMPS and not args.state_ok(label)
+            else None
+        )
         baseline = set()
         for lf in files:
             if not may_overlap(lf, base_start, end):
@@ -266,9 +351,20 @@ def read_window(d, mods, start, end, args):
 def fmt_line(r, width, labw, counts, last_t):
     t, _, label, rank, text, k, nth = r
     if width and len(text) > width:
-        text = text[:width - 1] + "…"
-    rep = "  [x%d, last %s]" % (counts[k], fmt_t(last_t[k])) if nth == 1 and counts[k] > 1 else ""
-    return "%s %-*s %s %s%s" % (fmt_t(t), labw, label, {2: "W", 3: "E"}.get(rank, " "), text, rep)
+        text = text[: width - 1] + "…"
+    rep = (
+        "  [x%d, last %s]" % (counts[k], fmt_t(last_t[k]))
+        if nth == 1 and counts[k] > 1
+        else ""
+    )
+    return "%s %-*s %s %s%s" % (
+        fmt_t(t),
+        labw,
+        label,
+        {2: "W", 3: "E"}.get(rank, " "),
+        text,
+        rep,
+    )
 
 
 def parse_end(d, start, s):
@@ -276,24 +372,63 @@ def parse_end(d, start, s):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("dump")
     ap.add_argument("start", nargs="?")
     ap.add_argument("end", nargs="?", help="end time, or +SECONDS after start")
-    ap.add_argument("--modules", action="store_true", help="list the modules found in this dump and exit")
-    ap.add_argument("--module", help="comma-separated module names to include (substring match)")
-    ap.add_argument("--exclude", help="comma-separated module names to leave out (substring match)")
+    ap.add_argument(
+        "--modules",
+        action="store_true",
+        help="list the modules found in this dump and exit",
+    )
+    ap.add_argument(
+        "--module", help="comma-separated module names to include (substring match)"
+    )
+    ap.add_argument(
+        "--exclude", help="comma-separated module names to leave out (substring match)"
+    )
     ap.add_argument("--grep", help="only lines matching this regex")
-    ap.add_argument("-i", "--ignore-case", action="store_true", help="case-insensitive --grep")
-    ap.add_argument("--level", choices=("warn", "error"), help="only warnings+errors, or only errors")
-    ap.add_argument("--new", type=float, nargs="?", const=60.0, default=0.0, metavar="SECONDS",
-                    help="hide messages already seen in the SECONDS (default 60) before the window: shows what changed")
-    ap.add_argument("--keep", type=int, default=1, help="show each repeated message this many times (0 = all)")
-    ap.add_argument("--width", type=int, default=240, help="cut lines to this many characters (0 = no cut)")
+    ap.add_argument(
+        "-i", "--ignore-case", action="store_true", help="case-insensitive --grep"
+    )
+    ap.add_argument(
+        "--level",
+        choices=("warn", "error"),
+        help="only warnings+errors, or only errors",
+    )
+    ap.add_argument(
+        "--new",
+        type=float,
+        nargs="?",
+        const=60.0,
+        default=0.0,
+        metavar="SECONDS",
+        help="hide messages already seen in the SECONDS (default 60) before the window: shows what changed",
+    )
+    ap.add_argument(
+        "--keep",
+        type=int,
+        default=1,
+        help="show each repeated message this many times (0 = all)",
+    )
+    ap.add_argument(
+        "--width",
+        type=int,
+        default=240,
+        help="cut lines to this many characters (0 = no cut)",
+    )
     ap.add_argument("--noise", action="store_true", help="keep known-noise lines")
-    ap.add_argument("--all", action="store_true", help="include the periodic state dumps")
-    ap.add_argument("--limit", type=int, default=300, help="most lines to print (middle is cut)")
-    ap.add_argument("--out", help="write all lines to this file; print only the summary")
+    ap.add_argument(
+        "--all", action="store_true", help="include the periodic state dumps"
+    )
+    ap.add_argument(
+        "--limit", type=int, default=300, help="most lines to print (middle is cut)"
+    )
+    ap.add_argument(
+        "--out", help="write all lines to this file; print only the summary"
+    )
     args = ap.parse_args()
 
     d = Dump(args.dump)
@@ -302,13 +437,31 @@ def main():
     mods, untimed = discover(d)
 
     if args.modules:
-        print("Modules in %s (first timestamp of the earliest file; * = skipped by default, see --help):" % d.inner)
+        print(
+            "Modules in %s (first timestamp of the earliest file; * = skipped by default, see --help):"
+            % d.inner
+        )
         for label, files in mods.items():
             mb = sum(os.path.getsize(f.path) for f in files) / 1e6
-            print("  %s %-24s %4d files %8.1f MB  from %s" % ("*" if label in STATE_DUMPS and STATE_DUMPS[label][0] is None else " ",
-                                                           label, len(files), mb, fmt_dt(files[0].first)))
+            print(
+                "  %s %-24s %4d files %8.1f MB  from %s"
+                % (
+                    (
+                        "*"
+                        if label in STATE_DUMPS and STATE_DUMPS[label][0] is None
+                        else " "
+                    ),
+                    label,
+                    len(files),
+                    mb,
+                    fmt_dt(files[0].first),
+                )
+            )
         if untimed:
-            print("Files without timestamps (not read): " + ", ".join("%s (%d)" % (k, len(v)) for k, v in untimed.items()))
+            print(
+                "Files without timestamps (not read): "
+                + ", ".join("%s (%d)" % (k, len(v)) for k, v in untimed.items())
+            )
         return
     if not args.start or not args.end:
         ap.error("give <start> and <end> (or --modules)")
@@ -324,46 +477,100 @@ def main():
     if exc:
         mods = {k: v for k, v in mods.items() if not any(x in k for x in exc)}
     args.state_ok = lambda label: args.all or any(x in label for x in inc)
-    skipped = sorted(k for k in mods if k in STATE_DUMPS and STATE_DUMPS[k][0] is None and not args.state_ok(k))
+    skipped = sorted(
+        k
+        for k in mods
+        if k in STATE_DUMPS and STATE_DUMPS[k][0] is None and not args.state_ok(k)
+    )
     mods = {k: v for k, v in mods.items() if k not in skipped}
     args.min_rank = {"warn": 2, "error": 3}.get(args.level, 0)
     args.in_window = 0
 
-    kept, counts, last_t, noise, per_module, routine = read_window(d, mods, start, end, args)
+    kept, counts, last_t, noise, per_module, routine = read_window(
+        d, mods, start, end, args
+    )
 
     labw = max([len(r[2]) for r in kept] + [10])
     out = [fmt_line(r, args.width, labw, counts, last_t) for r in kept]
-    head = "# window %s .. %s robot-local (UTC%+g h); %d lines from %d modules, %d shown%s" % (
-        fmt_dt(start) + start.strftime(".%f")[:4], fmt_t(end), d.offset_h, sum(per_module.values()), len(per_module), len(out),
-        " (each message %s, repeats counted as [xN, last time])" % ("once" if args.keep == 1 else "at most %d times" % args.keep) if args.keep else "")
+    head = (
+        "# window %s .. %s robot-local (UTC%+g h); %d lines from %d modules, %d shown%s"
+        % (
+            fmt_dt(start) + start.strftime(".%f")[:4],
+            fmt_t(end),
+            d.offset_h,
+            sum(per_module.values()),
+            len(per_module),
+            len(out),
+            (
+                " (each message %s, repeats counted as [xN, last time])"
+                % ("once" if args.keep == 1 else "at most %d times" % args.keep)
+                if args.keep
+                else ""
+            ),
+        )
+    )
     summary = []
     if routine:
-        summary.append("# hidden by --new %g: %d lines whose message already appeared in the %g s before the window (%s)" % (
-            args.new, sum(routine.values()), args.new, ", ".join("%s %d" % kv for kv in routine.most_common())))
+        summary.append(
+            "# hidden by --new %g: %d lines whose message already appeared in the %g s before the window (%s)"
+            % (
+                args.new,
+                sum(routine.values()),
+                args.new,
+                ", ".join("%s %d" % kv for kv in routine.most_common()),
+            )
+        )
     if noise:
-        summary.append("# dropped known noise (--noise keeps it): " + "; ".join(
-            "%d %s (%s)" % (n, label, why) for (label, why), n in noise.most_common()))
+        summary.append(
+            "# dropped known noise (--noise keeps it): "
+            + "; ".join(
+                "%d %s (%s)" % (n, label, why)
+                for (label, why), n in noise.most_common()
+            )
+        )
     if skipped:
-        summary.append("# skipped state dumps (--all or --module to include): " + ", ".join(skipped))
+        summary.append(
+            "# skipped state dumps (--all or --module to include): "
+            + ", ".join(skipped)
+        )
     if not per_module and args.in_window:
-        summary.append("# None of the %d lines in this window passed the filters (--grep/--level/--new/--module, noise)." % args.in_window)
+        summary.append(
+            "# None of the %d lines in this window passed the filters (--grep/--level/--new/--module, noise)."
+            % args.in_window
+        )
     elif not per_module:
         firsts = [f.first for fs in mods.values() for f in fs]
-        summary.append("# No lines in this window. Times without a date use the collection date (%s); log files here start between %s and %s."
-                       % (d.collected.date() if d.collected else "?", fmt_dt(min(firsts)) if firsts else "-", fmt_dt(max(firsts)) if firsts else "-"))
+        summary.append(
+            "# No lines in this window. Times without a date use the collection date (%s); log files here start between %s and %s."
+            % (
+                d.collected.date() if d.collected else "?",
+                fmt_dt(min(firsts)) if firsts else "-",
+                fmt_dt(max(firsts)) if firsts else "-",
+            )
+        )
 
     if args.out:
         with open(args.out, "w", encoding="utf-8") as fh:
             fh.write("\n".join([head] + out + summary) + "\n")
         print(head)
         print("# all lines written to %s" % os.path.abspath(args.out))
-        print("# per module: " + ", ".join("%s %d" % kv for kv in per_module.most_common()))
+        print(
+            "# per module: "
+            + ", ".join("%s %d" % kv for kv in per_module.most_common())
+        )
         print("\n".join(summary))
         return
     print(head)
     if len(out) > args.limit:
         half = args.limit // 2
-        out = out[:half] + ["# ... %d lines cut: narrow the window, add --grep/--module, or use --out" % (len(out) - 2 * half)] + out[-half:]
+        out = (
+            out[:half]
+            + [
+                "# ... %d lines cut: narrow the window, add --grep/--module, or use --out"
+                % (len(out) - 2 * half)
+            ]
+            + out[-half:]
+        )
     if out:
         print("\n".join(out))
     if summary:

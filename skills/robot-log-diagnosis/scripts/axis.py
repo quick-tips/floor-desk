@@ -17,11 +17,14 @@ status: 1 = moving), home (home_status), drv (driver state). Use params.py axis 
 (current_threshold, sensors) to compare against.
 Times are robot-local log time, "HH:MM:SS[.fff]" (date = collection date) or "YYYY-MM-DD HH:MM:SS".
 """
+
 import os
 import sys
 
 sys.dont_write_bytecode = True  # keep the skill folder free of __pycache__
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves this folder off sys.path
+sys.path.insert(
+    0, os.path.dirname(os.path.abspath(__file__))
+)  # python -I leaves this folder off sys.path
 
 import argparse
 import collections
@@ -40,7 +43,7 @@ def chip_samples(d, a, b):
         if '"status_update"' not in line:
             continue
         try:
-            j, _ = DEC.raw_decode(line[line.index("{"):])
+            j, _ = DEC.raw_decode(line[line.index("{") :])
         except ValueError:
             continue
         yield t, j.get("data") or {}
@@ -65,8 +68,11 @@ def errtext(v):
                 rec(y)
         else:
             flat.append(x)
+
     rec(v)
-    return ", ".join("0x%04X (MOC%06X)" % (x, x) if isinstance(x, int) else str(x) for x in flat)
+    return ", ".join(
+        "0x%04X (MOC%06X)" % (x, x) if isinstance(x, int) else str(x) for x in flat
+    )
 
 
 def chip_rows(d, a, b):
@@ -77,9 +83,28 @@ def chip_rows(d, a, b):
         for name, r in axis_records(data):
             md = r.get("motor_driver") or {}
             errs = [x for x in (r.get("error_list"), md.get("error_list")) if x]
-            state = (r.get("status"), r.get("home_status"), md.get("state"), md.get("err"), json.dumps(errs))
-            rows[name].append(Row(t, r.get("position"), r.get("velocity"), md.get("rpm"), md.get("rpm_set"),
-                                  md.get("I"), md.get("T"), r.get("status"), r.get("home_status"), md.get("state"), state))
+            state = (
+                r.get("status"),
+                r.get("home_status"),
+                md.get("state"),
+                md.get("err"),
+                json.dumps(errs),
+            )
+            rows[name].append(
+                Row(
+                    t,
+                    r.get("position"),
+                    r.get("velocity"),
+                    md.get("rpm"),
+                    md.get("rpm_set"),
+                    md.get("I"),
+                    md.get("T"),
+                    r.get("status"),
+                    r.get("home_status"),
+                    md.get("state"),
+                    state,
+                )
+            )
             if errs and prev_err.get(name) != errs:
                 events.append((t, "%s errors: %s" % (name, errtext(errs))))
             elif not errs and prev_err.get(name):
@@ -102,18 +127,30 @@ def chip_rows(d, a, b):
         mc = ch.get("motion_control") or {}
         for k in ("estop_flag", "motion_state", "control_type"):
             if k in prev_mc and prev_mc[k] != mc.get(k):
-                events.append((t, "motion_control.%s %s -> %s" % (k, prev_mc[k], mc.get(k))))
+                events.append(
+                    (t, "motion_control.%s %s -> %s" % (k, prev_mc[k], mc.get(k)))
+                )
             prev_mc[k] = mc.get(k)
         for aid, st in (data.get("action") or {}).items():
             s = (st.get("action_status"), st.get("error_code"))
             if prev_act.get(aid) != s:
-                events.append((t, "action %s status %s%s" % (aid, s[0], ", error_code %s" % s[1] if s[1] else "")))
+                events.append(
+                    (
+                        t,
+                        "action %s status %s%s"
+                        % (aid, s[0], ", error_code %s" % s[1] if s[1] else ""),
+                    )
+                )
             prev_act[aid] = s
     return rows, events
 
 
-RX_DEVAXIS = re.compile(r"DevAxisUpdate \d+\] & Axis:(\w+) AxisId:\d+,Set_RPM:([-\d.]+),RPM:([-\d.]+),Curt:([-\d.]+),vel:([-\d.]+),Pos:([-\d.]+)")
-RX_WHEELS = re.compile(r"DiffChassisModelMC_s.*?L_RPMSet:([-\d.]+),RPM:([-\d.]+),Curt:([-\d.]+),R_RPMSet:([-\d.]+),RPM:([-\d.]+),Curt:([-\d.]+)")
+RX_DEVAXIS = re.compile(
+    r"DevAxisUpdate \d+\] & Axis:(\w+) AxisId:\d+,Set_RPM:([-\d.]+),RPM:([-\d.]+),Curt:([-\d.]+),vel:([-\d.]+),Pos:([-\d.]+)"
+)
+RX_WHEELS = re.compile(
+    r"DiffChassisModelMC_s.*?L_RPMSet:([-\d.]+),RPM:([-\d.]+),Curt:([-\d.]+),R_RPMSet:([-\d.]+),RPM:([-\d.]+),Curt:([-\d.]+)"
+)
 
 
 def mcu_rows(d, a, b):
@@ -122,13 +159,31 @@ def mcu_rows(d, a, b):
         m = RX_DEVAXIS.search(line)
         if m:
             n, sr, r, c, v, p = m.groups()
-            rows[n].append(Row(t, float(p), float(v), float(r), float(sr), float(c), None, None, None, None, ()))
+            rows[n].append(
+                Row(
+                    t,
+                    float(p),
+                    float(v),
+                    float(r),
+                    float(sr),
+                    float(c),
+                    None,
+                    None,
+                    None,
+                    None,
+                    (),
+                )
+            )
             continue
         m = RX_WHEELS.search(line)
         if m:
             lsr, lr, lc, rsr, rr, rc = map(float, m.groups())
-            rows["left_wheel"].append(Row(t, None, None, lr, lsr, lc, None, None, None, None, ()))
-            rows["right_wheel"].append(Row(t, None, None, rr, rsr, rc, None, None, None, None, ()))
+            rows["left_wheel"].append(
+                Row(t, None, None, lr, lsr, lc, None, None, None, None, ())
+            )
+            rows["right_wheel"].append(
+                Row(t, None, None, rr, rsr, rc, None, None, None, None, ())
+            )
     return rows, []
 
 
@@ -142,9 +197,23 @@ def num(v, f):
 
 
 def fmt_row(name, r, note, deg):
-    return "%s %-12s pos %10s vel %7s rpm %7s/%7s I %6s A T %3s st %s home %s drv %s%s" % (
-        fmt_t(r.t), name, num(r.pos, "%.2f" if deg else "%.4f"), num(r.vel, "%.3f"), num(r.rpm, "%.1f"), num(r.rpm_set, "%.1f"),
-        num(r.I, "%.2f"), num(r.T, "%d"), num(r.st, "%d"), num(r.home, "%d"), num(r.drv, "%d"), "  " + note if note else "")
+    return (
+        "%s %-12s pos %10s vel %7s rpm %7s/%7s I %6s A T %3s st %s home %s drv %s%s"
+        % (
+            fmt_t(r.t),
+            name,
+            num(r.pos, "%.2f" if deg else "%.4f"),
+            num(r.vel, "%.3f"),
+            num(r.rpm, "%.1f"),
+            num(r.rpm_set, "%.1f"),
+            num(r.I, "%.2f"),
+            num(r.T, "%d"),
+            num(r.st, "%d"),
+            num(r.home, "%d"),
+            num(r.drv, "%d"),
+            "  " + note if note else "",
+        )
+    )
 
 
 def thin(rows, step, every):
@@ -166,7 +235,9 @@ def thin(rows, step, every):
             if moving(r):
                 show = gap >= step
             elif r.I is not None and last_p.I is not None:
-                show = gap >= step and abs(r.I - last_p.I) >= max(0.5, 0.25 * abs(last_p.I))
+                show = gap >= step and abs(r.I - last_p.I) >= max(
+                    0.5, 0.25 * abs(last_p.I)
+                )
         if show:
             yield r, note
             last_p = r
@@ -180,7 +251,12 @@ def summary(name, rows):
     mv = sum(1 for r in rows if moving(r))
     s = "# %s: %d samples" % (name, len(rows))
     if pos:
-        s += ", pos %.4f -> %.4f (min %.4f, max %.4f)" % (pos[0], pos[-1], min(pos), max(pos))
+        s += ", pos %.4f -> %.4f (min %.4f, max %.4f)" % (
+            pos[0],
+            pos[-1],
+            min(pos),
+            max(pos),
+        )
     if cur:
         top = max(cur, key=lambda x: x[0])
         s += ", max |I| %.2f A at %s" % (top[0], fmt_t(top[1].t))
@@ -192,13 +268,27 @@ def summary(name, rows):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("dump"); ap.add_argument("start"); ap.add_argument("end", help="end time, or +SECONDS after start")
-    ap.add_argument("--axis", help="regex of the axes to show (default: those that moved or changed state; wheels only when named)")
-    ap.add_argument("--step", type=float, default=0.2, help="while moving, a row at least every STEP seconds")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("dump")
+    ap.add_argument("start")
+    ap.add_argument("end", help="end time, or +SECONDS after start")
+    ap.add_argument(
+        "--axis",
+        help="regex of the axes to show (default: those that moved or changed state; wheels only when named)",
+    )
+    ap.add_argument(
+        "--step",
+        type=float,
+        default=0.2,
+        help="while moving, a row at least every STEP seconds",
+    )
     ap.add_argument("--every", action="store_true", help="print every sample")
     ap.add_argument("--source", choices=("chip", "mcu"), default="chip")
-    ap.add_argument("--no-events", action="store_true", help="leave out IO/error/action changes")
+    ap.add_argument(
+        "--no-events", action="store_true", help="leave out IO/error/action changes"
+    )
     args = ap.parse_args()
     d = Dump(args.dump)
     if d.collected:
@@ -208,9 +298,18 @@ def main():
     rows, events = (chip_rows if args.source == "chip" else mcu_rows)(d, a, b)
     if not rows:
         other = "mcu" if args.source == "chip" else "chip"
-        print("No %s samples in this window (try --source %s). Times without a date use the collection date %s." % (
-            "motion_control_chip status_update" if args.source == "chip" else "mcu_logger DevAxisUpdate", other,
-            d.collected.date() if d.collected else "?"))
+        print(
+            "No %s samples in this window (try --source %s). Times without a date use the collection date %s."
+            % (
+                (
+                    "motion_control_chip status_update"
+                    if args.source == "chip"
+                    else "mcu_logger DevAxisUpdate"
+                ),
+                other,
+                d.collected.date() if d.collected else "?",
+            )
+        )
         return
     rx = re.compile(args.axis, re.I) if args.axis else None
 
@@ -222,8 +321,17 @@ def main():
         return any(moving(r) for r in rs) or len({r.state for r in rs}) > 1
 
     names = [n for n in rows if wanted(n, rows[n])]
-    print("# axes %s .. %s robot-local (UTC%+g h), source %s; shown: %s; not shown: %s" % (
-        fmt_t(a), fmt_t(b), d.offset_h, args.source, ", ".join(names) or "-", ", ".join(n for n in rows if n not in names) or "-"))
+    print(
+        "# axes %s .. %s robot-local (UTC%+g h), source %s; shown: %s; not shown: %s"
+        % (
+            fmt_t(a),
+            fmt_t(b),
+            d.offset_h,
+            args.source,
+            ", ".join(names) or "-",
+            ", ".join(n for n in rows if n not in names) or "-",
+        )
+    )
     for n in names:
         deg = "rotate" in n
         print("## %s" % n)

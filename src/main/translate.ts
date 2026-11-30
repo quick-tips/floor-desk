@@ -7,9 +7,9 @@ import { createHash } from 'crypto'
 import { promises as fsp } from 'fs'
 import { join } from 'path'
 import {
-  AGY_NOT_INSTALLED,
   type AgentEvent,
   type AgentStreamReader,
+  AGY_NOT_INSTALLED,
   agyRule,
   agyStreamReader,
   CLAUDE_NOT_INSTALLED,

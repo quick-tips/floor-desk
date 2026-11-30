@@ -10,7 +10,11 @@ Sources:
 - nav_client/debug/*.log: `set rcs register online:True/False` with caller function
   (`unregister_offline` = explicit/operator offline or pre-register reset;
    `_close_socket_clean` = RCS TCP socket closed/dropped or process restart;
-   `_msg_register_result_handle` = RCS registration confirmed online);
+   `_msg_register_result_handle` = RCS registration confirmed online).
+  A `_close_socket_clean` while the robot is already offline is not a drop: while it is not
+  registered (after `unregister_offline`, or after a reboot until it registers) its idle RCS socket
+  returns nothing, is closed and reopened about every 60 s (seen on M100, endpoint 127.0.0.1:10070).
+  Those, and `recv null` reconnects while offline, are listed but left out of the verdict;
 - nav_client/system_tcp/*.log: socket reconnects (`recv null`, `connecting to`, `reconnected`),
   register/unregister replies, and benign duplicate-message count/rate;
 - ifconfig.log (outer dump): network/CAN interface RX/TX error and drop counters;
@@ -20,13 +24,17 @@ Sources:
 Times are robot-local log time; [start end] limits the timeline ("HH:MM[:SS]" on the collection
 date, or "YYYY-MM-DD HH:MM:SS"; end may be "+SECONDS").
 """
+
 import os
 import sys
 
 sys.dont_write_bytecode = True  # keep the skill folder free of __pycache__
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves this folder off sys.path
+sys.path.insert(
+    0, os.path.dirname(os.path.abspath(__file__))
+)  # python -I leaves this folder off sys.path
 
 import argparse
+import bisect
 import collections
 import datetime as dt
 import re
@@ -39,7 +47,9 @@ RX_QS_REQ = re.compile(r"Received qs data:\{.*?'request_name': '([^']+)'")
 RX_QS_SRC = re.compile(r"'request_source': '([^']+)'")
 RX_QS_TYPE = re.compile(r"'type': '([^']+)'")
 RX_VOS_CMD = re.compile(r"handle vos command:\{.*?'command_name': '([^']+)'")
-RX_DBG_ON = re.compile(r"set rcs register online:(True|False),traceback:\[<FrameSummary file [^,]+, line \d+ in (\w+)>")
+RX_DBG_ON = re.compile(
+    r"set rcs register online:(True|False),traceback:\[<FrameSummary file [^,]+, line \d+ in (\w+)>"
+)
 RX_PID = re.compile(r"^[IWEDF]\d{8} \d\d:\d\d:\d\d(?:\.\d+)?\s+(\d+)\s+")
 RX_TCP_CONN = re.compile(r"\[_connect\] connecting to (\([^)]+\))")
 
@@ -62,7 +72,13 @@ def parse_utils(d, a, b):
                     continue
                 if "init rep server finish" in line:
                     restarts.append(t)
-                    events.append((t, "utils", "nav_client VOS interface started (process start/reboot)"))
+                    events.append(
+                        (
+                            t,
+                            "utils",
+                            "nav_client VOS interface started (process start/reboot)",
+                        )
+                    )
                     continue
                 m = RX_QS_REQ.search(line)
                 if m:
@@ -77,26 +93,47 @@ def parse_utils(d, a, b):
                     continue
                 if "qs request client register" in line:
                     # fallback if dict line lacked 'type' (older/truncated lines)
-                    if not (events and events[-1][1] == "utils" and (t - events[-1][0]).total_seconds() < 0.2 and "request: register" in events[-1][2]):
+                    if not (
+                        events
+                        and events[-1][1] == "utils"
+                        and (t - events[-1][0]).total_seconds() < 0.2
+                        and "request: register" in events[-1][2]
+                    ):
                         counts["qs_register_line"] += 1
                         events.append((t, "utils", "QS request: register (online)"))
                     continue
                 if "qs request client unregister" in line:
                     if "忽略重复请求" in line:
-                        events.append((t, "utils", "QS unregister ignored (already in progress)"))
-                    elif not (events and events[-1][1] == "utils" and (t - events[-1][0]).total_seconds() < 0.2 and "request: unregister" in events[-1][2]):
+                        events.append(
+                            (t, "utils", "QS unregister ignored (already in progress)")
+                        )
+                    elif not (
+                        events
+                        and events[-1][1] == "utils"
+                        and (t - events[-1][0]).total_seconds() < 0.2
+                        and "request: unregister" in events[-1][2]
+                    ):
                         counts["qs_unregister_line"] += 1
                         events.append((t, "utils", "QS request: unregister (offline)"))
                     continue
                 if "forbid unregister" in line:
-                    events.append((t, "utils", "unregister refused: already under VOS control"))
+                    events.append(
+                        (t, "utils", "unregister refused: already under VOS control")
+                    )
                     continue
-                if "等待结束(" in line or "立即执行cancel下线" in line or "可以安全执行cancel下线" in line or "等待期间机器人进入异常状态" in line:
+                if (
+                    "等待结束(" in line
+                    or "立即执行cancel下线" in line
+                    or "可以安全执行cancel下线" in line
+                    or "等待期间机器人进入异常状态" in line
+                ):
                     msg = line.split("] ", 1)[-1].strip()
                     events.append((t, "utils", msg[:140]))
                     continue
                 if "下发CancelAction清理残留任务" in line:
-                    events.append((t, "utils", "sent CancelAction to clear running task"))
+                    events.append(
+                        (t, "utils", "sent CancelAction to clear running task")
+                    )
                     continue
                 m = RX_VOS_CMD.search(line)
                 if m:
@@ -106,45 +143,70 @@ def parse_utils(d, a, b):
     return events, counts, restarts
 
 
-def parse_debug(d, a, b, restarts):
-    events = []
-    callers = collections.Counter()
-    drop_after_restart = 0
+def online_transitions(d):
+    """[(t, online True/False, caller)] for every `set rcs register online:` line in the dump, in time order."""
+    out = []
     for f in d.files("nav_client/debug/*.log"):
         with open_text(f) as fh:
             for line in fh:
                 if "set rcs register online:" not in line:
                     continue
                 t = parse_ts(line)
-                if not _in_win(t, a, b):
-                    continue
                 m = RX_DBG_ON.search(line)
-                if not m:
-                    continue
-                state, caller = m.group(1), m.group(2)
-                callers[(state, caller)] += 1
-                if state == "False":
-                    if caller == "unregister_offline":
-                        note = "RCS online -> False (unregister_offline: explicit/operator offline)"
-                    elif caller == "_close_socket_clean":
-                        near_restart = any(0 <= (t - rt).total_seconds() <= 15.0 for rt in restarts)
-                        if near_restart:
-                            drop_after_restart += 1
-                            note = "RCS online -> False (_close_socket_clean, right after process start/reboot)"
-                        else:
-                            note = "RCS online -> False (_close_socket_clean: RCS SOCKET DROP)"
-                    else:
-                        note = "RCS online -> False (%s)" % caller
-                else:
-                    note = "RCS online -> True (%s)" % caller
-                events.append((t, "debug", note))
-    return events, callers, drop_after_restart
+                if t and m:
+                    out.append((t, m.group(1) == "True", m.group(2)))
+    out.sort(key=lambda x: x[0])
+    return out
 
 
-def parse_tcp(d, a, b):
+def parse_debug(d, a, b, restarts, transitions):
+    """A `_close_socket_clean` counts as an RCS socket drop only while the robot was registered (or
+    the state is unknown). While it is offline (after `unregister_offline`, or after a reboot until it
+    registers) the idle socket is closed and reopened about every 60 s: that is not a network problem.
+    """
     events = []
-    stats = {"recv_null": 0, "connecting": 0, "reconnected": 0, "unregister_ok": 0,
-             "register_ok": 0, "dup_msgs": 0, "first": None, "last": None}
+    callers = collections.Counter()
+    drop_after_restart = drop_while_offline = 0
+    state = None  # registered with the RCS before this line: True / False / None = not seen yet
+    for t, on, caller in transitions:
+        prev, state = state, on
+        if not _in_win(t, a, b):
+            continue
+        callers[("True" if on else "False", caller)] += 1
+        if not on:
+            if caller == "unregister_offline":
+                note = "RCS online -> False (unregister_offline: explicit/operator offline)"
+            elif caller == "_close_socket_clean":
+                if any(0 <= (t - rt).total_seconds() <= 15.0 for rt in restarts):
+                    drop_after_restart += 1
+                    note = "RCS online -> False (_close_socket_clean, right after process start/reboot)"
+                elif prev is False:
+                    drop_while_offline += 1
+                    note = "RCS socket closed while already offline (_close_socket_clean: idle-socket recycle, not a drop)"
+                else:
+                    note = "RCS online -> False (_close_socket_clean: RCS SOCKET DROP)"
+            else:
+                note = "RCS online -> False (%s)" % caller
+        else:
+            note = "RCS online -> True (%s)" % caller
+        events.append((t, "debug", note))
+    return events, callers, drop_after_restart, drop_while_offline
+
+
+def parse_tcp(d, a, b, transitions):
+    events = []
+    stats = {
+        "recv_null": 0,
+        "recv_null_offline": 0,
+        "connecting": 0,
+        "reconnected": 0,
+        "unregister_ok": 0,
+        "register_ok": 0,
+        "dup_msgs": 0,
+        "first": None,
+        "last": None,
+    }
+    times = [x[0] for x in transitions]
     for f in d.files("nav_client/system_tcp/*.log"):
         with open_text(f) as fh:
             for line in fh:
@@ -158,12 +220,25 @@ def parse_tcp(d, a, b):
                 if "Received duplicate messages" in line:
                     stats["dup_msgs"] += 1
                 elif "recv null" in line and "reconnect" in line:
-                    stats["recv_null"] += 1
-                    events.append((t, "tcp", "recv null > 20 times => reconnect"))
+                    i = bisect.bisect_left(times, t)
+                    if i and transitions[i - 1][1] is False:
+                        stats["recv_null_offline"] += 1
+                        events.append(
+                            (
+                                t,
+                                "tcp",
+                                "recv null > 20 times => reconnect (while offline: idle socket)",
+                            )
+                        )
+                    else:
+                        stats["recv_null"] += 1
+                        events.append((t, "tcp", "recv null > 20 times => reconnect"))
                 elif "[_connect] connecting to" in line:
                     stats["connecting"] += 1
                     m = RX_TCP_CONN.search(line)
-                    events.append((t, "tcp", "connecting to %s" % (m.group(1) if m else "RCS")))
+                    events.append(
+                        (t, "tcp", "connecting to %s" % (m.group(1) if m else "RCS"))
+                    )
                 elif "reconnected successfully" in line:
                     stats["reconnected"] += 1
                     events.append((t, "tcp", "reconnected successfully"))
@@ -186,7 +261,16 @@ def parse_ifconfig(d):
             if line and not line[0].isspace():
                 m = re.match(r"^(\S+?):\s", line)
                 if m:
-                    cur = {"name": m.group(1), "ip": "", "rx_p": 0, "rx_e": 0, "rx_d": 0, "tx_p": 0, "tx_e": 0, "tx_d": 0}
+                    cur = {
+                        "name": m.group(1),
+                        "ip": "",
+                        "rx_p": 0,
+                        "rx_e": 0,
+                        "rx_d": 0,
+                        "tx_p": 0,
+                        "tx_e": 0,
+                        "tx_d": 0,
+                    }
                     ifaces.append(cur)
             elif cur:
                 m = re.search(r"\binet (\d+\.\d+\.\d+\.\d+)", line)
@@ -204,7 +288,12 @@ def parse_ifconfig(d):
                 m = re.search(r"TX errors (\d+)\s+dropped (\d+)", line)
                 if m:
                     cur["tx_e"], cur["tx_d"] = int(m.group(1)), int(m.group(2))
-    return [x for x in ifaces if x["name"] != "lo" and (x["ip"] or x["rx_p"] or x["tx_p"] or x["rx_e"] or x["tx_e"])]
+    return [
+        x
+        for x in ifaces
+        if x["name"] != "lo"
+        and (x["ip"] or x["rx_p"] or x["tx_p"] or x["rx_e"] or x["tx_e"])
+    ]
 
 
 def scan_heartbeat_gaps(d, a, b, min_gap):
@@ -236,13 +325,28 @@ def scan_heartbeat_gaps(d, a, b, min_gap):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("dump")
     ap.add_argument("start", nargs="?")
     ap.add_argument("end", nargs="?")
-    ap.add_argument("--gaps", action="store_true", help="also scan system_pd_heartbeat for send gaps (slower on >500 MB logs)")
-    ap.add_argument("--gap", type=float, default=2.0, help="heartbeat gap threshold in seconds with --gaps (default 2.0)")
-    ap.add_argument("--all", action="store_true", help="print all timeline lines without collapsing reconnect bursts")
+    ap.add_argument(
+        "--gaps",
+        action="store_true",
+        help="also scan system_pd_heartbeat for send gaps (slower on >500 MB logs)",
+    )
+    ap.add_argument(
+        "--gap",
+        type=float,
+        default=2.0,
+        help="heartbeat gap threshold in seconds with --gaps (default 2.0)",
+    )
+    ap.add_argument(
+        "--all",
+        action="store_true",
+        help="print all timeline lines without collapsing reconnect bursts",
+    )
     args = ap.parse_args()
     d = Dump(args.dump)
     if d.collected:
@@ -250,13 +354,18 @@ def main():
     a = d.parse_when(args.start) if args.start else EVER[0]
     b = d.parse_end(a, args.end) if args.start and args.end else EVER[1]
 
+    transitions = online_transitions(d)
     u_ev, u_cnt, restarts = parse_utils(d, a, b)
-    d_ev, d_callers, drop_after_restart = parse_debug(d, a, b, restarts)
-    t_ev, t_stats = parse_tcp(d, a, b)
+    d_ev, d_callers, drop_after_restart, drop_offline = parse_debug(
+        d, a, b, restarts, transitions
+    )
+    t_ev, t_stats = parse_tcp(d, a, b, transitions)
     ifaces = parse_ifconfig(d)
 
     all_ev = sorted(u_ev + d_ev + t_ev, key=lambda x: x[0])
-    real_drops = d_callers[("False", "_close_socket_clean")] - drop_after_restart
+    real_drops = (
+        d_callers[("False", "_close_socket_clean")] - drop_after_restart - drop_offline
+    )
     op_off = d_callers[("False", "unregister_offline")]
     rcs_on = d_callers[("True", "_msg_register_result_handle")]
     qs_unreg = u_cnt["qs_unregister"] + u_cnt["qs_unregister_line"]
@@ -264,34 +373,99 @@ def main():
 
     span_a = t_stats["first"] or (all_ev[0][0] if all_ev else None)
     span_b = t_stats["last"] or (all_ev[-1][0] if all_ev else None)
-    print("Online / offline & RCS link summary for %s (span: %s -> %s)" % (d.ip, fmt_dt(span_a), fmt_dt(span_b)))
-    print("  Operator / QS requests (utils): unregister=%d, register=%d" % (qs_unreg, qs_reg))
-    print("  RCS register online transitions (debug): online->False unregister_offline=%d, _close_socket_clean=%d (%d socket drop, %d post-restart); online->True=%d" % (
-        op_off, d_callers[("False", "_close_socket_clean")], real_drops, drop_after_restart, rcs_on))
+    print(
+        "Online / offline & RCS link summary for %s (span: %s -> %s)"
+        % (d.ip, fmt_dt(span_a), fmt_dt(span_b))
+    )
+    print(
+        "  Operator / QS requests (utils): unregister=%d, register=%d"
+        % (qs_unreg, qs_reg)
+    )
+    print(
+        "  RCS register online transitions (debug): online->False unregister_offline=%d, _close_socket_clean=%d "
+        "(%d socket drop, %d post-restart, %d while already offline); online->True=%d"
+        % (
+            op_off,
+            d_callers[("False", "_close_socket_clean")],
+            real_drops,
+            drop_after_restart,
+            drop_offline,
+            rcs_on,
+        )
+    )
+    offline_note = ""
+    if drop_offline or t_stats["recv_null_offline"]:
+        offline_note = (
+            " Not counted: %d socket close(s) and %d recv-null reconnect(s) while the robot was already offline "
+            "(an unregistered robot's idle socket is closed and reopened about every 60 s)."
+            % (drop_offline, t_stats["recv_null_offline"])
+        )
     if real_drops == 0 and t_stats["recv_null"] == 0:
-        print("  Verdict: 0 RCS socket drops in logs (offline transitions were explicit/operator or restarts, not dropped connections).")
+        print(
+            "  Verdict: 0 RCS socket drops in logs (offline transitions were explicit/operator or restarts, not dropped connections)."
+            + offline_note
+        )
     else:
-        print("  Verdict: %d RCS socket drop(s) (_close_socket_clean) and %d recv-null reconnect(s) detected." % (real_drops, t_stats["recv_null"]))
+        print(
+            "  Verdict: %d RCS socket drop(s) (_close_socket_clean) and %d recv-null reconnect(s) detected while online."
+            % (real_drops, t_stats["recv_null"])
+            + offline_note
+        )
+    before = [x for x in transitions if x[0] <= b]
+    if before:
+        t_last, on, caller = before[-1]
+        print(
+            "  Registered with the RCS at the end of %s: %s (last change %s by %s)."
+            % (
+                "the window" if b < EVER[1] else "the logs",
+                "yes" if on else "no (offline)",
+                fmt_dt(t_last),
+                caller,
+            )
+        )
     dup = t_stats["dup_msgs"]
     if dup and t_stats["first"] and t_stats["last"]:
         secs = max(1.0, (t_stats["last"] - t_stats["first"]).total_seconds())
-        print("  TCP stats: recv_null=%d, connecting=%d, reconnected=%d; duplicate_messages=%d (avg 1 every %.1f s; ~10 s is benign RCS resend)" % (
-            t_stats["recv_null"], t_stats["connecting"], t_stats["reconnected"], dup, secs / dup))
+        print(
+            "  TCP stats: recv_null=%d, connecting=%d, reconnected=%d; duplicate_messages=%d (avg 1 every %.1f s; ~10 s is benign RCS resend)"
+            % (
+                t_stats["recv_null"],
+                t_stats["connecting"],
+                t_stats["reconnected"],
+                dup,
+                secs / dup,
+            )
+        )
     else:
-        print("  TCP stats: recv_null=%d, connecting=%d, reconnected=%d; duplicate_messages=%d" % (
-            t_stats["recv_null"], t_stats["connecting"], t_stats["reconnected"], dup))
+        print(
+            "  TCP stats: recv_null=%d, connecting=%d, reconnected=%d; duplicate_messages=%d"
+            % (t_stats["recv_null"], t_stats["connecting"], t_stats["reconnected"], dup)
+        )
 
     if ifaces:
         print("  Interfaces (ifconfig.log):")
         for x in ifaces:
             ip = " (%s)" % x["ip"] if x["ip"] else ""
-            print("    %-10s%-18s RX pkt=%-10d err=%-7d drop=%-5d | TX pkt=%-10d err=%-5d drop=%d" % (
-                x["name"], ip, x["rx_p"], x["rx_e"], x["rx_d"], x["tx_p"], x["tx_e"], x["tx_d"]))
+            print(
+                "    %-10s%-18s RX pkt=%-10d err=%-7d drop=%-5d | TX pkt=%-10d err=%-5d drop=%d"
+                % (
+                    x["name"],
+                    ip,
+                    x["rx_p"],
+                    x["rx_e"],
+                    x["rx_d"],
+                    x["tx_p"],
+                    x["tx_e"],
+                    x["tx_d"],
+                )
+            )
 
     if args.gaps:
         tot, hf, hl, mx, gaps = scan_heartbeat_gaps(d, a, b, args.gap)
-        print("  Heartbeat send gaps >= %.1f s: %d (max %.2f s across %d heartbeats, %s -> %s)" % (
-            args.gap, len(gaps), mx, tot, fmt_dt(hf), fmt_dt(hl)))
+        print(
+            "  Heartbeat send gaps >= %.1f s: %d (max %.2f s across %d heartbeats, %s -> %s)"
+            % (args.gap, len(gaps), mx, tot, fmt_dt(hf), fmt_dt(hl))
+        )
         for g0, g1, ds in gaps[:20]:
             print("    gap %.2f s: %s -> %s" % (ds, fmt_dt(g0), fmt_t(g1)))
         if len(gaps) > 20:
@@ -306,6 +480,7 @@ def main():
     # Collapse rapid repeated TCP drop/reconnect storms unless --all is passed
     shown = 0
     burst = []
+
     def flush_burst():
         nonlocal shown
         if not burst:
@@ -317,8 +492,10 @@ def main():
         else:
             for t, src, msg in burst[:3]:
                 print("  %s  %-5s  %s" % (fmt_dt(t), src, msg))
-            print("  ... (%d more reconnect/drop lines between %s and %s; pass --all to expand)" % (
-                len(burst) - 4, fmt_t(burst[2][0]), fmt_t(burst[-1][0])))
+            print(
+                "  ... (%d more reconnect/drop lines between %s and %s; pass --all to expand)"
+                % (len(burst) - 4, fmt_t(burst[2][0]), fmt_t(burst[-1][0]))
+            )
             t, src, msg = burst[-1]
             print("  %s  %-5s  %s" % (fmt_dt(t), src, msg))
             shown += 4

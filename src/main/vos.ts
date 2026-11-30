@@ -8,11 +8,11 @@
 //   POST /faas/logback/download    {no, errorId}                                 -> zip (or JSON error)
 // Requests carry the raw token in the Authorization header (no "Bearer").
 
-import { app, safeStorage, session, type Session } from "electron";
-import { createHash, randomUUID } from "crypto";
-import { promises as fsp } from "fs";
-import type { FileHandle } from "fs/promises";
-import { basename, extname, join } from "path";
+import { app, safeStorage, session, type Session } from 'electron'
+import { createHash, randomUUID } from 'crypto'
+import { promises as fsp } from 'fs'
+import type { FileHandle } from 'fs/promises'
+import { basename, extname, join } from 'path'
 import type {
   Dump,
   Settings,
@@ -36,11 +36,20 @@ import type {
   VosRobotLogRequest,
   VosStatus,
   VosTestResult
-} from "../shared/types";
-import { botKindOf, collectedEpoch, errorLogKey, eventTraceMissingText, faultSpan, VOS_MARGIN_HOURS, wallMsOf, wallToMs } from "../shared/vos";
-import { getDump, onNewDumps, runJob } from "./library";
-import { DEFAULT_LOCATION_ID, getSettings, resolveLocation } from "./settings";
-import { broadcast, exists, nowIso, paths, readJson, writeJson } from "./util";
+} from '../shared/types'
+import {
+  botKindOf,
+  collectedEpoch,
+  errorLogKey,
+  eventTraceMissingText,
+  faultSpan,
+  VOS_MARGIN_HOURS,
+  wallMsOf,
+  wallToMs
+} from '../shared/vos'
+import { getDump, onNewDumps, runJob } from './library'
+import { DEFAULT_LOCATION_ID, getSettings, resolveLocation } from './settings'
+import { broadcast, exists, nowIso, paths, readJson, writeJson } from './util'
 
 const PAGE_SIZE = 100
 /** Stop paging after this many rows (newest first) even if the range start wasn't reached. */

@@ -38,7 +38,7 @@ Time: log prefixes are robot-local time (UTC-6 on this site); payload timestamps
 |  bt_status, linkage, nav_led, nav_map, motion_control_chip, remote_control | | behaviour tree, task linkage, LEDs, map load, MCU bridge, remote jog commands |
 | fusion_server/fusion_server_gz | ~1 h | glog-like `W20261122 11:24:02.060 ekf_ros.cpp:976] add barcode: <unix>, x, y, yaw°, id:N`; `hal_controller.cpp:342] pub: <unix>, stamp, pose: x, y, yaw°, conf: N`; `ekf_ros.cpp:696] Manual:0, Static, Rotate, Stop, Scram, MissBarcode, dis_barcode (m since last code), dis_update, CheckBarcodeMode`; events `receive manual mode signal`, `scram signal clear`. W prefix = info. |
 | camera_server_ipu/info_gz | ~2 h | `W20261122 hh:mm:ss.mmm :] barcode_camera_observer.cpp:1161] decode_state event=decode_success|decode_failed|no_code ... corner_count=N code_ok=N barcode_id=N decode_x decode_y x=<mm> y=<mm> yaw=<rad> confidence=N`; `barcode broken: status: S, barcode id: N` (6 = normal pass; 3/4/5 = expected code read badly/not read - inferred); `dm16_localizer ... decode time > 25 ms`; pipeline summaries every 0.5 s |
-| camera_server_ipu/down_image_webp | last ~6 min | 320x240 frames named `<seq>_<status>_<?>_<camX>_<camY>_<camYaw>_<a.b.barcodeId>_<YYYYMMDD>_<HH.MM.SS.mmm>_<robotX>_<robotY>_<robotYaw>.webp`; status 2 = decoded (cam = pose from code), 0 = not decoded (non-zero cam = partial-candidate estimate, 0 = nothing seen). Orientation: image bottom = robot forward, image right = robot left, ~1.5 px/mm. |
+| camera_server_ipu/down_image_webp (M100: down_image_jpg, .jpg; lift robots also up_image_jpg = rack QR camera) | last ~6 min | 320x240 frames named `<seq>_<status>_<?>_<camX>_<camY>_<camYaw>_<a.b.barcodeId>_<YYYYMMDD>_<HH.MM.SS.mmm>_<robotX>_<robotY>_<robotYaw>.webp`; status 2 = decoded (cam = pose from code), 0 = not decoded (non-zero cam = partial-candidate estimate, 0 = nothing seen). Orientation: image bottom = robot forward, image right = robot left, ~1.5 px/mm. |
 | camera_server_ipu/config/config.json | | camera calibration (`code_side_length`, `calibration_rz/tx/ty`, exposure, fill light) |
 | mcu_logger/default.log | ~15 min | `[2026-11-22 ...] [mcu_logger_H] [info] [McuSaveLogNode.cc:85] [LOG_*] [func line] ...` plus many un-timestamped continuation lines. Key: `GetLocationDataState location raw data,ts:<unix>,conf:N` (fused location fed to MCU), `LocationCorrect rtn=0 ... ewerror` (rtn 264 = no new fix), `LocationCal_s ... wOmega (wheel) gOmega (gyro) set_omega cur_vel Conf_P`, `DevLocationCheck wheelomega:..,gyro:..` (mismatch warning), `PushError new err:0x2301` (= MOC002301), `Pe position too low, vaule:X, threshold:5`, `MotionErrorUpdate ... trigger stiff stop`, `DiffChassisModelMC_s L_RPMSet/RPM/Curt`. |
 | mcu_logger/recv_serial.log | | serial buffer dumps |
@@ -94,7 +94,7 @@ stop warning, NAV020004 = approach warning). MCU hex codes map to MOC codes: 0x2
 - **camera_server_ipu/err**: ROS style `[31m[ERROR] [<unix s>.<ns>]: ...`.
 
 
-## Learned from M100 (10.0.2.131, 10.0.2.143, 10.0.2.154)
+## Learned from M100 (10.0.2.111, 10.0.2.119, 10.0.2.131, 10.0.2.143, 10.0.2.154)
 
 Robot type `M100C-HBDQR0N-54` (CE lift-and-rotate carrier: `tray_lift`, `tray_rotate`,
 `IS_CE_ROBOT: true`, `ce_type: true`), nav_process `356_00_429_01`, nav_client `356_00_429_00`,
@@ -145,7 +145,13 @@ camera_server_ipu `356_01_12_01`.
     `unregister_offline` = explicit/operator offline, `_close_socket_clean` = RCS TCP socket drop
     (or process start), `_msg_register_result_handle` = online with RCS.
   - `system_tcp`: `[_recv] recv null > 20 times => reconnect...` / `reconnected successfully` = real
-    socket drops; `Received duplicate messages, not processing!!` every ~10 s = benign RCS resend.
+    socket drops **only while the robot is registered**; `Received duplicate messages, not
+    processing!!` every ~10 s = benign RCS resend.
+  - **While the robot is offline** (after `unregister_offline`, or after a reboot until it
+    registers) its idle socket (127.0.0.1:10070) returns `recv null`, is closed
+    (`_close_socket_clean`, online False -> False) and reopened about every 60 s. Not a network
+    problem: `online.py` leaves these out of the drop count (skill 1.0.0 counted them: 10.0.2.143's
+    "15 drops" at 04:38-04:53 and 10.0.2.111's "13 drops" were all such recycles).
 - **`fusion_server` on M100 (`356_01_vos6004_01`):**
   - Writes `fusion_server/default.log` and `fusion_server/error.log` (`latest.log` is 0 B and
     `fusion_server_gz` may not exist).
@@ -174,6 +180,41 @@ camera_server_ipu `356_01_12_01`.
 - **`pm2_agent` duplicate VOS faults:** after the robot goes offline during a fault, `pm2_agent`
   re-sends `report_fault` with `at=(?)` and closes it on the next minute cycle, creating a second
   longer VOS Error History record for the same episode.
+- **Offline = no new fault records:** while the robot is offline `pm2_agent` creates no new fault
+  record (it logs `无ids且无实时数据` every minute) and the RCS heartbeat stops, so VOS Error History
+  and the `report.py` fault inventory can show nothing, or a short episode, for a fault that never
+  cleared (10.0.2.111: MOC002521 stuck for 3 h 14 min, inventory "117 s"). The robot's own list of
+  active codes keeps logging in `nav_default`: `[NavServer] errors code changed new errors:["MOC002521"]`
+  (and `ContextSetData ... key:ERROR_CODES`); report.py *State at the end of the logs* reads it.
+- **Signals in `nav_default` (`[nav_mcu.cc:N] name : <signal> Active|InActive`)**: an input's Active
+  and InActive edges have different signal names: `EdgeTouched` / `EdgeRelease` (touchEdge),
+  `C14_6Act` / `C14_6InAct`, `EMCStopDown` / `EMCStopUp`, `PowerSwitchAct` / `PowerSwitch`,
+  `SwitchAtAuto` / `SwitchAtManual`; `params.py signal <input>` lists them (params
+  `/system/nav/signals`: name, type, bind). A boot re-reports every active input.
+- **Power cycles in `nav_default`**: `name : PowerSwitch InActive` -> `roboot [Restart]` ->
+  `Command [Shutdown] CAN write resp ok`; the next start logs `init spdlog logger success` and
+  `nav_process version:`. `last_reboot.log` (wtmp) showed 0 reboots on 10.0.2.111 after 4 power cycles.
+- **`nav_client/agv_location`** (10 Hz, days): `now x:<mm> y:<mm> heading:<centi-deg> robot_state:N
+  tray_heading:<deg>° rack_heading:N`. `actions.py --path` measures passes over a segment from it.
+- **`ChassisMove` on M100** ends (`status:2`) when the path is accepted, ~3 s before the robot moves
+  (start-up beep), with params `line_code`, `start_x/y`, `target_x/y` (mm), `start_heading`
+  (centi-deg), `load_info{type,length,width,heading,leg}`. Its duration says nothing about the drive.
+- **`motion_control_chip` on M100** rotates every ~3.5 min and keeps ~11 files (~40 min): wheel
+  currents (`data.chassis.chassis_model.{left,right}_wheel.motor_driver.I`) are only there for the
+  last ~40 min before collection.
+- **Safety edge / bumper (CE M100)**: MCU IO `fbc` (0x231) and `bbc` (0x261), nav_qcan `touchEdge`,
+  safety PLC `C14_6` (NAV060064) / `C14_5` (NAV060065); MCU `0x2521` = MOC002521; mcu_logger
+  `cmg_handle_contact_detector ... Front contact detected` at ~100 Hz while pressed. See
+  `playbook_safety_edge.md`.
+- **Lidar**: `obstacle` shows the model (`R2000Detect` / `[R2000][ID4]` on all M100 seen so far;
+  `RNDetect` on others). `sick_nano` (SickSafetyscannersRos, 192.168.0.240) and `scan` (serial
+  `laser_driver`) can exist with only `TCP error code: 113` / serial errors (10.0.2.111): do not
+  infer a SICK scanner from the module list.
+- **Up camera** (`camera_server_ipu/up_image_jpg`, lift robots): same file-name pattern as the down
+  camera; frames at `UpCameraGuide` / lift and after `TrayPutDown`. Status 2 + the rack code id =
+  rack seen and decoded; compare frames before and after a collision for a turned rack.
+- **mcu_logger/default.log can contain NUL bytes** (serial garbage, 71 on 10.0.2.119); the scripts
+  drop them so saved output stays text.
 - **`nav_default` `zmq_port.cpp` (`tcp://0.0.0.0:25252`):** connection to `error_mapper`
   (`/system/error_mapper/basic.device_addr`); `ZMQ REQ recv failed after reconnect and resend` can
   affect fault reporting to VOS.
