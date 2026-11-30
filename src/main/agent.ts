@@ -65,6 +65,43 @@ export const skillsDirFor = (workspace: string, agent: AgentKind): string =>
 /** Event types worth keeping on disk (stream deltas and status pings are live-only). */
 const PERSIST = new Set(['system', 'assistant', 'user', 'result', 'app_user', 'app_error'])
 
+/** The agent is asked to keep the report heading (the analysis title) under this length... */
+const TITLE_HINT_CHARS = 80
+/** ...and a longer one is cut here. */
+const TITLE_MAX = 120
+
+/** report.md's first `# ` heading as plain text (links and code marks removed), or null. */
+export function reportHeading(report: string): string | null {
+  let fenced = false
+  for (const line of report.split(/\r?\n/)) {
+    if (/^ {0,3}(```|~~~)/.test(line)) fenced = !fenced
+    if (fenced) continue
+    const m = /^ {0,3}#[ \t]+(.*?)[ \t#]*$/.exec(line)
+    if (!m) continue
+    const text = m[1]
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/(\*\*|__)(.+?)\1/g, '$2')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (!text) continue
+    return text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX - 1).trimEnd()}…` : text
+  }
+  return null
+}
+
+/** After a turn: whether there is a report, and, while the title is a placeholder, its heading. */
+async function syncReport(meta: AnalysisMeta): Promise<void> {
+  let report: string | null = null
+  try {
+    report = await fsp.readFile(join(meta.workspace, 'report.md'), 'utf8')
+  } catch {
+    // no report yet
+  }
+  meta.hasReport = report !== null
+  if (meta.titleAuto && report) meta.title = reportHeading(report) ?? meta.title
+}
+
 async function loadAll(): Promise<void> {
   if (loaded) return
   loaded = true
@@ -220,6 +257,7 @@ export async function buildSystemPrompt(
     '- Write scratch files only inside the working directory.',
     '- Keep log windows narrow; some log lines are huge.',
     '- When you reach a conclusion, write the final report to report.md in the working directory as Markdown: summary, timeline (state the time zone / UTC offset), primary root cause with confidence, contributing problems, evidence (file + time), what was ruled out and why, recommended on-site checks. On follow-up questions, update report.md when the conclusion changes.',
+    `- Start report.md with a single \`# \` heading that names this incident specifically, so the user can find it among many analyses: the primary fault code(s) if any, the robot-local time, and the root cause in a few words, e.g. \`# MOC002301 at 14:32 - QR code 5023 unreadable, dirty label\` (for a health check: the most severe findings). Keep it under ${TITLE_HINT_CHARS} characters. Leave out the robot's IP, model and words like "incident report": the app shows the heading as this analysis' title, next to the dump name. Update it when the conclusion changes.`,
     ...(reportLang
       ? [
           `- Write report.md in ${reportLang.name} (headings, summary, timeline descriptions, root cause, and recommendations), even if the prompt or loaded skill is in another language. Use precise, professional wording a robot support engineer would use in ${reportLang.name}; keep code, inline code, file paths, commands, raw log lines, error codes, identifiers, module/topic names, timestamps, and technical terms without a common translation as-is.`
@@ -371,6 +409,7 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
   const meta: AnalysisMeta = {
     id,
     title: input.title.trim() || `${dump.name} analysis`,
+    ...(input.titleAuto || !input.title.trim() ? { titleAuto: true } : {}),
     dumpId: dump.id,
     dumpName: dump.name,
     dumpPath: dump.path,
@@ -558,7 +597,7 @@ async function runTurn(meta: AnalysisMeta, text: string): Promise<void> {
 
   proc.on('close', async (code) => {
     running.delete(meta.id)
-    meta.hasReport = await exists(join(meta.workspace, 'report.md'))
+    await syncReport(meta)
     if (entry.stopped) {
       meta.status = 'stopped'
       record(meta.id, { type: 'app_error', text: 'Stopped by user.', ts: nowIso() })
@@ -623,7 +662,7 @@ async function handleEvent(meta: AnalysisMeta, evt: AnalysisEvent): Promise<void
       meta.turns += Number(evt.num_turns) || 0
       meta.durationMs += Number(evt.duration_ms) || 0
       if (evt.session_id) meta.sessionId = evt.session_id
-      meta.hasReport = await exists(join(meta.workspace, 'report.md'))
+      await syncReport(meta)
       if (evt.is_error) {
         meta.status = 'error'
         meta.error =
@@ -655,8 +694,10 @@ export async function deleteAnalysis(id: string): Promise<void> {
 
 export async function renameAnalysis(id: string, title: string): Promise<void> {
   const m = metas.get(id)
-  if (!m) return
-  m.title = title.trim() || m.title
+  if (!m || !title.trim()) return
+  m.title = title.trim()
+  // the user's own title: the report heading no longer replaces it
+  delete m.titleAuto
   await saveMeta(m)
 }
 

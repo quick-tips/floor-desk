@@ -26,6 +26,12 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
 - **Analyses:** pick a dump, describe the problem (or use a template), choose the agent (Claude Code or
   agy), and the agent investigates using the diagnosis skill (`robot-log-diagnosis`) and that robot type's notes. Tool calls, camera frames it opens, and its reasoning stream live;
   it writes a `report.md` in your chosen target language (default in Settings → Agent, overridable per analysis; Report tab also translates into other languages and exports to `.md`). Ask follow-ups in the same session.
+  - **Titles:** the agent starts `report.md` with a `# ` heading naming the incident: fault code,
+    robot-local time and cause in a few words, e.g.
+    `MOC002301 at 14:32 - QR code 5023 unreadable, dirty label`. Unless you typed a title when
+    starting the analysis, that heading becomes its title after each turn, so the list shows what
+    each analysis found instead of "Root cause". Renaming an analysis keeps your title from then on.
+    Analyses started before this keep their titles.
 - **VOS errors:** connect each location's VOS (Vehicle Operation Suit) server in **Locations** and each dump shows its
   robot's Error History around the collection time. Errors are fetched automatically for new dumps;
   select some to start an analysis about them. The errors close to the collection are also given to

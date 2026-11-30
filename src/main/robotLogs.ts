@@ -34,6 +34,7 @@ export async function downloadRobotLogs(req: VosRobotLogRequest): Promise<VosRob
     const meta = await createAnalysis({
       dumpId: dump.id,
       title: req.analyze.title,
+      titleAuto: true,
       prompt: req.analyze.prompt,
       agent: req.analyze.agent,
       // the model and effort Settings give that agent

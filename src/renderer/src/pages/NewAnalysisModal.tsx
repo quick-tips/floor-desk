@@ -132,13 +132,17 @@ export default function NewAnalysisModal({
     .filter(Boolean)
     .join('\n\n')
 
+  // a title typed here is kept; otherwise the agent's report heading replaces autoTitle
+  const ownTitle = titleTouched && title.trim() !== ''
+
   const start = async (): Promise<void> => {
     setBusy(true)
     setError('')
     try {
       const meta = await api.createAnalysis({
         dumpId: dump.id,
-        title: titleTouched && title.trim() ? title : autoTitle,
+        title: ownTitle ? title : autoTitle,
+        titleAuto: !ownTitle,
         prompt,
         agent,
         model,
@@ -245,7 +249,14 @@ export default function NewAnalysisModal({
           </Field>
         </div>
 
-        <Field label="Title">
+        <Field
+          label="Title"
+          hint={
+            ownTitle
+              ? 'Kept as you typed it.'
+              : 'A placeholder: once the report is written, the title the agent gives it (fault, time, cause) replaces this. Type your own to keep it.'
+          }
+        >
           <input
             className={inputCls}
             value={titleTouched ? title : autoTitle}

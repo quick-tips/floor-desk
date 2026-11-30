@@ -288,6 +288,7 @@ export interface VosRobotLogRequest extends VosLogTarget {
 
 /** An analysis started on downloaded robot logs as soon as they are in the library. */
 export interface AutoAnalysis {
+  /** A placeholder until the agent's report heading replaces it. */
   title: string
   /** The message to the agent. */
   prompt: string
@@ -534,6 +535,12 @@ export type AnalysisStatus = 'running' | 'done' | 'error' | 'stopped'
 export interface AnalysisMeta {
   id: string
   title: string
+  /**
+   * The title is a placeholder (the question's name, e.g. "Root cause"), not one the user typed:
+   * after each turn the report's first `# ` heading, which the agent writes to name the incident,
+   * replaces it. Renaming the analysis clears it.
+   */
+  titleAuto?: boolean
   dumpId: string
   dumpName: string
   dumpPath: string
@@ -658,6 +665,8 @@ export interface TranslationEvent {
 export interface NewAnalysisInput {
   dumpId: string
   title: string
+  /** `title` is the app's placeholder: the agent's report heading replaces it (AnalysisMeta.titleAuto). */
+  titleAuto?: boolean
   prompt: string
   agent: AgentKind
   model: string
