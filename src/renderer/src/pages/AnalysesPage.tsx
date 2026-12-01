@@ -7,6 +7,7 @@ import {
   Loader2,
   MessageSquare,
   Pencil,
+  Play,
   ScrollText,
   Search,
   Send,
@@ -206,6 +207,7 @@ function AnalysisView({
   const [report, setReport] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [sendError, setSendError] = useState('')
+  const [continuing, setContinuing] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
 
@@ -255,7 +257,22 @@ function AnalysisView({
   }, [items, liveText, liveTool])
 
   const running = meta.status === 'running'
+  const stopped = meta.status === 'stopped'
   const reportLang = resolveReportLanguage(meta.reportLanguage)
+
+  const resume = async (): Promise<void> => {
+    if (continuing) return
+    setContinuing(true)
+    setSendError('')
+    try {
+      await api.continueAnalysis(meta.id)
+      stickToBottom.current = true
+    } catch (e) {
+      setSendError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setContinuing(false)
+    }
+  }
 
   const send = async (): Promise<void> => {
     const text = draft.trim()
@@ -324,6 +341,18 @@ function AnalysisView({
                 onClick={() => api.stopAnalysis(meta.id)}
               >
                 Stop
+              </Button>
+            )}
+            {stopped && (
+              <Button
+                size="sm"
+                variant="primary"
+                icon={<Play size={12} />}
+                disabled={continuing}
+                onClick={resume}
+                title="Resume the agent where it stopped, in the same session"
+              >
+                Continue
               </Button>
             )}
             <Button
@@ -437,7 +466,9 @@ function AnalysisView({
                 placeholder={
                   running
                     ? 'The agent is working…'
-                    : 'Ask a follow-up (Enter to send, Shift+Enter for a new line)'
+                    : stopped
+                      ? 'Stopped. Click Continue to resume, or ask a follow-up (Enter to send)'
+                      : 'Ask a follow-up (Enter to send, Shift+Enter for a new line)'
                 }
                 value={draft}
                 disabled={running}
@@ -560,6 +591,20 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
           <div className="selectable whitespace-pre-wrap text-[13.5px] leading-relaxed text-gray-900">
             {item.text}
           </div>
+        </div>
+      )
+    case 'continued':
+      return (
+        <div
+          className="flex items-center gap-3 text-[11.5px] font-medium text-gray-400"
+          title={`Sent to the agent: ${item.text}`}
+        >
+          <span className="h-px flex-1 bg-black/[0.08]" />
+          <span className="inline-flex items-center gap-1.5">
+            <Play size={11} />
+            Continued
+          </span>
+          <span className="h-px flex-1 bg-black/[0.08]" />
         </div>
       )
     case 'text':

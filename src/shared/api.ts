@@ -230,6 +230,9 @@ export interface RlaApi {
 
   stopAnalysis(id: string): Promise<void>
 
+  /** Resumes a stopped analysis' agent where it stopped. */
+  continueAnalysis(id: string): Promise<void>
+
   deleteAnalysis(id: string): Promise<void>
 
   renameAnalysis(id: string, title: string): Promise<void>

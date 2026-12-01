@@ -8,6 +8,8 @@ export interface ToolResult {
 
 export type TranscriptItem =
   | { kind: 'user'; key: string; text: string; ts: string }
+  /** The user continued a stopped analysis; `text` is what the app told the agent. */
+  | { kind: 'continued'; key: string; text: string; ts: string }
   | { kind: 'text'; key: string; text: string; nested: boolean }
   | {
       kind: 'tool'
@@ -59,7 +61,7 @@ export function buildTranscript(events: AnalysisEvent[]): TranscriptItem[] {
   for (const e of events) {
     switch (e.type) {
       case 'app_user':
-        items.push({ kind: 'user', key: key(), text: e.text, ts: e.ts })
+        items.push({ kind: e.continued ? 'continued' : 'user', key: key(), text: e.text, ts: e.ts })
         break
       case 'app_error':
         items.push({ kind: 'error', key: key(), text: e.text })

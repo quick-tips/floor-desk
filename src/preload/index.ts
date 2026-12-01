@@ -81,6 +81,7 @@ const api: RlaApi = {
   createAnalysis: (input) => inv('analyses:create', input),
   sendFollowUp: (id, text) => inv('analyses:send', id, text),
   stopAnalysis: (id) => inv('analyses:stop', id),
+  continueAnalysis: (id) => inv('analyses:continue', id),
   deleteAnalysis: (id) => inv('analyses:delete', id),
   renameAnalysis: (id, title) => inv('analyses:rename', id, title),
   readReport: (id) => inv('analyses:report', id),

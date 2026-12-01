@@ -26,6 +26,11 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
 - **Analyses:** pick a dump, describe the problem (or use a template), choose the agent (Claude Code or
   agy), and the agent investigates using the diagnosis skill (`robot-log-diagnosis`) and that robot type's notes. Tool calls, camera frames it opens, and its reasoning stream live;
   it writes a `report.md` in your chosen target language (default in Settings → Agent, overridable per analysis; Report tab also translates into other languages and exports to `.md`). Ask follow-ups in the same session.
+  - **Stop / Continue:** **Stop** ends the agent's run (with its python/bash children). A stopped
+    analysis, including one that was running when the app closed, has a **Continue** button that
+    resumes the same session and tells the agent to carry on from where it was cut off rather than
+    start over; the transcript marks the point with a *Continued* divider. An analysis stopped
+    before the agent started its session asks its question again instead.
   - **Titles:** the agent starts `report.md` with a `# ` heading naming the incident: fault code,
     robot-local time and cause in a few words, e.g.
     `MOC002301 at 14:32 - QR code 5023 unreadable, dirty label`. Unless you typed a title when
@@ -112,7 +117,7 @@ $env:RLA_USER_DATA = "C:\tmp\rla-test"; npm run dev
    the dump as read-only untrusted data, to write `report.md` and record its findings, which of
    [the app's tools](#the-apps-tools-mcp) to reach for, and to file skill improvements with them
    instead of editing the skill copy. Your notes on the dump are added too.
-4. Events are stored in `analyses\<id>\events.jsonl`. Follow-ups reuse the session with `--resume`.
+4. Events are stored in `analyses\<id>\events.jsonl`. Follow-ups and Continue reuse the session with `--resume`.
 
 ### With agy (Antigravity CLI)
 
@@ -138,7 +143,7 @@ The same steps, with agy's conventions:
 - agy has no flag for an MCP server either: a plugin in `workspace\.agents\plugins\rla\` hands it
   the app's server (agy names it `rla_rla`).
 - agy's events (`init`, `step_update`, `result`) are converted to the same shapes as Claude Code's,
-  so transcripts look the same. Follow-ups resume the conversation with `--conversation`.
+  so transcripts look the same. Follow-ups and Continue resume the conversation with `--conversation`.
 - Differences: agy also loads your global customizations (`~/.gemini/config`: skills, rules, MCP
   servers), it reports no cost, and headless runs cannot ask for permission (an action that needs
   approval is refused and the run continues).

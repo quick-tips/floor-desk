@@ -758,7 +758,8 @@ export type { AgentModel, AgentStatus, UsageWindow } from '@dawnlit/agent-harnes
  * agy events are converted to the same shapes (see src/main/agy.ts).
  */
 export type AnalysisEvent =
-  | { type: 'app_user'; text: string; ts: string }
+  /** `continued`: sent by the app when the user continued a stopped analysis. */
+  | { type: 'app_user'; text: string; ts: string; continued?: boolean }
   | { type: 'app_error'; text: string; ts: string }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   | { type: string; [key: string]: any }

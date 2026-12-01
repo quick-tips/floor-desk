@@ -476,6 +476,25 @@ export async function sendFollowUp(id: string, text: string): Promise<void> {
   await runTurn(meta, text)
 }
 
+/** What the agent of a stopped analysis is told when the user continues it. */
+const CONTINUE_PROMPT =
+  'Your previous turn was interrupted before it finished: the user stopped it, or the app was closed. Continue the analysis from where you left off. Build on what you have already found instead of starting over, and repeat a step only when its result is missing. When you reach a conclusion, write report.md and call record_findings as the rules say.'
+
+/** Picks a stopped analysis up where it stopped: the same session, told to carry on. */
+export async function continueAnalysis(id: string): Promise<void> {
+  await loadAll()
+  const meta = metas.get(id)
+  if (!meta) throw new Error('Analysis not found')
+  if (running.has(id) || meta.status === 'running')
+    throw new Error('The agent is still working on the previous message')
+  if (meta.status !== 'stopped') throw new Error('Only a stopped analysis can be continued')
+  if (meta.sessionId) return runTurn(meta, CONTINUE_PROMPT, true)
+  // stopped before the agent started a session: there is nothing to resume, so ask the question again
+  const asked = (await getAnalysis(id))?.events.find((e) => e.type === 'app_user' && !e.continued)
+  if (!asked?.text) throw new Error('Nothing to continue: the analysis has no question')
+  await runTurn(meta, String(asked.text), true)
+}
+
 interface Launch {
   exe: string
   args: string[]
@@ -589,14 +608,15 @@ async function agyLaunch(meta: AnalysisMeta, text: string, settings: Settings): 
   }
 }
 
-async function runTurn(meta: AnalysisMeta, text: string): Promise<void> {
+/** `continued`: the app sent `text` for the user's Continue, shown as a marker, not as their message. */
+async function runTurn(meta: AnalysisMeta, text: string, continued = false): Promise<void> {
   const settings = await getSettings()
   const kind = agentOf(meta)
   const label = AGENT_LABELS[kind]
   meta.status = 'running'
   meta.error = undefined
   await saveMeta(meta)
-  record(meta.id, { type: 'app_user', text, ts: nowIso() })
+  record(meta.id, { type: 'app_user', text, ts: nowIso(), ...(continued ? { continued } : {}) })
 
   let launch: Launch
   try {
