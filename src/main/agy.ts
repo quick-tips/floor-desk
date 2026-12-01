@@ -7,8 +7,11 @@
 // text + tool_use, user tool_result, result, stream_event).
 
 import { randomUUID } from "crypto";
-import { type AgentEvent, agyRule, agyStreamReader } from "@dawnlit/agent-harness";
+import { promises as fsp } from "fs";
+import { join } from "path";
+import { type AgentEvent, type AgentToolCall, agyRule, agyStreamReader } from "@dawnlit/agent-harness";
 import type { AnalysisEvent } from "../shared/types";
+import { AGY_MCP_PLUGIN, AGY_MCP_SERVER, MCP_SERVER } from "./mcp/names";
 
 /** agy reads its rules from AGENTS.md; it truncates a rule file above this size. */
 export const AGY_RULE_FILE_LIMIT = 24_000
@@ -21,7 +24,8 @@ export function agySessionSettings(
 ): Record<string, unknown> {
   return {
     permissions: {
-      allow: allow.filter((r) => r.trim()),
+      // the app's own tools: a headless run calls an MCP tool only with a rule allowing it
+      allow: [...allow.filter((r) => r.trim()), agyRule.mcp(AGY_MCP_SERVER, '*')],
       // the dump is evidence: never written to, whatever the user's rules say (a rule for each
       // spelling of its path, as agy matches rules against the path as the disk spells it)
       deny: [...deny.filter((r) => r.trim()), ...agyRule.writeIn(dumpPath)]
@@ -54,6 +58,29 @@ export function agyArgs(opts: {
   if (effort) args.push('--effort', effort)
   if (opts.conversationId) args.push('--conversation', opts.conversationId)
   return args
+}
+
+/**
+ * agy has no flag for an MCP server: a plugin in the workspace hands it the app's server, at this
+ * run's URL. agy names the server `<plugin>_<server>` (AGY_MCP_SERVER).
+ */
+export async function writeAgyPlugin(workspace: string, url: string): Promise<void> {
+  const dir = join(workspace, '.agents', 'plugins', AGY_MCP_PLUGIN)
+  await fsp.mkdir(dir, { recursive: true })
+  await fsp.writeFile(join(dir, 'plugin.json'), JSON.stringify({ name: AGY_MCP_PLUGIN }), 'utf8')
+  await fsp.writeFile(
+    join(dir, 'mcp_config.json'),
+    JSON.stringify({ mcpServers: { [MCP_SERVER]: { serverUrl: url } } }),
+    'utf8'
+  )
+}
+
+/** A tool call as the transcript names it: an app tool by its Claude Code name (mcp__rla__…). */
+function toolName(call: AgentToolCall): { name: string; input: unknown } {
+  const m = call.mcp
+  if (!m) return { name: call.name, input: call.input }
+  const server = m.server === AGY_MCP_SERVER ? MCP_SERVER : m.server
+  return { name: `mcp__${server}__${m.tool}`, input: m.args }
 }
 
 /** The user message as agy's stream-json input (one NDJSON line). */
@@ -139,8 +166,7 @@ export class AgyConverter {
                 {
                   type: 'tool_use',
                   id: this.id(e.call.id),
-                  name: e.call.name,
-                  input: e.call.input
+                  ...toolName(e.call)
                 }
               ]
             }

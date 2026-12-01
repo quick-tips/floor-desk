@@ -568,6 +568,81 @@ export interface AnalysisMeta {
   workspace: string
   hasReport: boolean
   error?: string
+  /** What the agent concluded, as it recorded it with the record_findings tool (latest call). */
+  findings?: AnalysisFindings
+}
+
+/** Which fault family a finding belongs to: the skill's playbooks, plus network and other. */
+export const FINDING_CATEGORIES = [
+  'localization',
+  'obstacle',
+  'safety_edge',
+  'upper_structure_action',
+  'workbin_sensors',
+  'camera_vision',
+  'motor_driver_power',
+  'trajectory_tracking',
+  'silent_stall',
+  'network',
+  'other'
+] as const
+
+export type FindingCategory = (typeof FINDING_CATEGORIES)[number]
+
+export type FindingConfidence = 'high' | 'medium' | 'low'
+
+/** An analysis' conclusion in fields, recorded by the agent (the MCP tool record_findings). */
+export interface AnalysisFindings {
+  /** Fault codes involved, the primary one first. Empty for a stall with no code. */
+  codes: string[]
+  /** When the incident happened, on the robot's clock ("YYYY-MM-DD HH:mm:ss"). */
+  at?: string
+  /** The root cause in a sentence. */
+  cause: string
+  category: FindingCategory
+  confidence: FindingConfidence
+  /** Where the robot was: map position in mm, and the floor QR code / point when known. */
+  position?: { x: number; y: number }
+  qr?: string
+  /** What to check or fix on site. */
+  checks: string[]
+  recordedAt: string
+}
+
+export type SkillSuggestionStatus = 'open' | 'done' | 'dismissed'
+
+/** One analysis that proposed (or ran into) a skill suggestion. */
+export interface SkillSuggestionSighting {
+  analysisId: string
+  /** The analysis' title when it was recorded (it may be deleted later). */
+  analysisTitle: string
+  /** The skill version that analysis ran with. */
+  skillVersion?: SkillVersion
+  /** Why, in this analysis: what went wrong or what was missing. */
+  why: string
+  at: string
+}
+
+/**
+ * A change to the diagnosis skill an agent proposed (the MCP tool suggest_skill_update), kept in
+ * data/skill-suggestions.json for the Skill page. Analyses that run into the same problem add a
+ * sighting rather than a new suggestion.
+ */
+export interface SkillSuggestion {
+  id: string
+  /** Path inside the skill, e.g. scripts/report.py or references/playbook_obstacle.md. */
+  file: string
+  title: string
+  /** The proposed change: new text, code or a description. */
+  change: string
+  confidence: FindingConfidence
+  /** How to verify the change, e.g. a selftest.py check. */
+  check?: string
+  status: SkillSuggestionStatus
+  createdAt: string
+  updatedAt: string
+  /** First is the analysis that proposed it. */
+  sightings: SkillSuggestionSighting[]
 }
 
 /** A language a report can be written in or translated into. */

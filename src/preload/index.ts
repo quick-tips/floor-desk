@@ -72,6 +72,9 @@ const api: RlaApi = {
   revealSkill: () => inv('skill:reveal'),
   listSkillScripts: () => inv('skill:scripts'),
   runSkillScript: (rel, args) => inv('skill:runScript', rel, args),
+  listSkillSuggestions: () => inv('skillSuggestions:list'),
+  setSkillSuggestionStatus: (id, status) => inv('skillSuggestions:setStatus', id, status),
+  deleteSkillSuggestion: (id) => inv('skillSuggestions:delete', id),
 
   listAnalyses: () => inv('analyses:list'),
   getAnalysis: (id) => inv('analyses:get', id),

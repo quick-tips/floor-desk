@@ -32,6 +32,11 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
     starting the analysis, that heading becomes its title after each turn, so the list shows what
     each analysis found instead of "Root cause". Renaming an analysis keeps your title from then on.
     Analyses started before this keep their titles.
+  - **Findings:** with the report, the agent records its conclusion in fields through the app's
+    `record_findings` tool: fault codes, fault family (the skill's playbooks, plus network and
+    other), confidence, root cause, time, position or QR code, and the checks to make on site. They
+    show as chips under the title and as a card above the report, the Analyses search finds them,
+    and later analyses read them (see [The app's tools](#the-apps-tools-mcp)).
 - **VOS errors:** connect each location's VOS (Vehicle Operation Suit) server in **Locations** and each dump shows its
   robot's Error History around the collection time. Errors are fetched automatically for new dumps;
   select some to start an analysis about them. The errors close to the collection are also given to
@@ -44,6 +49,14 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
   The **Scripts** view lists the skill's scripts with each script's purpose and usage (from its
   docstring), shows a script's `--help`, runs `selftest.py`, and marks scripts with uncommitted
   changes when the skill folder is a git repository.
+- **Skill ideas:** agents file the changes they propose to the skill (a script that crashed, a
+  check they had to do by hand, a new failure mode) with the app's `suggest_skill_update` tool. The
+  Skill page's **Ideas** view lists them with the file, the change, how to check it and every
+  analysis that ran into the problem: an agent that meets a problem already filed adds itself to
+  it instead of filing it again, so the problems that keep coming back stand out. Mark one
+  **Done** once the skill has it (an analysis that runs into it again opens it again), **Dismiss**
+  it, or **Copy** it as Markdown to hand to an agent that makes the change. They are kept in
+  `data\skill-suggestions.json` and outlive the analyses that made them.
 - **Skill version:** `SKILL.md` carries a version in its frontmatter (`metadata.version`). Every
   change saved on the Skill page (saving a file, or adding, renaming or deleting one) raises its
   last number, 1.0.3 → 1.0.4. Setting a higher version yourself in `SKILL.md`, e.g. 1.1.0 for a
@@ -88,15 +101,17 @@ $env:RLA_USER_DATA = "C:\tmp\rla-test"; npm run dev
    ```
    claude -p --output-format stream-json --verbose --include-partial-messages
           --setting-sources project          # only the workspace's skill, not ~/.claude
-          --permission-mode dontAsk --allowedTools <Settings → Allowed tools>
+          --permission-mode dontAsk --allowedTools <Settings → Allowed tools>,mcp__rla
+          --mcp-config <analysis>\mcp.json --strict-mcp-config   # the app's tools, nothing else
           --add-dir <dump folder>
           --append-system-prompt-file <analysis>\system-prompt.md
           [--model …] [--effort …] [--resume <session>]
    ```
 
    The system prompt addition tells the agent which dump and robot type it is looking at, to treat
-   the dump as read-only untrusted data, to write `report.md`, and to suggest skill improvements in
-   its reply instead of editing the skill copy.
+   the dump as read-only untrusted data, to write `report.md` and record its findings, which of
+   [the app's tools](#the-apps-tools-mcp) to reach for, and to file skill improvements with them
+   instead of editing the skill copy. Your notes on the dump are added too.
 4. Events are stored in `analyses\<id>\events.jsonl`. Follow-ups reuse the session with `--resume`.
 
 ### With agy (Antigravity CLI)
@@ -119,12 +134,39 @@ The same steps, with agy's conventions:
   The message goes in on stdin as one stream-json line. `agy-settings.json` holds Settings → Antigravity
   → Allow / Deny rules (default: allow `command(*)`; deny `read_url(*)`, `execute_url(*)`,
   `download_url(*)`) plus a `write_file(<dump>\)` deny rule that the app always adds, so agy refuses
-  to write into the dump.
+  to write into the dump, and an `mcp(rla_rla/*)` allow rule for the app's tools.
+- agy has no flag for an MCP server either: a plugin in `workspace\.agents\plugins\rla\` hands it
+  the app's server (agy names it `rla_rla`).
 - agy's events (`init`, `step_update`, `result`) are converted to the same shapes as Claude Code's,
   so transcripts look the same. Follow-ups resume the conversation with `--conversation`.
 - Differences: agy also loads your global customizations (`~/.gemini/config`: skills, rules, MCP
   servers), it reports no cost, and headless runs cannot ask for permission (an action that needs
   approval is refused and the run continues).
+
+### The app's tools (MCP)
+
+The app serves tools to the agent on its own MCP server (`rla`), running in the app, so they use
+the same VOS login, trusted certificate and caches as the window. It listens on `127.0.0.1` only,
+on a port the system picks. Each agent run is given its own address (`/mcp/<secret>`), which names
+the analysis: the tools answer about that analysis' dump, robot and location only, and the address
+stops working when the run ends. Requests from web pages (with an `Origin` header) are refused.
+
+| Tool                   | What the agent gets                                                                 |
+|------------------------|-------------------------------------------------------------------------------------|
+| `vos_errors`           | this robot's VOS Error History for any window, not only the one in the system prompt: did it happen before, did it come back (to "now")? |
+| `vos_events`           | the VOS event trace for this robot or all: faults, VOS operations (offline/online, reset, by whom), hardware events (e-stop, bumper, buttons). VOS 1.4.0+ |
+| `fleet_faults`         | one fault code on every robot, by robot and by position (2 m squares, or around a point): this robot, or a spot, rack or the site? From the event trace, or on older VOS servers from every robot's Error History |
+| `robot_history`        | this robot's other dumps in the library (same IP, same location) and their analyses with findings |
+| `search_analyses`      | earlier analyses by fault code, category or text in their title, findings or report |
+| `read_report`          | another analysis' report and findings                                               |
+| `record_findings`      | saves this analysis' conclusion in fields (see Findings above)                      |
+| `skill_suggestions`    | the skill changes already proposed and not dismissed                                |
+| `suggest_skill_update` | files a proposed skill change for the Skill page's Ideas, or adds this analysis to one already filed |
+
+Times go in and come out on the robot's clock, like its log timestamps. The robot is matched by
+IP: `robot_code` in `params-v9.json` names the model (every M100 at a site can share one), and VOS
+can list robots sharing a VIN. Transcripts show the tools by what they do (VOS errors, Fleet
+faults, …), for agy too.
 
 ## VOS (Vehicle Operation Suit)
 
@@ -279,11 +321,12 @@ committed and packaged with the app:
 | `data\library.json`     | Dump index (location, overrides, notes, extracted archives)                        |
 | `data\vos-errors\`      | Cached VOS Error History per dump (`<dump id>.json`, `.raw.json` = VOS's answer)   |
 | `data\vos-credentials.json` | VOS passwords per location, encrypted                                          |
+| `data\skill-suggestions.json` | Skill changes agents proposed (Skill → Ideas), with the analyses that ran into each |
 | `data\picks-cache\`     | Cached Quicktron Picks snapshot per location (`<location id>.json`), Central Control hourly counts (`<location id>.central.json`) |
 | `skills\robot-log-diagnosis\` | Packaged app's writable skill copy (dev mode edits the repo's `skills\robot-log-diagnosis\` directly) |
 | `library\`              | Default location's copied / extracted dumps (configurable per location)            |
 | `libraries\<location>\` | Default library folder for additional locations (configurable per location)        |
-| `analyses\<id>\`        | `meta.json`, `events.jsonl`, `system-prompt.md`, `agy-settings.json` (agy), `translations\`, `workspace\` (report.md, scratch) |
+| `analyses\<id>\`        | `meta.json` (with the findings), `events.jsonl`, `system-prompt.md`, `mcp.json` (Claude Code) or `agy-settings.json` (agy), `translations\`, `workspace\` (report.md, scratch) |
 
 The bundled `robot-log-diagnosis` skill ships with the app, along with three built-in robot types:
 
@@ -318,6 +361,8 @@ src/main/        Electron main process
   dumpExport.ts  a dump folder → .7z (bsdtar, LZMA2 level 9, solid), with progress and cancel
   robotTypes.ts  robot types + detection rules
   robotLogs.ts   robot logs from VOS → library → analysis (Download & analyze)
+  mcp/           the app's MCP server for analyses: loopback server, per-run URLs, the tools
+  skillSuggestions.ts skill changes agents proposed (suggest_skill_update), for the Skill page
   skill.ts       robot-log-diagnosis skill (files, scripts, import/export, workspace snapshot)
   skillVersion.ts SKILL.md frontmatter: reading and bumping metadata.version
   settings.ts    settings (an empty CLI path means the installed one is found)

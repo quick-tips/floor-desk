@@ -10,7 +10,8 @@ import {
   type Location,
   type RobotType,
   type Settings,
-  type SkillInfo
+  type SkillInfo,
+  type SkillSuggestion
 } from '../../../shared/types'
 
 export const api = window.api
@@ -56,6 +57,16 @@ export function useRobotTypes(): [RobotType[], () => void] {
 
 export function useSkill(): [SkillInfo | null, () => void, boolean] {
   return useIpcData<SkillInfo | null>(api.getSkill, ['skill:changed'], null)
+}
+
+/** Skill changes agents proposed, newest first. */
+export function useSkillSuggestions(): SkillSuggestion[] {
+  const [d] = useIpcData(
+    api.listSkillSuggestions,
+    ['skillSuggestions:changed'],
+    [] as SkillSuggestion[]
+  )
+  return d
 }
 
 export function useAnalyses(): [AnalysisMeta[], () => void] {

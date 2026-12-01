@@ -10,6 +10,7 @@ import {
   ScrollText,
   Search,
   Send,
+  Server,
   Sparkles,
   Square,
   Terminal,
@@ -20,6 +21,7 @@ import {
   AGENT_LABELS,
   ALL_LOCATIONS,
   type AnalysisEvent,
+  type AnalysisFindings,
   type AnalysisMeta,
   resolveReportLanguage,
   skillVersionLabel
@@ -34,6 +36,7 @@ import { formatCost, formatDuration, timeAgo } from '../lib/format'
 import {
   buildTranscript,
   toolKind,
+  toolLabel,
   ToolResult,
   toolSummary,
   TranscriptItem
@@ -64,9 +67,14 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
   const filtered = locAnalyses.filter((a) => {
     if (!needle) return true
     const locName = locById.get(locIdOf(a))?.name ?? ''
-    return [a.title, a.dumpName, a.robotTypeName, locName].some((s) =>
-      s.toLowerCase().includes(needle)
-    )
+    const f = a.findings
+    return [
+      a.title,
+      a.dumpName,
+      a.robotTypeName,
+      locName,
+      ...(f ? [...f.codes, f.cause, f.category, f.qr ?? ''] : [])
+    ].some((s) => s.toLowerCase().includes(needle))
   })
   const selected = locAnalyses.find((a) => a.id === analysisId)
 
@@ -305,6 +313,7 @@ function AnalysisView({
                 </span>
               )}
             </div>
+            {meta.findings && <FindingsChips findings={meta.findings} className="mt-1.5" />}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {running && (
@@ -412,7 +421,11 @@ function AnalysisView({
               {running && (
                 <div className="inline-flex items-center gap-2 rounded-full bg-brand-500/[0.08] px-3 py-1.5 text-[12.5px] font-medium text-brand-700">
                   <Loader2 size={13} className="animate-spin text-brand-500" />
-                  {liveTool ? `Calling ${liveTool}…` : liveText ? 'Writing…' : 'Working…'}
+                  {liveTool
+                    ? `Calling ${toolLabel(liveTool)}…`
+                    : liveText
+                      ? 'Writing…'
+                      : 'Working…'}
                 </div>
               )}
             </div>
@@ -454,10 +467,74 @@ function AnalysisView({
         </>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto bg-canvas/50 px-6 py-5">
-          <div className="mx-auto max-w-4xl">
+          <div className="mx-auto max-w-4xl space-y-4">
+            {meta.findings && <FindingsCard findings={meta.findings} />}
             <ReportPane meta={meta} report={report} />
           </div>
         </div>
+      )}
+    </div>
+  )
+}
+
+const CONFIDENCE_COLORS: Record<AnalysisFindings['confidence'], string> = {
+  high: '#30a46c',
+  medium: '#ff9f0a',
+  low: '#8e8e93'
+}
+
+const categoryLabel = (c: string): string => c.replace(/_/g, ' ')
+
+/** The agent's recorded conclusion under the analysis title: codes, fault family, confidence. */
+function FindingsChips({
+  findings,
+  className
+}: {
+  findings: AnalysisFindings
+  className?: string
+}): React.JSX.Element {
+  return (
+    <div
+      className={cx('flex flex-wrap items-center gap-1.5', className)}
+      title={`Recorded by the agent: ${findings.cause}`}
+    >
+      {findings.codes.map((c) => (
+        <Badge key={c} className="font-mono">
+          {c}
+        </Badge>
+      ))}
+      <Badge>{categoryLabel(findings.category)}</Badge>
+      <Badge color={CONFIDENCE_COLORS[findings.confidence]}>{findings.confidence} confidence</Badge>
+    </div>
+  )
+}
+
+/** The findings the agent recorded (record_findings), above the report. */
+function FindingsCard({ findings }: { findings: AnalysisFindings }): React.JSX.Element {
+  const where = [
+    findings.qr && `QR ${findings.qr}`,
+    findings.position && `x ${findings.position.x}, y ${findings.position.y} mm`
+  ].filter(Boolean)
+  return (
+    <div className="rounded-[10px] border border-black/[0.08] bg-white px-4 py-3 text-[13px]">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+          Findings
+        </span>
+        <FindingsChips findings={findings} />
+      </div>
+      <p className="selectable mt-2 font-medium text-gray-900">{findings.cause}</p>
+      {(findings.at || where.length > 0) && (
+        <p className="mt-1 text-[12px] text-gray-500">
+          {[findings.at && `${findings.at} robot clock`, ...where].filter(Boolean).join(' · ')}
+        </p>
+      )}
+      {findings.checks.length > 0 && (
+        <ul className="selectable mt-2 list-disc space-y-0.5 pl-5 text-[12.5px] text-gray-700">
+          {findings.checks.map((c, i) => (
+            <li key={i}>{c}</li>
+          ))}
+        </ul>
       )}
     </div>
   )
@@ -571,6 +648,8 @@ function toolIcon(name: string): React.ReactNode {
       return <Search size={13} />
     case 'file':
       return <FileText size={13} />
+    case 'app':
+      return <Server size={13} />
     default:
       return <Wrench size={13} />
   }
@@ -600,7 +679,9 @@ function ToolRow({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> }):
         <span className={cx('shrink-0', isErr ? 'text-red-500' : 'text-brand-600')}>
           {toolIcon(item.name)}
         </span>
-        <span className="shrink-0 font-medium text-gray-900">{item.name}</span>
+        <span className="shrink-0 font-medium text-gray-900" title={item.name}>
+          {toolLabel(item.name)}
+        </span>
         <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-gray-500">
           {toolSummary(item.name, item.input)}
         </span>

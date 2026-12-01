@@ -27,10 +27,11 @@ import {
 import { CodeEditor } from '../components/CodeEditor'
 import { Markdown } from '../components/Markdown'
 import { SkillScripts } from '../components/SkillScripts'
+import { SkillSuggestions } from '../components/SkillSuggestions'
 import { Button, Empty, SegmentedControl } from '../components/ui'
 import { cx } from '../lib/cls'
 import { usePrompt } from '../lib/prompt'
-import { api, useSkill } from '../lib/hooks'
+import { api, useSkill, useSkillSuggestions } from '../lib/hooks'
 import { formatBytes } from '../lib/format'
 
 const SCRIPT_RE = /(?:^|\/)scripts\/.+\.py$/
@@ -104,8 +105,9 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
   )
   const [preview, setPreview] = useState(false)
   const [status, setStatus] = useState('')
-  const [view, setView] = useState<'file' | 'scripts'>('file')
+  const [view, setView] = useState<'file' | 'scripts' | 'suggestions'>('file')
   const dirty = content !== original
+  const openSuggestions = useSkillSuggestions().filter((s) => s.status === 'open').length
 
   const loadFiles = useCallback(() => {
     void api.listSkillFiles().then(setFiles)
@@ -179,6 +181,10 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
   }
 
   const hasScripts = files.some((f) => !f.isDir && SCRIPT_RE.test(f.path))
+  const filePaths = useMemo(
+    () => new Set(files.filter((f) => !f.isDir).map((f) => f.path)),
+    [files]
+  )
   const folderOfOpen = openPath.includes('/')
     ? openPath.slice(0, openPath.lastIndexOf('/') + 1)
     : ''
@@ -301,25 +307,33 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
       <div className="flex min-h-0 flex-1">
         {/* file tree */}
         <div className="flex w-64 shrink-0 flex-col border-r border-black/[0.08] bg-canvas/70">
-          {hasScripts && (
-            <div className="border-b border-black/[0.07] p-2">
-              <SegmentedControl
-                size="sm"
-                className="w-full [&>button]:flex-1"
-                value={view}
-                onChange={setView}
-                ariaLabel="Skill view"
-                options={[
-                  { value: 'file', label: 'Files' },
-                  {
-                    value: 'scripts',
-                    label: 'Scripts',
-                    title: "What each script does and how to call it, --help, the skill's self-test"
-                  }
-                ]}
-              />
-            </div>
-          )}
+          <div className="border-b border-black/[0.07] p-2">
+            <SegmentedControl
+              size="sm"
+              className="w-full [&>button]:flex-1"
+              value={view}
+              onChange={setView}
+              ariaLabel="Skill view"
+              options={[
+                { value: 'file', label: 'Files' },
+                ...(hasScripts
+                  ? [
+                      {
+                        value: 'scripts' as const,
+                        label: 'Scripts',
+                        title:
+                          "What each script does and how to call it, --help, the skill's self-test"
+                      }
+                    ]
+                  : []),
+                {
+                  value: 'suggestions' as const,
+                  label: openSuggestions ? `Ideas (${openSuggestions})` : 'Ideas',
+                  title: 'Changes to the skill that agents suggested while analysing dumps'
+                }
+              ]}
+            />
+          </div>
           <div className="flex items-center gap-0.5 border-b border-black/[0.07] px-2.5 py-1.5">
             <span className="flex-1 text-[11px] font-semibold text-gray-500">Files</span>
             <IconBtn
@@ -441,7 +455,11 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
         </div>
 
         {/* scripts overview, or the editor */}
-        {view === 'scripts' && hasScripts ? (
+        {view === 'suggestions' ? (
+          <div className="min-w-0 flex-1">
+            <SkillSuggestions onOpen={(p) => void switchTo(p)} files={filePaths} />
+          </div>
+        ) : view === 'scripts' && hasScripts ? (
           <div className="min-w-0 flex-1">
             <SkillScripts onOpen={(p) => void switchTo(p)} unsaved={dirty ? openPath : undefined} />
           </div>

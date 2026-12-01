@@ -91,6 +91,45 @@ export function collectedEpoch(dump: Pick<Dump, 'collectedAt' | 'utcOffsetMin'>)
   return dump.utcOffsetMin === undefined ? epochOfWall(wall) : wall - dump.utcOffsetMin * 60e3
 }
 
+/**
+ * The robot's clock, which its log timestamps are on: reading a wall time on it as an instant, and
+ * an instant as a wall time on it. Without the robot's UTC offset, this computer's clock stands in
+ * (as for collectedEpoch), and `known` is false.
+ */
+export interface RobotClock {
+  known: boolean
+  /** "UTC-7", or "this computer's clock" when the robot's offset isn't known. */
+  label: string
+  /** "YYYY-MM-DD HH:mm[:ss]" on the robot's clock -> epoch ms; null when it isn't a wall time. */
+  toEpoch(wall: string): number | null
+  /** Epoch ms -> "YYYY-MM-DD HH:mm:ss" on the robot's clock. */
+  format(epoch: number): string
+}
+
+export function robotClock(dump: Pick<Dump, 'utcOffsetMin'>): RobotClock {
+  const offset = dump.utcOffsetMin
+  if (offset === undefined) {
+    return {
+      known: false,
+      label: "this computer's clock",
+      toEpoch: (wall) => {
+        const w = wallToMs(wall)
+        return w === null ? null : epochOfWall(w)
+      },
+      format: wallHere
+    }
+  }
+  return {
+    known: true,
+    label: utcOffsetLabel(offset),
+    toEpoch: (wall) => {
+      const w = wallToMs(wall)
+      return w === null ? null : w - offset * 60e3
+    },
+    format: (epoch) => wallAtOffset(epoch, offset).slice(0, 19)
+  }
+}
+
 /** Epoch-ms window around a dump's collection. */
 export interface FaultWindow {
   from: number

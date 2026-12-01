@@ -20,6 +20,8 @@ import type {
   SkillInfo,
   SkillScript,
   SkillScriptRun,
+  SkillSuggestion,
+  SkillSuggestionStatus,
   VosConnectionInput,
   VosDownload,
   VosErrorLogRequest,
@@ -210,6 +212,13 @@ export interface RlaApi {
   /** Run one of the skill's Python scripts (python -I, from a temp folder) and return its output. */
   runSkillScript(rel: string, args: string[]): Promise<SkillScriptRun>
 
+  /** Changes to the skill agents proposed (suggest_skill_update), newest first. */
+  listSkillSuggestions(): Promise<SkillSuggestion[]>
+
+  setSkillSuggestionStatus(id: string, status: SkillSuggestionStatus): Promise<void>
+
+  deleteSkillSuggestion(id: string): Promise<void>
+
   // analyses
   listAnalyses(): Promise<AnalysisMeta[]>
 
@@ -259,6 +268,7 @@ export type RlaEventChannel =
   | 'jobs:changed'
   | 'robotTypes:changed'
   | 'skill:changed'
+  | 'skillSuggestions:changed'
   | 'analyses:changed'
   | 'analysis:event'
   | 'analysis:translation'

@@ -1226,6 +1226,54 @@ async function fetchAllRobotsInfo(c: Conn): Promise<Rec[]> {
   return [...rows, ...rest.flat()]
 }
 
+/** Robots whose Error History is read at once by getFleetErrors. */
+const FLEET_ERRORS_PARALLEL = 4
+
+/**
+ * Every robot's errors active at some point between two instants (epoch ms), from each robot's own
+ * Error History: for VOS servers without the event trace (older than 1.4.0). VOS's Error History
+ * search does not filter by fault code, so each robot's window is read whole. Robots sharing a VIN
+ * are read once.
+ */
+export async function getFleetErrors(
+  locationId: string | undefined,
+  from: number,
+  to: number
+): Promise<{
+  robots: number
+  failed: number
+  truncated: boolean
+  faults: { robot: VosRobot; fault: VosFault }[]
+}> {
+  const c = connOrThrow(await getSettings(), locationId)
+  const byVin = new Map<string, VosRobot>()
+  for (const r of (await fetchAllRobotsInfo(c)).map(toRobot)) {
+    if (r.vin && !byVin.has(r.vin)) byVin.set(r.vin, r)
+  }
+  const robots = [...byVin.values()]
+  // fetchBetween compares on this computer's clock, which VOS times are shown on
+  const lower = wallMsOf(new Date(from))
+  const upper = wallMsOf(new Date(to))
+  const faults: { robot: VosRobot; fault: VosFault }[] = []
+  let failed = 0
+  let truncated = false
+  let next = 0
+  const worker = async (): Promise<void> => {
+    while (next < robots.length) {
+      const robot = robots[next++]
+      try {
+        const r = await fetchBetween(c, robot.vin, lower, upper, { cache: true })
+        if (r.truncated) truncated = true
+        for (const fault of r.faults) faults.push({ robot, fault })
+      } catch {
+        failed++
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: FLEET_ERRORS_PARALLEL }, worker))
+  return { robots: robots.length, failed, truncated, faults }
+}
+
 /** Every robot VOS knows, with IP, bot kind (e.g. M5, C56) and categories (for event trace filters). */
 export async function listFleetRobots(locationId?: string): Promise<VosFleetRobot[]> {
   const c = connOrThrow(await getSettings(), locationId)

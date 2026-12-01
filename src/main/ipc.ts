@@ -9,6 +9,7 @@ import {
   type RobotType,
   type Settings,
   SKILL_ID,
+  type SkillSuggestionStatus,
   type VosConnectionInput,
   type VosErrorLogRequest,
   type VosErrorRangeQuery,
@@ -31,6 +32,7 @@ import {
   setActiveLocation
 } from './settings'
 import * as skill from './skill'
+import * as skillSuggestions from './skillSuggestions'
 import * as translate from './translate'
 import * as vos from './vos'
 import * as picks from './picks'
@@ -210,6 +212,11 @@ export function registerIpc(): void {
     const s = await skill.getSkill()
     if (s) await shell.openPath(s.path)
   })
+  h('skillSuggestions:list', () => skillSuggestions.listSkillSuggestions())
+  h('skillSuggestions:setStatus', (_e, id: string, status: SkillSuggestionStatus) =>
+    skillSuggestions.setSkillSuggestionStatus(id, status)
+  )
+  h('skillSuggestions:delete', (_e, id: string) => skillSuggestions.deleteSkillSuggestion(id))
 
   // ---- analyses
   h('analyses:list', () => agent.listAnalyses())

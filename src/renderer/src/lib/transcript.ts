@@ -128,9 +128,70 @@ export function buildTranscript(events: AnalysisEvent[]): TranscriptItem[] {
   return items
 }
 
+/** The app's own MCP tools (src/main/mcp/tools.ts), as Claude Code names them; agy's are renamed so. */
+const APP_TOOL_PREFIX = 'mcp__rla__'
+
+const APP_TOOL_LABELS: Record<string, string> = {
+  vos_errors: 'VOS errors',
+  vos_events: 'VOS events',
+  fleet_faults: 'Fleet faults',
+  robot_history: 'Robot history',
+  search_analyses: 'Search analyses',
+  read_report: 'Read report',
+  record_findings: 'Record findings',
+  skill_suggestions: 'Skill suggestions',
+  suggest_skill_update: 'Suggest skill update'
+}
+
+/** The name shown for a tool: the app's own by what they do, the rest as the agent names them. */
+export function toolLabel(name: string): string {
+  if (!name.startsWith(APP_TOOL_PREFIX)) return name
+  const tool = name.slice(APP_TOOL_PREFIX.length)
+  return APP_TOOL_LABELS[tool] ?? tool
+}
+
+function appToolSummary(tool: string, input: Record<string, unknown>): string {
+  const s = (k: string): string => (typeof input[k] === 'string' ? (input[k] as string) : '')
+  const list = (k: string): string =>
+    Array.isArray(input[k]) ? (input[k] as unknown[]).map(String).join(', ') : ''
+  const window =
+    s('from') || s('to') ? `${s('from') || '…'} → ${s('to') || '…'}` : 'around the collection'
+  switch (tool) {
+    case 'vos_errors':
+      return [window, list('codes')].filter(Boolean).join(' · ')
+    case 'vos_events':
+      return [input.all_robots ? 'all robots' : '', s('kind'), s('text'), window]
+        .filter(Boolean)
+        .join(' · ')
+    case 'fleet_faults':
+      return [s('code'), s('from') || s('to') ? window : '±7 days'].filter(Boolean).join(' · ')
+    case 'search_analyses':
+      return [
+        s('code'),
+        s('category'),
+        s('text') && `"${s('text')}"`,
+        input.all_locations ? 'all locations' : ''
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    case 'read_report':
+      return s('analysis_id')
+    case 'record_findings':
+      return [list('codes'), s('cause')].filter(Boolean).join(' — ')
+    case 'skill_suggestions':
+      return s('file')
+    case 'suggest_skill_update':
+      return s('same_as') ? `also ran into ${s('same_as')}` : `${s('file')} — ${s('title')}`
+    default:
+      return ''
+  }
+}
+
 /** One-line summary of a tool call for the collapsed row. */
 export function toolSummary(name: string, input: Record<string, unknown>): string {
   const s = (k: string): string => (typeof input[k] === 'string' ? (input[k] as string) : '')
+  if (name.startsWith(APP_TOOL_PREFIX))
+    return appToolSummary(name.slice(APP_TOOL_PREFIX.length), input)
   switch (name) {
     case 'Bash':
     case 'PowerShell':
@@ -197,9 +258,10 @@ const FILE_TOOLS = new Set([
   'sed_file'
 ])
 
-export type ToolKind = 'shell' | 'skill' | 'search' | 'file' | 'other'
+export type ToolKind = 'shell' | 'skill' | 'search' | 'file' | 'app' | 'other'
 
 export function toolKind(name: string): ToolKind {
+  if (name.startsWith(APP_TOOL_PREFIX)) return 'app'
   if (SHELL_TOOLS.has(name)) return 'shell'
   if (name === 'Skill') return 'skill'
   if (SEARCH_TOOLS.has(name)) return 'search'
