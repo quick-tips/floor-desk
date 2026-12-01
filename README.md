@@ -31,6 +31,11 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
     resumes the same session and tells the agent to carry on from where it was cut off rather than
     start over; the transcript marks the point with a *Continued* divider. An analysis stopped
     before the agent started its session asks its question again instead.
+  - **Prompt cache:** with Claude Code, each *Turn finished* line shows the share of the turn's
+    input read from the prompt cache (`cache hit 97%`). Hover it for the token counts and the
+    turn's first request: a high share there means a follow-up or Continue found the conversation
+    still cached (Claude Code's runs here write 1-hour entries, renewed by every request); a low
+    one means it had expired and was sent in full again. agy does not report its cache.
   - **Titles:** the agent starts `report.md` with a `# ` heading naming the incident: fault code,
     robot-local time and cause in a few words, e.g.
     `MOC002301 at 14:32 - QR code 5023 unreadable, dirty label`. Unless you typed a title when

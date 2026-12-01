@@ -6,6 +6,33 @@ export interface ToolResult {
   isError: boolean
 }
 
+/** Input tokens by where they came from: Claude Code reports these per request and per turn; agy does not. */
+export interface CacheUse {
+  /** Read from the prompt cache. */
+  read: number
+  /** Sent in full and written to the cache for the next request. */
+  written: number
+  /** Sent in full, not cached. */
+  uncached: number
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function cacheUseOf(usage: any): CacheUse | null {
+  if (typeof usage?.cache_read_input_tokens !== 'number') return null
+  const n = (v: unknown): number => Number(v) || 0
+  return {
+    read: n(usage.cache_read_input_tokens),
+    written: n(usage.cache_creation_input_tokens),
+    uncached: n(usage.input_tokens)
+  }
+}
+
+/** The share of input tokens read from the cache, 0-100 (rounded down: 100 only when all were), or null when there were none. */
+export function cacheHitPercent(c: CacheUse): number | null {
+  const total = c.read + c.written + c.uncached
+  return total ? Math.floor((c.read / total) * 100) : null
+}
+
 export type TranscriptItem =
   | { kind: 'user'; key: string; text: string; ts: string }
   /** The user continued a stopped analysis; `text` is what the app told the agent. */
@@ -32,6 +59,10 @@ export type TranscriptItem =
       isError: boolean
       subtype: string
       text: string
+      /** The whole turn's input tokens; null when the agent does not report the cache (agy). */
+      cache: CacheUse | null
+      /** The turn's first request: whether it started from a still-cached conversation. */
+      firstRequest: CacheUse | null
     }
   | { kind: 'error'; key: string; text: string }
 
@@ -57,11 +88,16 @@ export function buildTranscript(events: AnalysisEvent[]): TranscriptItem[] {
   const tools = new Map<string, Extract<TranscriptItem, { kind: 'tool' }>>()
   let n = 0
   const key = (): string => `k${n++}`
+  // the usage of the first request after each message the app sent
+  let firstRequest: CacheUse | null = null
+  let awaitingFirst = false
 
   for (const e of events) {
     switch (e.type) {
       case 'app_user':
         items.push({ kind: e.continued ? 'continued' : 'user', key: key(), text: e.text, ts: e.ts })
+        firstRequest = null
+        awaitingFirst = true
         break
       case 'app_error':
         items.push({ kind: 'error', key: key(), text: e.text })
@@ -74,6 +110,10 @@ export function buildTranscript(events: AnalysisEvent[]): TranscriptItem[] {
         break
       case 'assistant': {
         const nested = !!e.parent_tool_use_id
+        if (awaitingFirst && !nested) {
+          firstRequest = cacheUseOf(e.message?.usage)
+          awaitingFirst = false
+        }
         for (const b of e.message?.content ?? []) {
           if (b.type === 'text' && b.text?.trim()) {
             items.push({ kind: 'text', key: key(), text: b.text, nested })
@@ -122,7 +162,9 @@ export function buildTranscript(events: AnalysisEvent[]): TranscriptItem[] {
           turns: Number(e.num_turns) || 0,
           isError: !!e.is_error,
           subtype: String(e.subtype ?? ''),
-          text: typeof e.result === 'string' ? e.result : ''
+          text: typeof e.result === 'string' ? e.result : '',
+          cache: cacheUseOf(e.usage),
+          firstRequest
         })
         break
     }

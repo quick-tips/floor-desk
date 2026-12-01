@@ -1,9 +1,9 @@
-import { spawn } from 'child_process'
-import { promises as fsp } from 'fs'
-import { basename, dirname, join, relative, sep } from 'path'
-import type { Dump, Job } from '../shared/types'
-import { DUMP_NAME_RE, runJob, setJobProgress, tarBinary } from './library'
-import { shortId } from './util'
+import { spawn } from "child_process";
+import { promises as fsp } from "fs";
+import { basename, dirname, join, relative, sep } from "path";
+import type { Dump, Job } from "../shared/types";
+import { DUMP_NAME_RE, runJob, setJobProgress, tarBinary } from "./library";
+import { shortId } from "./util";
 
 /**
  * The 7z settings that came out smallest for robot dumps with the bsdtar (libarchive) that Windows

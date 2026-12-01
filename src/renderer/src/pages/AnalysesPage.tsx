@@ -33,9 +33,11 @@ import { Badge, Button, Empty, SegmentedControl } from '../components/ui'
 import { cx, searchInputCls } from '../lib/cls'
 import { usePrompt } from '../lib/prompt'
 import { activeLocationOf, api, useAnalyses, useLibrary, useSettings } from '../lib/hooks'
-import { formatCost, formatDuration, timeAgo } from '../lib/format'
+import { formatCost, formatDuration, formatTokens, timeAgo } from '../lib/format'
 import {
   buildTranscript,
+  cacheHitPercent,
+  type CacheUse,
   toolKind,
   toolLabel,
   ToolResult,
@@ -650,6 +652,7 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
             {item.turns} steps · {formatDuration(item.durationMs)}
             {item.costUsd !== null && <> · {formatCost(item.costUsd)}</>}
           </span>
+          {item.cache && <CacheHit turn={item.cache} first={item.firstRequest} />}
         </div>
       )
     case 'error':
@@ -660,6 +663,35 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
         </div>
       )
   }
+}
+
+/**
+ * How much of a turn's input came from the prompt cache; the tooltip has the token counts and the
+ * first request's share, which shows whether a follow-up or Continue found the conversation still cached.
+ */
+function CacheHit({
+  turn,
+  first
+}: {
+  turn: CacheUse
+  first: CacheUse | null
+}): React.JSX.Element | null {
+  const hit = cacheHitPercent(turn)
+  if (hit === null) return null
+  const sent = (c: CacheUse): number => c.read + c.written + c.uncached
+  const tip = [
+    `Prompt cache, this turn: ${formatTokens(turn.read)} input tokens read from the cache, ${formatTokens(turn.written)} written to it, ${formatTokens(turn.uncached)} sent without it.`,
+    first &&
+      sent(first) > 0 &&
+      `First request: ${formatTokens(first.read)} of ${formatTokens(sent(first))} from the cache (${cacheHitPercent(first)}%).`
+  ]
+    .filter(Boolean)
+    .join('\n')
+  return (
+    <span className="-ml-1 cursor-help tabular-nums" title={tip}>
+      · cache hit {hit}%
+    </span>
+  )
 }
 
 /** Skills bundled with Claude Code itself (shown in init, not interesting here). */
