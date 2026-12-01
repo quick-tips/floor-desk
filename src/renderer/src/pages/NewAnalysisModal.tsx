@@ -3,7 +3,7 @@ import { AlertTriangle, Play } from 'lucide-react'
 import { ReportLanguageSelect } from '../components/ReportLanguageSelect'
 import { Badge, Button, Field, Modal } from '../components/ui'
 import { cx, inputCls } from '../lib/cls'
-import { resolveAgyChoice } from '@dawnlit/agent-harness/models'
+import { isAgyOrchestrator, resolveAgyChoice } from '@dawnlit/agent-harness/models'
 import {
   api,
   locationById,
@@ -95,6 +95,11 @@ export default function NewAnalysisModal({
       ? resolveAgyChoice(effectiveModel, settings?.agyEffort ?? '', listed.models).effort ||
         'agy default'
       : settings?.effort || 'Claude Code default'
+  // an Orchestrator runs two models, set in Settings
+  const orchestratorRoles =
+    agent === 'agy' && isAgyOrchestrator(effectiveModel)
+      ? `Planner ${settings?.agyPlanner || "agy's choice"} · executor ${settings?.agyExecutor || "agy's choice"} (Settings)`
+      : ''
 
   useEffect(() => {
     if (!previewOpen) return
@@ -300,7 +305,7 @@ export default function NewAnalysisModal({
                 ? `Loading ${AGENT_LABELS[agent]} models…`
                 : listed.error
                   ? `Could not list models: ${listed.error}`
-                  : `Default: ${defaultModel}`
+                  : [`Default: ${defaultModel}`, orchestratorRoles].filter(Boolean).join('. ')
             }
           >
             <select

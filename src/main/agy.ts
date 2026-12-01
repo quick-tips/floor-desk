@@ -9,20 +9,22 @@
 import { randomUUID } from "crypto";
 import { promises as fsp } from "fs";
 import { join } from "path";
-import { type AgentEvent, type AgentToolCall, agyRule, agyStreamReader } from "@dawnlit/agent-harness";
+import { type AgentEvent, type AgentToolCall, agyOrchestrator, agyRule, agyStreamReader } from "@dawnlit/agent-harness";
 import type { AnalysisEvent } from "../shared/types";
 import { AGY_MCP_PLUGIN, AGY_MCP_SERVER, MCP_SERVER } from "./mcp/names";
 
 /** agy reads its rules from AGENTS.md; it truncates a rule file above this size. */
 export const AGY_RULE_FILE_LIMIT = 24_000
 
-/** Session-only agy settings (`--settings <file>`): permission rules for this analysis. */
+/** Session-only agy settings (`--settings <file>`): permission rules and model roles for this analysis. */
 export function agySessionSettings(
   dumpPath: string,
   allow: string[],
-  deny: string[]
+  deny: string[],
+  roles: { planner: string; executor: string }
 ): Record<string, unknown> {
   return {
+    ...agyOrchestrator(roles),
     permissions: {
       // the app's own tools: a headless run calls an MCP tool only with a rule allowing it
       allow: [...allow.filter((r) => r.trim()), agyRule.mcp(AGY_MCP_SERVER, '*')],

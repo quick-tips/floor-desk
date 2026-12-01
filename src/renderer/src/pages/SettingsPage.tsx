@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { MapPin, Pencil, RefreshCw, Save, Search, XCircle } from 'lucide-react'
-import { resolveAgyChoice } from '@dawnlit/agent-harness/models'
+import { agyRoleNames, isAgyOrchestrator, resolveAgyChoice } from '@dawnlit/agent-harness/models'
 import {
   AGENT_LABELS,
   type AgentKind,
@@ -38,6 +38,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   const agyEfforts = effortsFor(agy.models, agySelection.model)
   const agyEffortAdjustable = agyEfforts.length > 0
   const agyLevelRequired = effortRequired(agy.models, agySelection.model)
+  const agyRoles = agyRoleNames(agy.models)
   // Claude Code lists its models without running a turn, so they are asked for at once
   const claude = useAgentModels('claude', true)
   const claudeModels = claudeChoices(claude.models)
@@ -67,6 +68,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
       agyPath: s.agyPath,
       agyModel: agySelection.model,
       agyEffort: agyEffortAdjustable ? agySelection.effort : '',
+      agyPlanner: s.agyPlanner,
+      agyExecutor: s.agyExecutor,
       agyAllow: lines(agyAllowText, s.agyAllow),
       agyDeny: lines(agyDenyText, s.agyDeny),
       vosAutoFetch: s.vosAutoFetch,
@@ -313,6 +316,43 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   ))}
                 </select>
               </Field>
+            </div>
+            <div className="space-y-3 p-4">
+              <div className="grid grid-cols-2 gap-4">
+                {(
+                  [
+                    ['agyPlanner', 'Orchestrator planner', 'Plans the investigation.'],
+                    ['agyExecutor', 'Orchestrator executor', 'Carries out the plan.']
+                  ] as const
+                ).map(([key, label, role]) => (
+                  <Field key={key} label={label} hint={role}>
+                    <select
+                      className={inputCls}
+                      value={s[key]}
+                      onFocus={() => setAgyModelsWanted(true)}
+                      onChange={(e) => set(key, e.target.value)}
+                    >
+                      <option value="">agy&apos;s choice</option>
+                      {agyRoles.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                      {s[key] && !agyRoles.includes(s[key]) && (
+                        <option value={s[key]}>{s[key]}</option>
+                      )}
+                    </select>
+                  </Field>
+                ))}
+              </div>
+              <p className="text-[11.5px] leading-relaxed text-gray-500">
+                {isAgyOrchestrator(agySelection.model)
+                  ? 'The default model is an Orchestrator: these two run each analysis.'
+                  : 'Used when an analysis runs an Orchestrator model, as its two models.'}{' '}
+                With both on agy&apos;s choice, the pair saved in agy&apos;s own /model applies. agy
+                quietly uses its own choice for a model it does not offer in that role; the same
+                model and level for both runs it as a single agent.
+              </p>
             </div>
             <div className="space-y-3 p-4">
               <div className="grid grid-cols-2 gap-4">

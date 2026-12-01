@@ -10,6 +10,7 @@ import {
   type AgentEvent,
   type AgentStreamReader,
   AGY_NOT_INSTALLED,
+  agyOrchestrator,
   agyRule,
   agyStreamReader,
   CLAUDE_NOT_INSTALLED,
@@ -207,6 +208,7 @@ async function launchFor(meta: AnalysisMeta, prompt: string, cwd: string): Promi
     await fsp.writeFile(join(cwd, 'AGENTS.md'), role, 'utf8')
     const settingsFile = join(cwd, 'agy-settings.json')
     await writeJson(settingsFile, {
+      ...agyOrchestrator({ planner: settings.agyPlanner, executor: settings.agyExecutor }),
       permissions: {
         allow: [],
         deny: [...DEFAULT_AGY_DENY, agyRule.command(), agyRule.writeFile()]

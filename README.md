@@ -158,7 +158,7 @@ The same steps, with agy's conventions:
   ```
   agy --print= --input-format stream-json --output-format stream-json
       --add-dir <dump folder>
-      --settings <analysis>\agy-settings.json   # permission rules for this run only
+      --settings <analysis>\agy-settings.json   # permission rules and Orchestrator roles, this run only
       [--model …] [--effort …] [--conversation <id>]
   ```
 
@@ -166,6 +166,13 @@ The same steps, with agy's conventions:
   → Allow / Deny rules (default: allow `command(*)`; deny `read_url(*)`, `execute_url(*)`,
   `download_url(*)`) plus a `write_file(<dump>\)` deny rule that the app always adds, so agy refuses
   to write into the dump, and an `mcp(rla_rla/*)` allow rule for the app's tools.
+- Orchestrator models (`agy models` lists them as `Orchestrator (Neon)`, `(Carbon)`, `(Argon)`) plan
+  with one model and hand the plan to another. agy has no flag for the pair. Settings → Antigravity →
+  Orchestrator planner / executor sets them, and the app writes them into `agy-settings.json` as
+  `"orchestrator": {"planner": "Gemini 4 Carbon (High)", "executor": "Gemini 4 Hydrogen (High)"}`.
+  These are the key and the names agy's own `/model` saves. agy matches a role by the model's name
+  with its level, not by its id, and quietly uses its own choice for a name it cannot match. With
+  neither role set, the key is left out, so the pair saved in agy's `/model` applies.
 - agy has no flag for an MCP server either: a plugin in `workspace\.agents\plugins\rla\` hands it
   the app's server (agy names it `rla_rla`).
 - agy's events (`init`, `step_update`, `result`) are converted to the same shapes as Claude Code's,

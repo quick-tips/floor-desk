@@ -102,6 +102,13 @@ export interface Settings {
   agyModel: string
   /** Effort level passed to agy --effort. Empty = default. */
   agyEffort: string
+  /**
+   * The Orchestrator's planner and executor, as agy's /model saves them: a model's name with its
+   * level, e.g. "Gemini 4 Carbon (High)". Sent as `orchestrator` in each run's --settings; they
+   * matter only when the model run is an Orchestrator. Empty = agy's own choice for that role.
+   */
+  agyPlanner: string
+  agyExecutor: string
   /** agy permission rules the agent may use without asking, e.g. command(*). */
   agyAllow: string[]
   /** agy permission rules that are always refused, e.g. read_url(*). Writing into the dump is always denied. */

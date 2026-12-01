@@ -590,7 +590,10 @@ async function agyLaunch(meta: AnalysisMeta, text: string, settings: Settings): 
     // that hands agy the app's MCP server carries this run's own URL
     await writeJson(
       agySettingsFile(meta.id),
-      agySessionSettings(meta.dumpPath, settings.agyAllow, settings.agyDeny)
+      agySessionSettings(meta.dumpPath, settings.agyAllow, settings.agyDeny, {
+        planner: settings.agyPlanner,
+        executor: settings.agyExecutor
+      })
     )
     await writeAgyPlugin(meta.workspace, mcp.url)
   } catch (e) {
