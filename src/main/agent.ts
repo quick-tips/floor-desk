@@ -16,6 +16,7 @@ import {
   type AnalysisMeta,
   type Dump,
   LEGACY_SKILL_ID,
+  type Location,
   type NewAnalysisInput,
   normalizeReportLanguage,
   resolveReportLanguage,
@@ -34,7 +35,7 @@ import {
   writeAgyPlugin
 } from './agy'
 import { agents } from './agents'
-import { getDump } from './library'
+import { getDump, getLibrary } from './library'
 import { AGY_MCP_SERVER, MCP_SERVER } from './mcp/names'
 import { openMcpRun } from './mcp/server'
 import { effectiveTypeId, getRobotTypes } from './robotTypes'
@@ -50,6 +51,7 @@ import {
   wallAtOffset,
   wallHere
 } from '../shared/vos'
+import { clockCheck, hoursText, siteClocks, siteClockText } from '../shared/timezone'
 import { getDumpErrors } from './vos'
 import { broadcast, exists, nowIso, paths, readJson, shortId, writeJson } from './util'
 
@@ -218,6 +220,7 @@ export async function buildSystemPrompt(
   const settings = await getSettings()
   const reportLang = resolveReportLanguage(reportLanguage ?? settings.reportLanguage)
   const location = settings.locations.find((l) => l.id === dump.locationId)
+  const siteDumps = (await getLibrary()).dumps.filter((d) => d.locationId === dump.locationId)
   const r = dump.robot
   const robotFacts = [
     r.robotTypeName && `robot_type_name=${r.robotTypeName}`,
@@ -238,7 +241,7 @@ export async function buildSystemPrompt(
     '## This analysis',
     `- Log dump (read-only): ${dump.path}`,
     `- Dump name: ${dump.name}${dump.ip ? `; robot IP ${dump.ip}` : ''}`,
-    ...clockLines(dump),
+    ...clockLines(dump, location, siteDumps),
     ...(location ? [`- Location: ${location.name}`] : []),
     `- Robot type: ${type ? `${type.name}${type.vendor ? ` (${type.vendor})` : ''}` : 'unknown / not assigned'}${robotFacts ? ` - params-v9.json: ${robotFacts}` : ''}`,
     `- Working directory for scratch files and outputs: ${workspace}`,
@@ -310,8 +313,11 @@ function toolsSection(agent: AgentKind): string[] {
 /** Most errors listed in the system prompt; the rest are counted. */
 const MAX_PROMPT_FAULTS = 60
 
-/** When the robot collected the logs, on which clock, and what the folder name's time is. */
-function clockLines(dump: Dump): string[] {
+/**
+ * When the robot collected the logs, on which clock, whether that clock is on the site's local time,
+ * and what the folder name's time is. `siteDumps`: the location's dumps, for its robots' offsets.
+ */
+function clockLines(dump: Dump, location: Location | undefined, siteDumps: Dump[]): string[] {
   const out: string[] = []
   const epoch = collectedEpoch(dump)
   if (dump.collectedAt) {
@@ -320,6 +326,18 @@ function clockLines(dump: Dump): string[] {
       dump.utcOffsetMin !== undefined && epoch !== null
         ? `- Robot clock: the robot collected these logs at ${at} robot-local time (${utcOffsetLabel(dump.utcOffsetMin)}, read from the dump's own log lines) = ${wallAtOffset(epoch, 0).slice(0, 19)} UTC.`
         : `- Robot clock: the robot collected these logs at ${at} robot-local time. Its UTC offset was not found in the dump: work it out from the logs before comparing with other clocks.`
+    )
+  }
+  const check = clockCheck(dump, location, siteClocks(siteDumps))
+  if (check.status === 'ok' && check.source === 'zone') {
+    out.push(`- Site time zone: ${siteClockText(check)}; the robot's clock is on it.`)
+  } else if (check.status === 'off') {
+    const d = check.robotMin - check.siteMin
+    const setting = dump.robot.timeZone
+      ? ` (params-v9.json pts_info.timeZone = ${dump.robot.timeZone})`
+      : ''
+    out.push(
+      `- Time zone mismatch: this robot logs in ${utcOffsetLabel(check.robotMin)}${setting}, but the site's local time is ${siteClockText(check)}. Its log times read ${hoursText(d)} ${d < 0 ? 'behind' : 'ahead of'} the site's: convert times the user, operators or site systems give in local time before matching them to the logs. When its UTC instants agree with VOS and the dispatch server's epoch times, only the time zone set on the robot is wrong. Mention the mismatch in the report.`
     )
   }
   if (dump.requestedAt) {

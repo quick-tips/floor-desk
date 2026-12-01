@@ -22,6 +22,7 @@ import type {
   SkillScriptRun,
   SkillSuggestion,
   SkillSuggestionStatus,
+  TimeZoneReport,
   VosConnectionInput,
   VosDownload,
   VosErrorLogRequest,
@@ -162,6 +163,19 @@ export interface RlaApi {
    */
   vosDownloadRobotLogs(req: VosRobotLogRequest): Promise<VosRobotLogResult>
 
+  // Tools: robot time zones
+  /** The location's time zone check: the one running, else the last one (null: never run). */
+  timeZoneReport(locationId: string): Promise<TimeZoneReport | null>
+
+  /**
+   * Starts checking every robot VOS lists at the location (or only `ips`, keeping the others' last
+   * results); 'timeZones:changed' (locationId) reports progress. Resolves once the list is known.
+   */
+  checkTimeZones(locationId: string, ips?: string[]): Promise<TimeZoneReport>
+
+  /** Stops a running check: robots not asked yet are left out. */
+  stopTimeZoneCheck(locationId: string): Promise<void>
+
   // Quicktron Picks
   picksGet(locationId?: string): Promise<PicksResult>
 
@@ -278,3 +292,4 @@ export type RlaEventChannel =
   | 'vos:changed'
   | 'vos:download'
   | 'vos:robotLogs'
+  | 'timeZones:changed'

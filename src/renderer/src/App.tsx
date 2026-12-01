@@ -1,31 +1,34 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState } from "react";
 import {
   BarChart3,
   Bot,
+  Clock3,
   FolderTree,
   History,
   MapPin,
   ScrollText,
   Settings as SettingsIcon,
   Sparkles
-} from 'lucide-react'
-import { PromptProvider } from './components/ui'
-import LocationSwitcher from './components/LocationSwitcher'
-import { cx } from './lib/cls'
-import { AnalysisPrefill, NavCtx, Route } from './lib/nav'
-import { api, useAnalyses, useJobs, useLibrary, useRobotTypes, useSettings } from './lib/hooks'
-import { unmatchedModels } from './lib/robot'
-import LogsPage from './pages/LogsPage'
-import AnalysesPage from './pages/AnalysesPage'
-import SkillPage from './pages/SkillPage'
-import RobotTypesPage from './pages/RobotTypesPage'
-import LocationsPage from './pages/LocationsPage'
-import SettingsPage from './pages/SettingsPage'
-import NewAnalysisModal from './pages/NewAnalysisModal'
-import VosErrorsPage from './pages/VosErrorsPage'
-import PicksPage from './pages/PicksPage'
+} from "lucide-react";
+import { PromptProvider } from "./components/ui";
+import LocationSwitcher from "./components/LocationSwitcher";
+import { cx } from "./lib/cls";
+import { AnalysisPrefill, NavCtx, Route, ToolId } from "./lib/nav";
+import { api, useAnalyses, useJobs, useLibrary, useRobotTypes, useSettings } from "./lib/hooks";
+import { unmatchedModels } from "./lib/robot";
+import LogsPage from "./pages/LogsPage";
+import AnalysesPage from "./pages/AnalysesPage";
+import SkillPage from "./pages/SkillPage";
+import RobotTypesPage from "./pages/RobotTypesPage";
+import LocationsPage from "./pages/LocationsPage";
+import SettingsPage from "./pages/SettingsPage";
+import NewAnalysisModal from "./pages/NewAnalysisModal";
+import VosErrorsPage from "./pages/VosErrorsPage";
+import PicksPage from "./pages/PicksPage";
+import TimeZonesPage from "./pages/TimeZonesPage";
 
-type NavItem = { page: Route['page']; label: string; icon: React.ReactNode }
+/** A sidebar entry: a page, or (with `tool`) one of the Tools pages. */
+type NavItem = { page: Route['page']; label: string; icon: React.ReactNode; tool?: ToolId }
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
@@ -35,6 +38,17 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { page: 'vos', label: 'VOS errors', icon: <History size={16} strokeWidth={1.85} /> },
       { page: 'picks', label: 'Quicktron picks', icon: <BarChart3 size={16} strokeWidth={1.85} /> },
       { page: 'analyses', label: 'Analyses', icon: <ScrollText size={16} strokeWidth={1.85} /> }
+    ]
+  },
+  {
+    label: 'Tools',
+    items: [
+      {
+        page: 'tools',
+        tool: 'timezones',
+        label: 'Robot time zones',
+        icon: <Clock3 size={16} strokeWidth={1.85} />
+      }
     ]
   },
   {
@@ -71,11 +85,14 @@ function App(): React.JSX.Element {
   )
 
   const renderItem = (n: NavItem): React.JSX.Element => {
-    const active = route.page === n.page
+    const active =
+      route.page === n.page && (!n.tool || (route.page === 'tools' && route.tool === n.tool))
     return (
       <button
-        key={n.page}
-        onClick={() => setRoute({ page: n.page } as Route)}
+        key={n.tool ?? n.page}
+        onClick={() =>
+          setRoute(n.tool ? { page: 'tools', tool: n.tool } : ({ page: n.page } as Route))
+        }
         className={cx(
           'flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-[6.5px] text-[13px] transition-colors',
           active
@@ -159,6 +176,9 @@ function App(): React.JSX.Element {
               <RobotTypesPage typeId={route.typeId} prefill={route.prefill} />
             )}
             {route.page === 'locations' && <LocationsPage locationId={route.locationId} />}
+            {route.page === 'tools' && route.tool === 'timezones' && (
+              <TimeZonesPage key={activeLocId} />
+            )}
             {route.page === 'settings' && <SettingsPage />}
           </main>
         </div>

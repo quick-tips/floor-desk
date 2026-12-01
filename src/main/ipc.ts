@@ -36,6 +36,7 @@ import * as skillSuggestions from './skillSuggestions'
 import * as translate from './translate'
 import * as vos from './vos'
 import * as picks from './picks'
+import * as timeZoneCheck from './timeZoneCheck'
 
 function win(): BrowserWindow | undefined {
   return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -166,6 +167,13 @@ export function registerIpc(): void {
   h('vos:exportEvents', (_e, q: VosEventQuery) => vos.exportEvents(q))
   h('vos:logModules', (_e, t: VosLogTarget) => vos.getLogModules(t))
   h('vos:downloadRobotLogs', (_e, req: VosRobotLogRequest) => robotLogs.downloadRobotLogs(req))
+
+  // ---- Tools: robot time zones
+  h('timeZones:get', (_e, locationId: string) => timeZoneCheck.getTimeZoneReport(locationId))
+  h('timeZones:start', (_e, locationId: string, ips?: string[]) =>
+    timeZoneCheck.startTimeZoneCheck(locationId, ips)
+  )
+  h('timeZones:stop', (_e, locationId: string) => timeZoneCheck.stopTimeZoneCheck(locationId))
 
   // ---- Quicktron Picks
   h('picks:get', (_e, locationId?: string) => picks.getPicks(locationId))

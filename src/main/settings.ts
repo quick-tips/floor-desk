@@ -77,6 +77,7 @@ function normalizeLocation(raw: Partial<Location>, fallbackId: string): Location
     picksServer: raw.picksServer ?? '',
     centralServer: raw.centralServer ?? '',
     picksDaysOff: normalizeDaysOff(raw.picksDaysOff),
+    timeZone: raw.timeZone?.trim() ?? '',
     notes: raw.notes ?? ''
   }
 }

@@ -51,6 +51,10 @@ const api: RlaApi = {
   vosLogModules: (target) => inv('vos:logModules', target),
   vosDownloadRobotLogs: (req) => inv('vos:downloadRobotLogs', req),
 
+  timeZoneReport: (locationId) => inv('timeZones:get', locationId),
+  checkTimeZones: (locationId, ips) => inv('timeZones:start', locationId, ips),
+  stopTimeZoneCheck: (locationId) => inv('timeZones:stop', locationId),
+
   picksGet: (locationId) => inv('picks:get', locationId),
   picksTest: (source, server) => inv('picks:test', source, server),
 

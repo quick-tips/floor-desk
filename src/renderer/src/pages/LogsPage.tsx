@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
+  AlertTriangle,
   Archive,
   ArrowDown,
   ArrowUp,
@@ -46,6 +47,13 @@ import {
 } from '../lib/hooks'
 import { formatCollected, timeAgo } from '../lib/format'
 import { utcOffsetLabel } from '../../../shared/vos'
+import {
+  type ClockCheck,
+  clockCheck,
+  clockCheckText,
+  type SiteClocks,
+  siteClocks
+} from '../../../shared/timezone'
 import { suggestType, typeOf, unmatchedModels } from '../lib/robot'
 import { useNav } from '../lib/nav'
 
@@ -134,6 +142,18 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
   const locDumps = useMemo(
     () => (activeLoc ? lib.dumps.filter((d) => d.locationId === activeLoc.id) : lib.dumps),
     [lib.dumps, activeLoc]
+  )
+
+  /** Each dump's robot clock against its site's local time. */
+  const clocks = useMemo(() => {
+    const sites = sitesOf(lib.dumps)
+    return new Map(
+      locDumps.map((d) => [d.id, clockCheck(d, locById.get(d.locationId), sites.get(d.locationId))])
+    )
+  }, [lib.dumps, locDumps, locById])
+  const clocksOff = useMemo(
+    () => [...clocks.values()].filter((c) => c.status === 'off').length,
+    [clocks]
   )
 
   const filtered = useMemo(() => {
@@ -369,6 +389,12 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                     sort={sort}
                     onSort={sortBy}
                   />
+                  <th
+                    className="px-2.5 py-2 font-semibold"
+                    title="The UTC offset the robot logs in, checked against its location's time zone (or, without one, the offset most of the location's robots log in)"
+                  >
+                    Time zone
+                  </th>
                   <SortHeader
                     label="Added"
                     what="when the dump was added to the library"
@@ -437,6 +463,9 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                       <td className="px-2.5 py-2 text-[12.5px] text-gray-700 tabular-nums">
                         {formatCollected(d.collectedAt)}
                       </td>
+                      <td className="whitespace-nowrap px-2.5 py-2">
+                        <ClockCell check={clocks.get(d.id)} />
+                      </td>
                       <td
                         className="whitespace-nowrap px-2.5 py-2 text-[12.5px] text-gray-500 tabular-nums"
                         title={new Date(d.addedAt).toLocaleString()}
@@ -455,6 +484,12 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
         </div>
         <footer className="border-t border-black/[0.07] bg-canvas/85 px-4 py-1.5 text-[11.5px] text-gray-500 tabular-nums">
           {filtered.length} of {locDumps.length} dumps
+          {clocksOff > 0 && (
+            <span className="text-amber-700">
+              {' · '}
+              {clocksOff} off the site&apos;s time zone
+            </span>
+          )}
           {activeLoc && lib.dumps.length > locDumps.length && (
             <span> ({lib.dumps.length} across all locations)</span>
           )}
@@ -541,6 +576,36 @@ function SortHeader({
   )
 }
 
+/** Each location's robot clocks, from its dumps. */
+function sitesOf(dumps: Dump[]): Map<string, SiteClocks> {
+  const by = new Map<string, Dump[]>()
+  for (const d of dumps) by.set(d.locationId, [...(by.get(d.locationId) ?? []), d])
+  return new Map([...by].map(([id, ds]) => [id, siteClocks(ds)]))
+}
+
+/** The robot's UTC offset, flagged when it isn't the site's local time. */
+function ClockCell({ check }: { check?: ClockCheck }): React.JSX.Element {
+  if (!check || check.robotMin === undefined)
+    return <span className="text-[12px] text-gray-300">—</span>
+  const label = utcOffsetLabel(check.robotMin)
+  return check.status === 'off' ? (
+    <span
+      className="inline-flex items-center gap-1 rounded-[5px] bg-amber-500/[0.12] px-1.5 py-0.5 text-[12px] font-medium text-amber-800 tabular-nums"
+      title={`${label}: ${clockCheckText(check)}`}
+    >
+      <AlertTriangle size={11} />
+      {label}
+    </span>
+  ) : (
+    <span
+      className="text-[12px] text-gray-500 tabular-nums"
+      title={`${label}: ${clockCheckText(check)}`}
+    >
+      {label}
+    </span>
+  )
+}
+
 function DumpDetail({
   dump,
   types,
@@ -556,6 +621,11 @@ function DumpDetail({
   const detected = types.find((t) => t.id === dump.detectedTypeId)
   const [lib] = useLibrary()
   const model = unmatchedModels([dump], types)[0]
+  const location = locations.find((l) => l.id === dump.locationId)
+  const clock = useMemo(
+    () => clockCheck(dump, location, sitesOf(lib.dumps).get(dump.locationId)),
+    [dump, location, lib.dumps]
+  )
   const forDump = analyses.filter((a) => a.dumpId === dump.id)
   const r = dump.robot
   const mainVersions = [
@@ -731,6 +801,37 @@ function DumpDetail({
                     : `, ${utcOffsetLabel(dump.utcOffsetMin)}`}
                 </span>
               )}
+            </dd>
+            <dt className="text-gray-500">Time zone</dt>
+            <dd className="min-w-0 text-gray-900">
+              <ClockCell check={clock} />
+              {dump.robot.timeZone && (
+                <span
+                  className="ml-1.5 text-[11px] text-gray-400"
+                  title="The time zone set on the robot: pts_info.timeZone in params-v9.json"
+                >
+                  set on robot: {dump.robot.timeZone}
+                </span>
+              )}
+              <p
+                className={cx(
+                  'mt-0.5 text-[11.5px] leading-snug',
+                  clock.status === 'off' ? 'text-amber-700' : 'text-gray-500'
+                )}
+              >
+                {clockCheckText(clock)}
+                {clock.status === 'unknown' && clock.robotMin !== undefined && (
+                  <>
+                    {' '}
+                    <button
+                      className="font-medium text-brand-600 hover:underline"
+                      onClick={() => go({ page: 'locations', locationId: dump.locationId })}
+                    >
+                      Set it
+                    </button>
+                  </>
+                )}
+              </p>
             </dd>
             {dump.requestedAt && (
               <>

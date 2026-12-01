@@ -50,6 +50,11 @@ export interface Location {
   centralServer: string
   /** Weekdays with little or no picking (0 = Sunday … 6 = Saturday), left out of pick averages. */
   picksDaysOff: number[]
+  /**
+   * The site's local time zone as an IANA name (e.g. America/New_York); empty = not set. Each
+   * dump's robot clock is checked against it, and the agent is told when one doesn't match.
+   */
+  timeZone: string
   /** Site knowledge added to the agent's system prompt for this location's dumps. */
   notes: string
 }
@@ -372,6 +377,8 @@ export interface DumpRobotInfo {
   robotType?: string
   robotTypeCode?: string
   agvModel?: string
+  /** The time zone set on the robot (params-v9.json pts_info.timeZone), e.g. "UTC-5:00". */
+  timeZone?: string
 }
 
 export type DumpSource = 'library' | 'linked'
@@ -862,4 +869,48 @@ export interface PicksResult {
 export interface PicksTestResult {
   ok: boolean
   message: string
+}
+
+// ---------------------------------------------------------------- Tools: robot time zones
+
+/**
+ * One robot in a time zone check (Tools → Robot time zones). waiting: in the queue; checking: being
+ * asked; done: read through VOS; failed: VOS or the robot gave no answer; offline: not asked, as VOS
+ * lists it offline or under repair; cancelled: the check was stopped before its turn; unchecked: not
+ * asked, as only some robots were checked and it never was.
+ */
+export type RobotClockState =
+  'waiting' | 'checking' | 'done' | 'failed' | 'offline' | 'cancelled' | 'unchecked'
+
+export interface RobotClockResult {
+  ip?: string
+  code?: string
+  vin?: string
+  /** VOS's robot number, which its log download takes. */
+  no?: string | number
+  /** VOS status: 0 offline, 1 online, 2 under repair. */
+  status?: number
+  state: RobotClockState
+  /** The time zone set on the robot (params-v9.json pts_info.timeZone), e.g. "UTC-5:00". */
+  timeZone?: string
+  /** The UTC offset the robot's clock showed, in minutes: from the time it named its logs with. */
+  clockOffsetMin?: number
+  /** The robot's clock when it packed its logs, "YYYY-MM-DD HH:mm:ss". */
+  robotTime?: string
+  /** When the robot was asked, or its dump collected (epoch ms). */
+  checkedAt?: number
+  /** Where the values come from: this check, or (robot not reached) its latest dump in the library. */
+  source?: 'vos' | 'dump'
+  /** With source 'dump': that dump's folder name. */
+  dumpName?: string
+  error?: string
+}
+
+/** A time zone check of every robot VOS lists at a location. */
+export interface TimeZoneReport {
+  locationId: string
+  startedAt: number
+  finishedAt?: number
+  running: boolean
+  robots: RobotClockResult[]
 }

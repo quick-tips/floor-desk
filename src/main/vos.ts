@@ -831,6 +831,12 @@ function connOrThrow(s: Settings, locationId?: string): Conn {
   return c
 }
 
+/** Every robot VOS lists at a location (up to FLEET_INFO_MAX_PAGES pages). */
+export async function listAllRobots(locationId?: string): Promise<VosRobot[]> {
+  const c = connOrThrow(await getSettings(), locationId)
+  return (await fetchAllRobotsInfo(c)).map(toRobot).filter((r) => r.vin || r.ip)
+}
+
 /** Robots VOS lists for a search text (IP, robot code or VIN; '' lists the first ones). */
 export async function listRobots(keyword: string, locationId?: string): Promise<VosRobot[]> {
   const c = connOrThrow(await getSettings(), locationId)
@@ -954,9 +960,9 @@ async function doDownload(
 }
 
 /**
- * POSTs to an endpoint that answers with a file (or a JSON error) and streams it into the Downloads
- * folder under the server's file name (else `fallback`). With `key`, progress is broadcast as
- * 'vos:download' (key, bytes, total bytes or 0).
+ * POSTs to an endpoint that answers with a file (or a JSON error) and streams it into `dir` (default
+ * the Downloads folder) under the server's file name (else `fallback`). With `key`, progress is
+ * broadcast as 'vos:download' (key, bytes, total bytes or 0).
  */
 async function saveFile(
   c: Conn,
@@ -965,7 +971,8 @@ async function saveFile(
   fallback: string,
   what: string,
   key?: string,
-  stallMs = DOWNLOAD_STALL_MS
+  stallMs = DOWNLOAD_STALL_MS,
+  dir = app.getPath('downloads')
 ): Promise<VosDownload> {
   return authed(c, async (token) => {
     const ctrl = new AbortController()
@@ -992,7 +999,6 @@ async function saveFile(
       }
       let name = dispositionName(res.headers.get('content-disposition')) || fallback
       if (!extname(name) && /zip/i.test(type)) name += '.zip'
-      const dir = app.getPath('downloads')
       await fsp.mkdir(dir, { recursive: true })
       const { file, part, fh } = await createUnique(dir, name)
       const total = Number(res.headers.get('content-length')) || 0
@@ -1109,9 +1115,13 @@ const wallText = (ms: number): string => new Date(ms).toISOString().slice(0, 19)
 
 /**
  * The robot's logs from `minutes` before to `minutes` after `at`, saved into the Downloads folder
- * (as the Robot Logs app's Download). Progress is broadcast as 'vos:download' with `req.key`.
+ * (as the Robot Logs app's Download), or `opts.dir`. Progress is broadcast as 'vos:download' with
+ * `req.key`. `opts.stallMs`: how long VOS may send nothing before the download is given up.
  */
-export async function downloadRobotLogs(req: VosRobotLogRequest): Promise<VosDownload> {
+export async function downloadRobotLogs(
+  req: VosRobotLogRequest,
+  opts: { dir?: string; stallMs?: number } = {}
+): Promise<VosDownload> {
   const c = connOrThrow(await getSettings(), req.locationId)
   const mid = wallToMs(req.at)
   if (mid === null) throw new Error(`Not a time: ${req.at}`)
@@ -1146,7 +1156,8 @@ export async function downloadRobotLogs(req: VosRobotLogRequest): Promise<VosDow
     fallback,
     'robot logs',
     req.key,
-    ROBOT_LOGS_STALL_MS
+    opts.stallMs ?? ROBOT_LOGS_STALL_MS,
+    opts.dir
   )
 }
 

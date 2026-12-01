@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import { promises as fsp } from "fs";
 import { basename, dirname, join, relative, sep } from "path";
 import type { Dump, Job, LibraryState } from "../shared/types";
+import { ptsTimeZone } from "../shared/timezone";
 import { detectType, getRobotTypes } from "./robotTypes";
 import { getSettings, resolveLocation } from "./settings";
 import { broadcast, exists, isInside, nowIso, paths, readJson, shortId, writeJson } from "./util";
@@ -242,7 +243,7 @@ type DumpInfo = Pick<
 >
 
 /** Bump when readDumpInfo fills new fields, so dumps already in the library are read again. */
-const DUMP_INFO_VERSION = 2
+const DUMP_INFO_VERSION = 3
 
 async function readDumpInfo(root: string): Promise<DumpInfo> {
   // the optional fields are listed so a re-read replaces what an older read stored
@@ -277,12 +278,14 @@ async function readDumpInfo(root: string): Promise<DumpInfo> {
       const v = basic?.[k] ?? findDeep(params, k)
       return v === undefined || v === null ? undefined : String(v)
     }
+    const timeZone = ptsTimeZone(params) ?? findDeep(params, 'timeZone')
     out.robot = {
       robotCode: pick('robot_code'),
       robotTypeName: pick('robot_type_name'),
       robotType: pick('robot_type'),
       robotTypeCode: pick('robot_type_code'),
-      agvModel: findDeep(params, 'adapted_agv_model') as string | undefined
+      agvModel: findDeep(params, 'adapted_agv_model') as string | undefined,
+      timeZone: typeof timeZone === 'string' && timeZone.trim() ? timeZone.trim() : undefined
     }
   } catch {
     // no / unreadable params - type comes from path rules or manual override

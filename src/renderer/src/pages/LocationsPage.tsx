@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   FolderOpen,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react'
 import {
   DEFAULT_PICKS_DAYS_OFF,
+  type Dump,
   type Location,
   picksServerOf,
   type PicksSource,
@@ -27,8 +29,23 @@ import { Badge, Button, Empty, Field, SegmentedControl, SettingsCard } from '../
 import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useAnalyses, useLibrary, useSettings } from '../lib/hooks'
 import { useNav } from '../lib/nav'
+import {
+  clockCheck,
+  hoursText,
+  isTimeZone,
+  latestPerRobot,
+  siteClocks,
+  zoneOffsetMin,
+  zoneSeasons
+} from '../../../shared/timezone'
+import { utcOffsetLabel } from '../../../shared/vos'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/** IANA time zone names, suggested in the site time zone field. */
+const TIME_ZONES = Intl.supportedValuesOf('timeZone')
+/** This computer's time zone. */
+const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 function blankLocation(): Location {
   return {
@@ -43,6 +60,7 @@ function blankLocation(): Location {
     picksServer: '',
     centralServer: '',
     picksDaysOff: [...DEFAULT_PICKS_DAYS_OFF],
+    timeZone: '',
     notes: ''
   }
 }
@@ -149,6 +167,7 @@ export default function LocationsPage({ locationId }: { locationId?: string }): 
             key={isNew ? 'new' : draft.id}
             initial={draft}
             settings={settings}
+            dumps={draft.id ? lib.dumps.filter((d) => d.locationId === draft.id) : []}
             dumpCount={draft.id ? (dumpCounts.get(draft.id) ?? 0) : 0}
             analysisCount={draft.id ? (analysisCounts.get(draft.id) ?? 0) : 0}
             onSaved={(id) => go({ page: 'locations', locationId: id })}
@@ -168,6 +187,7 @@ export default function LocationsPage({ locationId }: { locationId?: string }): 
 function LocationEditor({
   initial,
   settings,
+  dumps,
   dumpCount,
   analysisCount,
   onSaved,
@@ -175,6 +195,8 @@ function LocationEditor({
 }: {
   initial: Location
   settings: Settings
+  /** This location's dumps, for its robots' time zones. */
+  dumps: Dump[]
   dumpCount: number
   analysisCount: number
   onSaved: (id: string) => void
@@ -232,6 +254,10 @@ function LocationEditor({
 
   const save = async (): Promise<void> => {
     setError('')
+    if (loc.timeZone.trim() && !isTimeZone(loc.timeZone)) {
+      setError(`"${loc.timeZone.trim()}" is not a time zone name`)
+      return
+    }
     try {
       const { location: saved } = await api.saveLocation(loc)
       setLoc(saved)
@@ -353,6 +379,40 @@ function LocationEditor({
                 )}
               </div>
             </Field>
+          </div>
+        </SettingsCard>
+
+        <SettingsCard
+          title="Time zone"
+          description="The site's local time. Each dump's robot clock is checked against it at the time the robot collected its logs: the Log dumps list flags robots on another time, and the agent is told about them."
+        >
+          <div className="space-y-4 p-4">
+            <Field label="Site time zone" group hint={<ZoneHint zone={loc.timeZone} />}>
+              <div className="flex gap-2">
+                <input
+                  className={cx(inputCls, 'font-mono')}
+                  list="site-time-zones"
+                  placeholder="e.g. America/New_York"
+                  value={loc.timeZone}
+                  onChange={(e) => set('timeZone', e.target.value)}
+                  aria-label="Site time zone"
+                />
+                <datalist id="site-time-zones">
+                  {TIME_ZONES.map((z) => (
+                    <option key={z} value={z} />
+                  ))}
+                </datalist>
+                {HERE && loc.timeZone.trim() !== HERE && (
+                  <Button
+                    title="Use this computer's time zone, if it is at this site"
+                    onClick={() => set('timeZone', HERE)}
+                  >
+                    Use {HERE}
+                  </Button>
+                )}
+              </div>
+            </Field>
+            <RobotClocks dumps={dumps} location={loc} />
           </div>
         </SettingsCard>
 
@@ -672,7 +732,7 @@ function LocationEditor({
 
         <SettingsCard
           title="Notes for the agent"
-          description="Site knowledge added to the agent's instructions for every analysis of a dump from this location — e.g. site time zone, floor layout, worn aisles, local network or hardware quirks."
+          description="Site knowledge added to the agent's instructions for every analysis of a dump from this location — e.g. floor layout, worn aisles, local network or hardware quirks."
         >
           <div className="p-4">
             <textarea
@@ -680,12 +740,120 @@ function LocationEditor({
               value={loc.notes}
               onChange={(e) => set('notes', e.target.value)}
               placeholder={
-                'e.g.\n- Robots log in local time UTC-6 (America/Chicago).\n- Floor codes near dock 4 are known to be worn.\n- Wi-Fi AP handoff drops occasionally in aisle 12.'
+                'e.g.\n- Floor codes near dock 4 are known to be worn.\n- Wi-Fi AP handoff drops occasionally in aisle 12.'
               }
             />
           </div>
         </SettingsCard>
       </div>
+    </div>
+  )
+}
+
+/** What the site time zone field holds: its offset now, and whether it changes for summer. */
+function ZoneHint({ zone }: { zone: string }): React.JSX.Element {
+  const [at] = useState(() => Date.now())
+  const z = zone.trim()
+  if (!z)
+    return (
+      <>
+        Where the site is, as an IANA name (e.g. America/Chicago). Without it, each robot is
+        compared with the offset most of this location&apos;s robots log in.
+      </>
+    )
+  if (!isTimeZone(z))
+    return <span className="text-red-600">Not a time zone name: pick one from the list.</span>
+  const now = zoneOffsetMin(z, at)
+  const seasons = zoneSeasons(z, new Date(at).getFullYear())
+  return (
+    <>
+      Now {now === null ? '?' : utcOffsetLabel(now)}.{' '}
+      {seasons && seasons.winter !== seasons.summer ? (
+        <>
+          It has daylight saving time ({utcOffsetLabel(seasons.winter)} in winter,{' '}
+          {utcOffsetLabel(seasons.summer)} in summer). Robots set to a fixed offset
+          (pts_info.timeZone, e.g. UTC-5:00) do not change with it, so check them again after it
+          changes.
+        </>
+      ) : (
+        'The same all year.'
+      )}
+    </>
+  )
+}
+
+/** This location's robots by the UTC offset they log in (latest dump of each), against the site's. */
+function RobotClocks({
+  dumps,
+  location
+}: {
+  dumps: Dump[]
+  location: Location
+}): React.JSX.Element {
+  const { go } = useNav()
+  const groups = useMemo(() => {
+    const site = siteClocks(dumps)
+    const loc = isTimeZone(location.timeZone) ? location : { ...location, timeZone: '' }
+    const checks = new Map(
+      latestPerRobot(dumps).map((d) => [d.ip ?? d.name, clockCheck(d, loc, site)])
+    )
+    return site.groups.map((g) => {
+      const c = checks.get(g.robots[0])
+      return {
+        ...g,
+        off: g.robots.some((r) => checks.get(r)?.status === 'off'),
+        delta: c && c.status !== 'unknown' ? c.robotMin - c.siteMin : 0
+      }
+    })
+  }, [dumps, location])
+
+  return (
+    <div className="space-y-1.5">
+      <span className="block text-[12px] font-medium text-gray-700">
+        Robots at this location (latest dump of each)
+      </span>
+      {groups.length === 0 ? (
+        <p className="text-[12px] text-gray-400">No dumps here with a known UTC offset yet.</p>
+      ) : (
+        <ul className="divide-y divide-black/[0.06] rounded-[8px] ring-1 ring-black/[0.08] ring-inset">
+          {groups.map((g) => (
+            <li key={g.offsetMin} className="flex items-start gap-3 px-3 py-2 text-[12.5px]">
+              <span
+                className={cx(
+                  'inline-flex w-[76px] shrink-0 items-center gap-1 font-medium tabular-nums',
+                  g.off ? 'text-amber-700' : 'text-gray-900'
+                )}
+              >
+                {g.off && <AlertTriangle size={12} />}
+                {utcOffsetLabel(g.offsetMin)}
+              </span>
+              <span className="w-16 shrink-0 text-gray-500 tabular-nums">
+                {g.robots.length} robot{g.robots.length === 1 ? '' : 's'}
+              </span>
+              <span className="selectable min-w-0 flex-1 font-mono text-[11.5px] text-gray-700">
+                {g.robots.join(', ')}
+              </span>
+              {g.off && (
+                <span className="shrink-0 text-[11.5px] text-amber-700">
+                  {hoursText(g.delta)} {g.delta < 0 ? 'behind' : 'ahead'}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-[11.5px] leading-snug text-gray-500">
+        Only robots with a dump in the library are listed.{' '}
+        {location.vosServer.trim() && (
+          <button
+            type="button"
+            className="font-medium text-brand-600 hover:underline"
+            onClick={() => go({ page: 'tools', tool: 'timezones' })}
+          >
+            Check every robot through VOS
+          </button>
+        )}
+      </p>
     </div>
   )
 }

@@ -20,6 +20,27 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
   library again gives the same dump. It runs on one CPU core at about 5 MB/s, so a 3 GB dump takes
   around 10 minutes: the jobs list shows its progress and can cancel it, and the archive appears
   under its name only once it is complete.
+- **Time zone check:** each dump shows the UTC offset its robot logs in (from its log lines; the
+  panel also shows `pts_info.timeZone` from `params-v9.json`, the setting on the robot), checked
+  against its location's **site time zone** (an IANA name such as `America/New_York`, set in
+  **Locations**) at the time the robot collected its logs, so daylight saving time is followed.
+  Without one, a robot is compared with the offset most of the location's robots log in (the
+  latest dump of each). The Log dumps list flags robots on another time and counts them, the
+  Locations page lists the site's robots by offset, and an analysis of a flagged dump tells the
+  agent how far the robot's log times are from the site's local time. Only robots with a dump in
+  the library are checked there; **Tools → Robot time zones** checks every robot.
+- **Tools → Robot time zones:** **Check all robots** asks every robot the location's VOS lists for
+  its smallest log package (the basic info module `uptime`: about 130 KB and a few seconds each,
+  four robots at a time; it is saved in a temporary folder and deleted once read). The robot always
+  adds `params-v9.json`, so the table shows the time zone set on it (`pts_info.timeZone`) and the
+  offset its clock shows (from the `<ip>_<yymmddhhmmss>` folder it names with its own clock, against
+  the moment it was asked), compared with the site's time zone. Robots VOS lists offline are not
+  asked; their latest dump in the library stands in, as for a robot that gives no answer. Sort by
+  **Robot** (IP order) or by **Result**: robots off the site's time first (the biggest gap first),
+  then a setting the clock doesn't show, no answer, offline, and the ones that match; click again
+  to flip, and the sort is remembered. Stop
+  leaves out the robots not asked yet; each row can be checked again; **Copy** puts the table on
+  the clipboard for a spreadsheet. The last check is kept per location in `data\time-zones\`.
 - **Robot types:** each dump is auto-detected from its `params-v9.json` (`robot_type_name`,
   `robot_type`, `robot_code`, …) using rules you define, and you can override the type per dump.
   Each robot type has its own model-specific notes for the agent.
