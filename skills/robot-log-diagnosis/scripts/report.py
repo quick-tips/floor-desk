@@ -875,7 +875,7 @@ def wheel_imbalance(wr, a, b):
     """Longest run (>= 3 samples) of one wheel drawing >= 4x the current of the other and >= 8 A more, while
     both are set to the same speed (driving straight): something drags that side of the robot or its load.
     Calibrated on M100: a loaded robot often draws 10-13 A vs 4-6 A while accelerating (an off-centre
-    load); the rack that caught a guardrail on 10.0.2.119 drew 12-16 A vs 1-4 A while decelerating.
+    load); a rack that caught a guardrail drew 12-16 A vs 1-4 A while decelerating.
     -> (side, first t, last t, [(I_left, I_right)]) or None"""
     best, cur = None, []
     for r in wr:

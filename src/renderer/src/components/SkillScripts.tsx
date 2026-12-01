@@ -83,7 +83,7 @@ export function SkillScripts({
               running ? <Loader2 size={12} className="animate-spin" /> : <ListChecks size={12} />
             }
             disabled={running}
-            title="Run scripts/selftest.py: the scripts on the worked examples' dumps, checking their key findings (about 10-60 s)"
+            title="Run scripts/selftest.py: the scripts on the dumps the playbooks were built from, checking their key findings (about 10-60 s)"
             onClick={() => start('Self-test', selftest.path, [])}
           >
             Run self-test

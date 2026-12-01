@@ -1,4 +1,4 @@
-# Playbook: obstacle stops (NAV0200xx and M100 MOC002520)
+# Playbook: obstacle stops (NAV0200xx and M100 MOC002520) and lidar faults (NAV020007)
 
 From the error-mapper rules: NAV020002 = obstacle emergency stop (err), NAV020003 = soft-stop
 warning, NAV020004 = approach warning, NAV020009 = long obstacle wait (err). Look at nav_info
@@ -10,11 +10,10 @@ point to a fixed object near the path; random poses point to people/forklifts or
 
 ## M100 (nav_process `356_00_429_01`, Pepperl+Fuchs R2000 lidars)
 
-Learned from `10.0.2.154_261128093620` (2026-11-28 09:34:31, loaded CE drive at 1.04 m/s),
-`10.0.2.119_261128101833` (rack caught a guardrail, section 8) and multiple `MOC002520` events on
-`10.0.2.131` and `10.0.2.143`. Which lidar a robot has shows in `obstacle` (`R2000Detect` /
-`[R2000][ID4]` vs `RNDetect` / `[RN][ID4]`), not in the module list: `sick_nano` and `scan` can
-exist with only connection errors (10.0.2.111).
+Learned from five M100s: a dynamic side-entry while driving loaded at 1.04 m/s, a rack that caught
+a guardrail (section 8) and several other `MOC002520` events. Which lidar a robot has shows in
+`obstacle` (`R2000Detect` / `[R2000][ID4]` vs `RNDetect` / `[RN][ID4]`), not in the module list:
+`sick_nano` and `scan` can exist with only connection errors.
 
 1. **`MOC002520` ("Emergency stop") is an obstacle-triggered EMC stop, NOT the e-stop button.**
    Confirm the chain: `oa_detect_result` `start emc stop` -> `planner_control` `SendEmcStopCmd(0)`
@@ -70,12 +69,12 @@ exist with only connection errors (10.0.2.111).
    - If the robot is taken offline during the fault, `pm2_agent` re-sends `report_fault MOC002520`
      with `at=(?)` and a longer duration, creating a duplicate VOS Error History entry for the same
      stop.
-8. **Load hit above the lidar plane, then the robot's own rack leg stops it** (lift robots;
-   `case_2026-11-28_MOC002520_rack_shift.md`). The front lidar scans one plane (z = 0.197 m on M100)
+8. **Load hit above the lidar plane, then the robot's own rack leg stops it** (lift robots; see
+   *Seen in the fleet*). The front lidar scans one plane (z = 0.197 m on M100)
    and only ahead of the zone's near edge (x >= 0.72 m), so a rack or its load can scrape a guardrail,
    rack or station frame at the side or above without any obstacle warning. Signs, in order:
    - **Wheel current imbalance while driving straight**: one wheel at >= 4x the other and >= 8 A more
-     for >= 3 samples (10.0.2.119: right 12-16 A vs left 1-3 A while decelerating). report.py finds it;
+     for >= 3 samples (seen: right 12-16 A vs left 1-3 A while decelerating). report.py finds it;
      `axis.py <dump> <t-2s> +3 --axis wheel` shows it. Normal: a loaded robot can draw 10-13 A vs 4-6 A
      while accelerating with an off-centre load. Also `JumpIdle_InstantCheck [tray_rotate]` (the rack
      pushed on the tray) and mcu_logger `gOmega` against `set_omega`.
@@ -88,5 +87,36 @@ exist with only connection errors (10.0.2.111).
    - **Compare with the good passes**: `actions.py <dump> --path <line_code>` lists every pass over the
      segment (stopped short, lateral offset, wheel ratio, errors).
    - Margins: rack half width (from `load info rack type`) vs bbox half width; 0.545 vs 0.575 m left
-     30 mm on 10.0.2.119. On site: scrape marks on the rack and the guardrail, their height, load
+     30 mm on the robot seen. On site: scrape marks on the rack and the guardrail, their height, load
      sticking out after a workstation, guardrails leaning into the lane.
+
+## Lidar fault, not an obstacle: NAV020007, OBS030014, NAV020010
+
+- **NAV020007 / OBS030014 "Radar data reception timed out"** (verified on an M5): `obstacle` logs
+  `[R2000][ID4] getData timeout after 1s` and `Sensor data timeout, consecutive_no_data_count=N`,
+  then `[oaGetResult] Lidar No Data!` ~30 times a second, and `report error code: NAV020007` about
+  every 50 s while no data comes (`lidar_timeout:3000` is logged at start-up).
+  `window.py <dump> <t-60s> +70 --module obstacle --grep 'timeout|No Data|NAV020007'`.
+  - Find the first timeout: right after a boot (the lidar never came up) or while running (power,
+    cable, the lidar itself). `lidar_driver/h100.log` fps when present, `ifconfig.log` errors on the
+    lidar's interface.
+  - On the M5 where it was verified, the timeouts began 1 s after the obstacle module started (a
+    restart) and never stopped: the lidar never delivered data. That robot was under repair that
+    day, so it may not be a field fault. On another M5, 3 of 8 NAV020007 VOS records came with
+    MOC002224 (low motor voltage): the lidar may lose power together with the drives (inferred;
+    check the wiring).
+- **NAV020010 "Radar detected an obstacle, command dispatch refused"** (VOS only, a C56): the robot
+  refuses a new move while something is in its zone at standstill. Same evidence as a stop
+  (`obstacle` `Found Barrier`, the live bbox): often the robot's own load, a rack leg or a fixture
+  next to a station, rarely the lidar.
+
+## Seen in the fleet
+
+- **M100, MOC002520 by its own rack** (`report.py` finds the signs). Leaving a workstation loaded,
+  the right wheel drew 12-16 A while the left dropped to 1-3 A (same set speed) and the gyro turned
+  against the controller: the rack's right side caught a guardrail above the lidar plane. 0.5 s
+  later a point appeared at the zone's inner edge (x 0.72 m, y +0.28 m) and kept its place while the
+  robot drove another 0.23 m: the twisted rack's own leg. The up-camera frames showed the rack
+  centred before and turned ~18-20° after. The same rack type on the same segment
+  (`actions.py --path`) passed cleanly twice that day. The older heuristic had called it "entered
+  from the side".

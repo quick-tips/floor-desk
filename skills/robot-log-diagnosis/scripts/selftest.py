@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Check that the scripts still find the key facts of the worked examples.
+"""Check that the scripts still find the key facts of the incidents the playbooks were built from.
 
     python -I selftest.py [--library DIR] [--only ref,c56,m5] [-v]
 
-Runs the scripts on the dumps of the worked examples (references/case_*.md) and checks that each
+Runs the scripts on the dumps of those incidents (named in DUMPS below) and checks that each
 output contains the expected facts (regexes), that the script exits 0 and prints no traceback.
 The dumps are looked up by folder name in --library (default: the Robot Log Analyzer library,
 %APPDATA%/robot-log-analyzer/library); missing dumps are skipped, not failed. Exit code 1 when a
@@ -400,6 +400,27 @@ CHECKS = [
             "--noise",
         ],
         [r"location raw data,t.1795878248", "!\x00"],
+    ),
+    (
+        # at boot nav_default logs one ContextSetData flag per error code: known noise, not occurrences
+        "m100_119",
+        "window.py",
+        ["2026-11-28 07:27:37.2", "+0.3", "--module", "nav_default"],
+        [
+            r"dropped known noise.*\d{3} nav_default \(nav_default loads one flag per error code",
+            r"!ContextSetData\] type:bool key:MOC002204 set to",
+        ],
+    ),
+    (
+        # NAV060060: going online off a map point (playbook_localization.md)
+        "m100_119",
+        "bt.py",
+        ["2026-11-28 07:25:28.9", "+0.2"],
+        [
+            r"OnPointOrLine\s+FAILURE",
+            r"SearchAndConfirmPoint\s+FAILURE",
+            r"add error:NAV060060",
+        ],
     ),
 ]
 

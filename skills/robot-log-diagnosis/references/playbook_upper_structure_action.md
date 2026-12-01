@@ -11,10 +11,9 @@ These failures often reach the RCS only as a generic code:
   fails;
 - sometimes with **NAV05xxxx** (NAV050084 "Adhesion failed") or MOC codes from the stall.
 
-The code does not say which step failed; the behaviour tree and the axis data do.
-
-Worked examples: `case_2026-11-23_QSH000007.md` (C56 bin take, the clamp beam never cleared) and
-part 2 of `case_2026-11-17_MOC002102.md` (M5 adhesion homing, the home switch flipped late).
+The code does not say which step failed; the behaviour tree and the axis data do. On a C56 the
+specific sensor and gear codes (NAV0700xx, NAV020011, MOC002103) have their own table:
+`playbook_workbin_sensors.md`. Examples: *Seen in the fleet*.
 
 ## Steps
 
@@ -54,7 +53,7 @@ part 2 of `case_2026-11-17_MOC002102.md` (M5 adhesion homing, the home switch fl
    `ResetError`, homing actions (`WorkbinArmStretchHome`), `WorkbinResetError` (all in
    `actions.py`); `signals.py` shows `robot_controller.controller_name RCS -> VOS`.
 
-## Facts from the cases so far (one robot each; verify on others)
+## Facts seen so far (one robot each; verify on others)
 
 - C56 take (nav_process 356_00_533_02): camera adjust (`Take2DCameraAdjust`,
   `TakeAdjustBinCode`), then `WorkbinArmStretch_dynamic` to a target of about camera depth + bin
@@ -71,3 +70,31 @@ part 2 of `case_2026-11-17_MOC002102.md` (M5 adhesion homing, the home switch fl
   (`WaitIoLimitTrigger ... current:15.414>limit*0.8:9.6`).
 - bt_status and motion_control_chip rotate within about 30 min, mcu_logger keeps about 30 min:
   ask for the dump soon after the incident.
+- C56 `mcu_logger` is the one MCU for chassis and arm: odometry (`mcu.py`) and arm axes
+  (`axis.py --source mcu`) are both there.
+
+## Seen in the fleet
+
+- **C56 bin take, QSH000007 only.** `actions.py`: 78 takes, 1 failed, flagged `arm_stretch margin
+  3 mm (typical 23 mm); no arm_stretch axis_stop`; camera depth was the same as in good takes, so
+  the target was normal. `bt.py`: `CheckCanSignal FAILURE x855` (12.9 s) in the stretch loop, then
+  `ArmTakeFailed`. `signals.py`: `clamp_beam_sensor_state` went 0 -> 1 at contact and never back
+  to 0 (in good takes it clears ~1.4 s after contact). The sensor worked: it cleared on retraction
+  and on the retry 9.5 min later, which succeeded with the bin measured 5 mm deeper and 6 mm
+  further sideways. Conclusion (medium confidence): something at the back of the bin or slot kept
+  the beam blocked (skewed bin, debris, a label or strap, a deformed wall). The arm stayed extended
+  in the rack, holding 1.2-1.5 A, until the operator homed it. Ruled out: localization, obstacle,
+  arm drive, beam sensor, network.
+- **M5 adhesion homing (going online), NAV050084 + QSH000008, then MOC002102.** `AxisHome` drove
+  tray_lift down at 0.02 m/s; at -11.2 mm the current reached 16 A (> 0.8 x 12 A) and the MCU
+  aborted (`WaitIoLimitTrigger ... current:15.414>limit*0.8:9.6`); the drive kept holding
+  11.7-14.1 A against the stop until 0x2102. `tray_lift_limit` flipped 0 -> 1 only 3.7 s after the
+  stall, with the lift standing still: the home switch or its flag is misadjusted or intermittent
+  (the late flip rules out a dead CAN IO board). Rule: switch late while stalled = switch problem;
+  switch never = switch or wiring; current high before the switch's expected position = mechanics.
+
+Open questions for the vendor: can "take end condition (clamp beam) timeout" get its own code
+instead of QSH000007; should the arm retract by itself after `ArmTakeFailed`; is the side camera's
+`scanned_code` `9000000001` on every take expected; which params input is the clamp beam (closest:
+`gearBeamSensorState`, CAN 0x251 reg 1 mask 0x1, not confirmed); why does a drive keep holding
+against the stop after a homing abort.

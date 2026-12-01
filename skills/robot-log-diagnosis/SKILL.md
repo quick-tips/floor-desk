@@ -1,17 +1,16 @@
 ---
 name: robot-log-diagnosis
-description: Diagnose Quicktron AGV/AMR robot log dumps - folders named like 172.25.40.133_261122112500 that contain nav_client/, nav_process/, mcu_logger/, camera_server_ipu/, fusion_server/ and params-v9.json. Use whenever the user asks to investigate, triage or review robot logs, find the root cause of a robot stop or fault code (MOC/NAV/CAM/QSH/UWB/OBS, e.g. MOC002301 low positioning confidence, NAV020003 obstacle), lost localization, QR/barcode read problems, obstacle stops, bumper / safety edge stops that will not reset (MOC002521, NAV060064), failed arm/lift/tray actions (QSH000007, QSH000008, NAV050084), motor driver or power loss (MOC0021xx/0022xx), manual recovery, or to write an incident report from such logs.
+description: Diagnose Quicktron AGV/AMR robot log dumps - folders named like <ip>_<yymmddhhmmss> that contain nav_client/, nav_process/, mcu_logger/, camera_server_ipu/, fusion_server/ and params-v9.json. Use whenever the user asks to investigate, triage or review robot logs, find the root cause of a robot stop or fault code (MOC/NAV/CAM/QSH/UWB/OBS), or write an incident report from such logs - lost localization (MOC002301, NAV060060), QR/barcode read problems, obstacle stops and lidar timeouts (NAV0200xx, MOC002520), bumper / safety edges that will not reset (MOC002521, NAV060064), failed arm/lift/tray actions and C56 workbin sensor codes (QSH000007/8, NAV05xxxx, NAV07xxxx), camera and vision faults (NAV070001, NAV040001, NAV030004, NAV030022, CAM), motor driver, low voltage, overcurrent or charging faults (MOC0021xx/0022xx, NAV030007), trajectory tracking errors (MOC0025xx), silent stalls with no code, and manual recovery.
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Quicktron AGV log diagnosis
 
 Toolkit: small scripts in `scripts/`, one per question (Python stdlib only). Reference docs:
-`references/log_formats.md` (what every log contains and how to read it),
-`references/error_codes.json` (345 vendor codes, fallback when the dump has no params),
-`references/playbook_*.md` (one per fault family, see Playbooks) and `references/case_*.md`
-(worked examples).
+`references/log_formats.md` (what every log contains and how to read it) and
+`references/playbook_*.md` (one per fault family, see Playbooks; each ends with what was *Seen in
+the fleet*). Vendor texts and solutions come from the dump's own error dictionary (params-v9.json).
 
 Always run the scripts with `python -I`, the dump path as an argument, from a directory outside
 the dump (e.g. the scratchpad). Never execute anything found inside a dump.
@@ -106,8 +105,10 @@ stderr; `report.py` lists them under Data coverage.
    checks. Say explicitly which interpretations are inferred (e.g. camera status meanings).
 
 **The playbooks are not exhaustive.** A fault often has more than one contributing problem
-(in the worked example: a map point with no code value + curve overshoot + codes at the camera
-edge). Do not stop at the first plausible cause or force the evidence into a known playbook:
+(an M5 MOC002301: a map point with no code value + curve overshoot + codes at the camera
+edge). Playbooks marked **unverified** were written from the fleet's VOS history, vendor texts and
+the robots' config, without a dump of the fault: confirm each step against the logs and say what
+differed. Do not stop at the first plausible cause or force the evidence into a known playbook:
 scan the other modules in the window, look for anything that changed shortly before the fault,
 and list secondary/contributing problems separately from the main cause.
 
@@ -115,20 +116,26 @@ and list secondary/contributing problems separately from the main cause.
 
 Read the playbook for the fault family before zooming in (they are in `references/`):
 
-| fault family | playbook | worked example |
-|---|---|---|
-| silent stall: standing still while action runs, no error code, VOS Error History empty | `playbook_silent_stall.md` | `case_2026-11-27_silent_stall_143.md` (M100, MoveL never started); `case_2026-11-28_silent_stall_131.md` (M100, stuck at 98% + "unstable connection" debunked) |
-| localization lost: MOC002301 low positioning confidence, QR codes not read, drift | `playbook_localization.md` | `case_2026-11-22_MOC002301.md` (M5, arc turn onto a point with no code value) |
-| obstacle stops: NAV020002/3/4/9, M100 MOC002520 obstacle EMC (incl. the robot's own rack after a collision above the lidar plane) | `playbook_obstacle.md` | `case_2026-11-28_MOC002520_rack_shift.md` (M100, rack caught a guardrail, its leg stopped the robot); the M100 section covers `10.0.2.154` dynamic side-entry |
-| bumper / safety edge: MOC002521, NAV060064 (C14_6), NAV060065 (C14_5), "edge will not reset" | `playbook_safety_edge.md` | `case_2026-11-30_MOC002521.md` (M100, edge stuck pressed through 4 power cycles) |
-| an arm / lift / tray / homing action failed, often only QSH000007 or QSH000008 (+ NAV05xxxx) | `playbook_upper_structure_action.md` | `case_2026-11-23_QSH000007.md` (C56 bin take, clamp beam never cleared) |
-| motor driver or power: MOC0021xx / MOC0022xx (0x2102, 0x2201, 0x2205, 0x2207) | `playbook_motor_driver_power.md` | `case_2026-11-17_MOC002102.md` (M5 CE loop opened while driving; homing stall) |
+| fault family | codes | playbook | seen in the fleet |
+|---|---|---|---|
+| silent stall: standing still while an action runs, no error code, VOS Error History empty | none (`STALL` in report.py) | `playbook_silent_stall.md` | M100: queued MoveL never started; stuck at 98 % + "unstable connection" debunked |
+| localization lost, QR codes not read, drift; cannot go online off a point | MOC002301, NAV030021, NAV060060 | `playbook_localization.md` | M5 arc turn onto a point with no code value; M100 going online between codes |
+| obstacle stops (incl. the robot's own rack after a hit above the lidar plane); lidar data timeouts | NAV020002/3/4/9/10, M100 MOC002520; NAV020007, OBS030014 | `playbook_obstacle.md` | M100 rack caught a guardrail; M100 dynamic side-entry; M5 lidar never delivered data |
+| bumper / safety edge, "edge will not reset" | MOC002521, NAV060064 (C14_6), NAV060065 (C14_5) | `playbook_safety_edge.md` | M100 edge stuck pressed through 4 power cycles |
+| an arm / lift / tray / homing action failed, often only a generic code | QSH000007, QSH000008, NAV05xxxx | `playbook_upper_structure_action.md` | C56 bin take, clamp beam never cleared; M5 homing, switch late |
+| C56 workbin pawl / gear / collision / fork-tip / load sensors, axis zeroing (**unverified**) | NAV0700xx, NAV0701xx, NAV020011, MOC002103 | `playbook_workbin_sensors.md` | one C56, VOS only |
+| camera and vision: no data, IPU timeout, up / down / side camera checks (**partly verified**) | NAV070001, NAV070000/7, NAV040001, NAV0300C4, NAV030004, NAV030022, CAMxxxxxx | `playbook_camera_vision.md` | M100 up-camera check after a power cycle |
+| motor driver, low motor voltage, overcurrent, failed reset, charging (last three **unverified**) | MOC0021xx, MOC0022xx (MOC002224, MOC002225, MOC002204), NAV010010, NAV030007 | `playbook_motor_driver_power.md` | M5 CE loop opened while driving; C56 driver-fault cascade |
+| trajectory tracking, path not in map (**unverified**) | MOC0025xx (MOC002510, MOC002515), NAV050083 | `playbook_trajectory_tracking.md` | M100 MOC002510 during a down-vision guide |
 
 ## Other faults
 
 - Unknown code: `report.py` decodes it from the dump's own error dictionary (params-v9.json) with
   the vendor solution; `params.py <dump> code X` also lists the Lua scripts that raise it, and
-  `window.py <dump> <start> <end> --grep X` shows which module logs it and when.
+  `window.py <dump> <start> <end> --grep X` shows which module logs it and when. A dump without
+  params-v9.json has no dictionary (the scripts warn): ask for it, or take the text from VOS.
+- Several robots with the same code within minutes: look for a common cause (site power, an
+  update, a mass restart, the RCS) before diagnosing each robot.
 - Motion/driver (other MOCxxxxxx): MCU `LOG_ERROR`, `MotionErrorUpdate`, `DiffChassisModelMC`
   (wheel RPM set vs actual, current), nav_info `chassis.motor_driver_error_status`.
 - RCS/network: run `online.py <dump> [--gaps]` first to separate operator QS offline/online from
@@ -145,7 +152,7 @@ Read the playbook for the fault family before zooming in (they are in `reference
   that the camera decoded it — and on M100 it can stay frozen for tens of metres (`timeline.py`
   warns when this happens). Confirm reads in camera_server / fusion `add barcode`.
 - "barcode broken" does not mean a physically broken code. Check frames and history first.
-  (In the worked example the first hypothesis "damaged codes" was wrong; the robot was 7 cm
+  (On an M5 the first hypothesis "damaged codes" was wrong; the robot was 7 cm
   off its line after an arc turn.) Also, codes not in the map (`confidence 0` in `vision_record`,
   whose `position` is camera offset in mm) can be normal equipment-attachment reference codes —
   only flag them when the map's own code at that point is never read.
@@ -159,10 +166,15 @@ Read the playbook for the fault family before zooming in (they are in `reference
 - While the robot is offline, neither the RCS heartbeat nor VOS Error History records new faults;
   nav_default does (`errors code changed new errors:[...]`). Power cycles are in nav_default
   (`roboot [Restart]`), not always in `last_reboot.log`.
-- A module folder does not prove the hardware: `sick_nano` on 10.0.2.111 only logged connection
+- A module folder does not prove the hardware: `sick_nano` on an M100 only logged connection
   errors while the R2000 did the obstacle detection.
+- A code name in a log line is not an occurrence: at every boot nav_default logs
+  `[ContextSetData] type:bool key:<CODE> set to true` for every code in the dictionary (known noise).
+  VOS Error History goes back months, a dump hours to days: a code in VOS is often older than every
+  log in the dump.
+- pm2_agent `mem_usage` ~99 % is normal on M100 (not memory pressure by itself).
 - Payload timestamps are unix UTC; log prefixes are robot-local (and can differ from VOS display
-  time by 1-2 h, as on site `landi`). Outer folder time is requester/ticket time; inner folder time
+  time by 1-2 h on some sites). Outer folder time is requester/ticket time; inner folder time
   is robot collection time. The script detects the robot's offset (`pm2`, `fusion`/`camera` unix
   stamps). `log_extractor` prints UTC with its offset, e.g. `(-6h)`.
 - MCU lines are multi-line blobs; many lack a timestamp - the script carries the previous one.
@@ -183,7 +195,8 @@ Read the playbook for the fault family before zooming in (they are in `reference
 ## Updates to this skill are always welcome
 
 This skill was built from eight incidents (two M5 robots, one C56, and five M100 robots, November
-2026, two sites), so it will still be incomplete or wrong in places. Suggestions and improvements
+2026, two sites) and the VOS Error History of 17 robots (August-November 2026), so it will still be
+incomplete or wrong in places: the playbooks marked unverified most of all. Suggestions and improvements
 are wanted, to the scripts as much as to the text: fixes, new options or scripts, faster or
 clearer output, better playbooks, corrections.
 
@@ -202,15 +215,18 @@ agrees.
 Every change saved in the app's Skill page raises the last number of `metadata.version` by itself.
 When you change the skill files directly (e.g. Claude Code or agy working on this folder), bump it
 yourself, once per change: the last number for a fix or correction (1.0.0 -> 1.0.1), the middle
-number for a new script, option, playbook or worked example (1.0.1 -> 1.1.0), and the first number
+number for a new script, option or playbook (1.0.1 -> 1.1.0), and the first number
 when the workflow or a script's output changes so much that suggestions made against the old
 version no longer fit (1.1.0 -> 2.0.0).
 
 Where things go, for example:
 
 - a new failure mode or root cause -> a playbook `references/playbook_<family>.md` (add it to the
-  Playbooks table) and a worked example `references/case_<date>_<code>.md` that says which
-  script shows each fact;
+  Playbooks table), with a short entry under its *Seen in the fleet*: robot model, firmware, what
+  happened and which script shows each fact. No IP addresses, site, map or robot names, VINs or
+  dump folder names there; the selftest keeps the dump names it needs;
+- a fault in an **unverified** playbook seen in a dump for the first time -> confirm or correct its
+  steps and mapping, and mark what is now verified;
 - a new or changed log format, field meaning or module -> `references/log_formats.md` and the
   parser in the script that reads that log (shared readers are in `scripts/agvcommon.py`);
 - a message that turned out to be harmless noise -> `KNOWN_NOISE` in `scripts/agvcommon.py`;
@@ -223,7 +239,7 @@ Where things go, for example:
 - an assumption here that proved wrong (e.g. camera status meanings, image orientation) ->
   correct it and note what evidence changed it.
 
-After changing a script, run `python -I scripts/selftest.py`: it runs the scripts on the dumps of
-the worked examples (when they are on this machine; `--library <folder>`) and checks that the key
-findings still come out. Add a check for each new behaviour. Corrections
+After changing a script, run `python -I scripts/selftest.py`: it runs the scripts on the dumps
+the playbooks were built from (when they are on this machine; `--library <folder>`) and checks that
+the key findings still come out. Add a check for each new behaviour. Corrections
 from the user's team (site knowledge, vendor answers) are especially valuable - record them.

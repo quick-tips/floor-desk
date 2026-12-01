@@ -1,8 +1,11 @@
 # Playbook: silent stalls (standing still while running, no error code)
 
-Worked examples:
-- `case_2026-11-27_silent_stall_143.md` (M100 `10.0.2.143`: `MoveL` 5093-5096 accepted during double `PauseAsync`, never started; stood 21 min until manual power-off).
-- `case_2026-11-28_silent_stall_131.md` (M100 `10.0.2.131`: `PauseAsync` buffer-empty fallback 17 mm before point `0019`, MCU stopped at `cmd_cmpl_pct = 0.9807`, `has not complete yet` for 8 min until QS offline + CancelAction; also debunks "unstable connection").
+Seen on two M100s (nav_process `356_00_429_01`; details under *Seen in the fleet*):
+- **A**: four `MoveL` commands accepted during a double `PauseAsync`, never started; stood 21 min
+  until manual power-off.
+- **B**: `PauseAsync` buffer-empty fallback 17 mm before a point, MCU stopped at
+  `cmd_cmpl_pct = 0.9807`, `has not complete yet` for 8 min until QS offline + CancelAction; the
+  site's "unstable connection" was the operators' own offline/online.
 
 ## Mechanism
 
@@ -19,9 +22,9 @@ the tail of the trajectory to the MCU:
 2. When the obstacle clears (`LeaveObstacle`), the planner logs `SetOnlineSpeedRatio(1, 0)` and
    `[ChassisController] Start`, **but never sends another `send trajectory data`**.
 3. Two failure variants follow:
-   - **Queued moves never started** (`.143`): RCS pushed new segments right during the pause; the
+   - **Queued moves never started** (A): RCS pushed new segments right during the pause; the
      planner accepted `MoveL`/`MoveR ... id: N`, yet `mcs.id` stays on the previous path id forever.
-   - **Current move frozen just below 100%** (`.131`): the MCU stopped at `cmd_cmpl_pct ~ 0.98`,
+   - **Current move frozen just below 100%** (B): the MCU stopped at `cmd_cmpl_pct ~ 0.98`,
      the planner never re-sent the remaining ~2 cm, and `nav_default` repeats
      `path id: N, motion:move has not complete yet...` until cancelled.
 4. Neither `nav_process` nor RCS has a motion-completion timeout, so the action stays at
@@ -77,10 +80,31 @@ the tail of the trajectory to the MCU:
 - **On-site recovery (prefer over power-cycling):** Take the robot offline in VOS/QS (waits up to
   60 s, then sends `CancelAction`), issue `ResetError`, and bring it back online. Avoid turning off
   the power switch while loaded (produces `MOC002224`/`QSH000008` and can trigger an upward-camera
-  alignment error `NAV0300C4`/`NAV030004` on reboot).
+  alignment error `NAV0300C4`/`NAV030004` on reboot, `playbook_camera_vision.md`).
 - **On-site trigger check:** Inspect the lidar obstacle location ahead of the stopping point (often
   a fixed structure or rack leg at ~0.2 m height protruding into the loaded obstacle box at the end
   of a move).
 - **Vendor escalation:** Send Quicktron the exact `PauseAsync` / `Start` lines and the
   `planner_control`, `nav_default`, and `obstacle` files covering the stop; ask for a planner fix
   and a motion-completion timeout (and recommend an RCS alarm for "working, no error, v=0 > 2-3 min").
+
+## Seen in the fleet
+
+- **A (M100, 21 min).** The front lidar briefly saw something ~1.0 m ahead (ghost points) as the
+  controller entered end-of-path creep. 1st pause (`NAV020003`) in state 3: `buffer empty ...
+  fallback soft-stop from current plan state` -> `mcu still moving (state=1), keep Running`, no
+  soft-stop planned. `LeaveObstacle`, then the RCS pushed a path extension and the planner accepted
+  four `MoveL` ids; a 2nd pause, while they were being accepted, hit `no mcu feedback cur_cmd_t: 0, fallback soft-stop
+  from buffer front`; after `LeaveObstacle` -> `[ChassisController] Start` no `send trajectory data`
+  ever followed. Of ~2,270 `MoveL`/`MoveR` in the dump these four were the only ones accepted and
+  never started; a state-3 pause two hours later recovered normally (`WaitMotionFinish and
+  TrajMotionStop, change_to_puase: true` -> `traj empty changed`). Ended by manual power-off
+  (MOC002224 + QSH000008, consequences), then an up-camera check failure after the reboot.
+- **B (M100, 8 min).** 17 mm before the end point the lidar saw a fixed object ~0.8 m beyond it;
+  soft stop (`NAV020003`, 2.4 s) -> `PauseAsync` buffer-empty fallback; MCU feedback dropped to
+  `ct:0, rt:0` and `cmd_cmpl_pct` froze at 0.980739; after `LeaveObstacle` no trajectory was sent
+  for the remaining ~24 mm; `has not complete yet` ~23,900 times and the next action blocked. The
+  operator's QS offline waited 60 s, sent `CancelAction`, then ResetError + online resumed at once.
+  "Unstable connection" ruled out by `online.py --gaps`: 0 socket drops in 25.5 h, all 5
+  offline/online cycles requested from QS, 0 errors in `ifconfig.log`, largest heartbeat gap
+  2.38 s, RCS resends every 10 s throughout. The robot's clock was 2 h behind VOS (UTC-7 vs UTC-5).

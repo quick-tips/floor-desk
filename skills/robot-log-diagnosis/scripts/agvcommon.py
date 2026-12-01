@@ -457,9 +457,10 @@ def error_dict(d):
         if codes:
             break
     if not codes:
-        ref = os.path.join(SKILL_DIR, "references", "error_codes.json")
-        if os.path.isfile(ref):
-            codes = json.load(open(ref, encoding="utf-8")).get("codes", {})
+        sys.stderr.write(
+            "[warn] no error dictionary in this dump (params-v9.json / param/default.json): "
+            "codes are shown without vendor text\n"
+        )
     _ERRDICT = codes
     return codes
 
@@ -510,7 +511,7 @@ KNOWN_NOISE = [
         r"Missing or invalid MNB_flag field",
         "nav_default missing MNB_flag (seen on healthy runs)",
     ),
-    # seen on healthy C56 (172.25.40.165) and M100 (10.0.2.131/143/154) runs
+    # seen on healthy C56 and M100 runs
     (
         r"chassis spline move dis",
         "nav_default logs every chassis adjust move at [error] level (C56/M100: ~10/min while working)",
@@ -579,7 +580,7 @@ KNOWN_NOISE = [
         "camera_server_ipu M100 decoder channel dump logged at E level",
     ),
     # M100 FlashHoldMC 356_00_110_00: repeated ~100 Hz for as long as any e-stop is active (obstacle EMC
-    # MOC002520, bumper MOC002521, e-stop button) on 10.0.2.111/119/154; a consequence, not a separate fault
+    # MOC002520, bumper MOC002521, e-stop button) on three robots; a consequence, not a separate fault
     (
         r"traj-track error happend, errType:(?:0|N)\b",
         "MCU repeats this while an e-stop / bumper / obstacle EMC is active (M100)",
@@ -587,6 +588,11 @@ KNOWN_NOISE = [
     (
         r"odomAvailability emc stop flag set to",
         "MCU repeats this while an e-stop / bumper / obstacle EMC is active (M100)",
+    ),
+    # nav_default at every boot (M100, C56): one line per code in the dictionary, all at once
+    (
+        r"\[ContextSetData\] type:bool key:(?:MOC|NAV|QSH|CAM|UWB|OBS)[0-9A-FN]+ set to (?:true|false)",
+        "nav_default loads one flag per error code at boot: the code name here is not an occurrence",
     ),
 ]
 

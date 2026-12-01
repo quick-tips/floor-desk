@@ -51,7 +51,7 @@ function builtInTypes(): RobotType[] {
         'QingLuan-chassis QR-navigation AMR (robot_type_name M5). Reference model of the diagnosis skill.',
       color: '#38bdf8',
       rules: [{ field: 'robot_type_name', pattern: '^M5$' }],
-      notes: `Reference model: the diagnosis skill's playbooks and worked examples come from M5 dumps (QingLuan chassis, QR-code navigation).`
+      notes: `Reference model: the diagnosis skill's first playbooks came from M5 dumps (QingLuan chassis, QR-code navigation).`
     },
     {
       id: 'quicktron-m100',

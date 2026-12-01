@@ -130,7 +130,7 @@ def clip(s, n):
 
 
 def cmd_code(d, j, args):
-    codes = error_dict(d)  # params-v9.json, else references/error_codes.json
+    codes = error_dict(d)  # params-v9.json, else param/default.json
     rules = (
         (j or {})
         .get("/system/error_mapper/final_error", {})
