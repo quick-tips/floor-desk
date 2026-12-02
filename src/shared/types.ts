@@ -582,8 +582,25 @@ export interface AnalysisMeta {
   workspace: string
   hasReport: boolean
   error?: string
+  /** The `error` is a usage limit or quota the agent ran out of (cleared with it on the next turn). */
+  limit?: AgentLimit
+  /**
+   * agy's Orchestrator roles for this analysis alone, over Settings' (same names as
+   * Settings.agyPlanner/agyExecutor). Set when it was continued on Gemini models after agy's
+   * quota for its other models ran out.
+   */
+  agyPlanner?: string
+  agyExecutor?: string
   /** What the agent concluded, as it recorded it with the record_findings tool (latest call). */
   findings?: AnalysisFindings
+}
+
+/** A usage limit or quota an agent stopped on. */
+export interface AgentLimit {
+  /** When it lifts (ISO), if the agent said. */
+  resetsAt?: string
+  /** agy's quota for its non-Gemini ("third-party") models: Gemini models still have their own. */
+  thirdParty?: boolean
 }
 
 /** Which fault family a finding belongs to: the skill's playbooks, plus network and other. */

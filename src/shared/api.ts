@@ -251,8 +251,11 @@ export interface RlaApi {
 
   stopAnalysis(id: string): Promise<void>
 
-  /** Resumes a stopped analysis' agent where it stopped. */
-  continueAnalysis(id: string): Promise<void>
+  /**
+   * Resumes the agent of an analysis that stopped or ended with an error, where it ended.
+   * `gemini`: an agy analysis goes on on Gemini models alone (after agy's quota for the others ran out).
+   */
+  continueAnalysis(id: string, opts?: { gemini?: boolean }): Promise<void>
 
   deleteAnalysis(id: string): Promise<void>
 

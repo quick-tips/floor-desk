@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ChevronRight,
+  Clock,
   FileText,
   FolderOpen,
   Lightbulb,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react'
 import {
   AGENT_LABELS,
+  type AgentLimit,
   ALL_LOCATIONS,
   type AnalysisEvent,
   type AnalysisFindings,
@@ -274,15 +276,17 @@ function AnalysisView({
   }, [items, liveText, liveTool])
 
   const running = meta.status === 'running'
+  const failed = meta.status === 'error'
   const stopped = meta.status === 'stopped'
   const reportLang = resolveReportLanguage(meta.reportLanguage)
 
-  const resume = async (): Promise<void> => {
+  /** `gemini`: on Gemini models alone from now on (agy, after its other models' quota ran out). */
+  const resume = async (gemini = false): Promise<void> => {
     if (continuing) return
     setContinuing(true)
     setSendError('')
     try {
-      await api.continueAnalysis(meta.id)
+      await api.continueAnalysis(meta.id, { gemini })
       stickToBottom.current = true
     } catch (e) {
       setSendError(e instanceof Error ? e.message : String(e))
@@ -340,6 +344,16 @@ function AnalysisView({
               <span>· {AGENT_LABELS[meta.agent ?? 'claude']}</span>
               {meta.model && <span>· {meta.model}</span>}
               {meta.effort && <span>· effort {meta.effort}</span>}
+              {meta.agyPlanner && (
+                <span title="This analysis' own Orchestrator planner, over Settings'">
+                  · planner {meta.agyPlanner}
+                </span>
+              )}
+              {meta.agyExecutor && (
+                <span title="This analysis' own Orchestrator executor, over Settings'">
+                  · executor {meta.agyExecutor}
+                </span>
+              )}
               {reportLang && <span>· report: {reportLang.label}</span>}
               {meta.skillVersion && (
                 <span title="The skill snapshot this analysis ran with: SKILL.md version, then a fingerprint of the skill's files">
@@ -360,14 +374,14 @@ function AnalysisView({
                 Stop
               </Button>
             )}
-            {stopped && (
+            {(stopped || failed) && (
               <Button
                 size="sm"
                 variant="primary"
                 icon={<Play size={12} />}
                 disabled={continuing}
-                onClick={resume}
-                title="Resume the agent where it stopped, in the same session"
+                onClick={() => void resume()}
+                title={`Resume the agent where it ${stopped ? 'stopped' : 'ended'}, in the same session`}
               >
                 Continue
               </Button>
@@ -473,6 +487,14 @@ function AnalysisView({
               {items.map((it) => (
                 <TranscriptRow key={it.key} item={it} />
               ))}
+              {failed && meta.limit && (
+                <LimitNotice
+                  meta={meta}
+                  limit={meta.limit}
+                  busy={continuing}
+                  onGemini={() => void resume(true)}
+                />
+              )}
               {running && liveText && (
                 <div className="rounded-xl">
                   <Markdown text={liveText} />
@@ -497,8 +519,8 @@ function AnalysisView({
                 placeholder={
                   running
                     ? 'The agent is working…'
-                    : stopped
-                      ? 'Stopped. Click Continue to resume, or ask a follow-up (Enter to send)'
+                    : stopped || failed
+                      ? `${stopped ? 'Stopped' : 'Ended with an error'}. Click Continue to resume, or ask a follow-up (Enter to send)`
                       : 'Ask a follow-up (Enter to send, Shift+Enter for a new line)'
                 }
                 value={draft}
@@ -675,29 +697,100 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
     }
     case 'result':
       return (
-        <div
-          className={cx(
-            'flex items-center gap-2 text-[11.5px] tabular-nums',
-            item.isError ? 'text-red-600' : 'text-gray-400'
-          )}
-        >
-          {item.isError && <AlertTriangle size={13} />}
-          <span>
-            {item.isError ? `Turn ended with an error (${item.subtype})` : 'Turn finished'} ·{' '}
-            {item.turns} steps · {formatDuration(item.durationMs)}
-            {item.costUsd !== null && <> · {formatCost(item.costUsd)}</>}
-          </span>
-          {item.cache && <CacheHit turn={item.cache} first={item.firstRequest} />}
-        </div>
+        <>
+          <div
+            className={cx(
+              'flex items-center gap-2 text-[11.5px] tabular-nums',
+              item.isError ? 'text-red-600' : 'text-gray-400'
+            )}
+          >
+            {item.isError && <AlertTriangle size={13} />}
+            <span>
+              {item.isError ? `Turn ended with an error (${item.subtype})` : 'Turn finished'} ·{' '}
+              {item.turns} steps · {formatDuration(item.durationMs)}
+              {item.costUsd !== null && <> · {formatCost(item.costUsd)}</>}
+            </span>
+            {item.cache && <CacheHit turn={item.cache} first={item.firstRequest} />}
+          </div>
+          {/* what the agent said went wrong */}
+          {item.isError && item.text && <ErrorBox text={item.text} />}
+        </>
       )
     case 'error':
-      return (
-        <div className="selectable flex gap-2 rounded-[10px] border border-red-500/20 bg-red-500/[0.06] px-3.5 py-2.5 text-[13px] text-red-700">
-          <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-          <pre className="whitespace-pre-wrap font-sans">{item.text}</pre>
-        </div>
-      )
+      return <ErrorBox text={item.text} />
   }
+}
+
+function ErrorBox({ text }: { text: string }): React.JSX.Element {
+  return (
+    <div className="selectable flex gap-2 rounded-[10px] border border-red-500/20 bg-red-500/[0.06] px-3.5 py-2.5 text-[13px] text-red-700">
+      <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+      <pre className="whitespace-pre-wrap font-sans">{text}</pre>
+    </div>
+  )
+}
+
+/** A moment, with its date unless it is today. */
+function clockTime(at: number): string {
+  const d = new Date(at)
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return d.toDateString() === new Date().toDateString()
+    ? time
+    : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`
+}
+
+/**
+ * The agent ran out of a usage limit or quota: when it lifts, and, for agy's Claude and GPT models,
+ * going on with Gemini models, which have a quota of their own.
+ */
+function LimitNotice({
+  meta,
+  limit,
+  busy,
+  onGemini
+}: {
+  meta: AnalysisMeta
+  limit: AgentLimit
+  busy: boolean
+  onGemini: () => void
+}): React.JSX.Element {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(t)
+  }, [])
+  const resetsAt = limit.resetsAt ? Date.parse(limit.resetsAt) : null
+  const gemini = limit.thirdParty && meta.agent === 'agy'
+  const what = limit.thirdParty
+    ? "agy's quota for its Claude and GPT models is used up."
+    : `${AGENT_LABELS[meta.agent ?? 'claude']} reached its usage limit.`
+  const when =
+    resetsAt === null
+      ? 'It did not say when the limit lifts.'
+      : resetsAt > now
+        ? `It resets at ${clockTime(resetsAt)}, in ${formatDuration(resetsAt - now)}: Continue before then ends the same way.`
+        : `It reset at ${clockTime(resetsAt)}: Continue picks up where the agent stopped.`
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[10px] border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-2.5 text-[13px] text-amber-900">
+      <Clock size={15} className="shrink-0 text-amber-600" />
+      <p className="min-w-0 flex-1">
+        {what} {when}
+        {gemini && ' Gemini models have a quota of their own.'}
+      </p>
+      {gemini && (
+        <Button
+          size="sm"
+          variant="primary"
+          icon={<Play size={12} />}
+          disabled={busy}
+          onClick={onGemini}
+          title="Continue this analysis now, with Gemini models in place of its Claude or GPT ones (the Orchestrator's planner or executor, or its model). For this analysis only: Settings stay as they are."
+        >
+          Continue on Gemini
+        </Button>
+      )}
+    </div>
+  )
 }
 
 /**

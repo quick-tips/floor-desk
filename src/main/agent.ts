@@ -3,11 +3,14 @@ import { appendFileSync, promises as fsp } from 'fs'
 import { join, sep } from 'path'
 import {
   AGY_NOT_INSTALLED,
+  agyRoleName,
   CLAUDE_NOT_INSTALLED,
+  isAgyOrchestrator,
   killTree,
   resolveAgyChoice,
   spawnAgent
 } from '@dawnlit/agent-harness'
+import { agentLimit } from './agentLimit'
 import {
   AGENT_LABELS,
   type AgentKind,
@@ -125,6 +128,14 @@ async function loadAll(): Promise<void> {
     const m = await readJson<AnalysisMeta | null>(metaFile(e.name), null)
     if (!m) continue
     if (m.status === 'running') m.status = 'stopped' // app closed mid-run
+    // an analysis that ran out of quota before the app kept limits: its last save was the error's
+    if (m.status === 'error' && m.error && !m.limit) {
+      const limit = agentLimit(m.error, Date.parse(m.updatedAt))
+      if (limit) {
+        m.limit = limit
+        await writeJson(metaFile(m.id), m)
+      }
+    }
     metas.set(m.id, m)
   }
 }
@@ -496,21 +507,71 @@ export async function sendFollowUp(id: string, text: string): Promise<void> {
 
 /** What the agent of a stopped analysis is told when the user continues it. */
 const CONTINUE_PROMPT =
-  'Your previous turn was interrupted before it finished: the user stopped it, or the app was closed. Continue the analysis from where you left off. Build on what you have already found instead of starting over, and repeat a step only when its result is missing. When you reach a conclusion, write report.md and call record_findings as the rules say.'
+  "Your previous turn ended before it finished: the user stopped it, the app was closed, or the agent's service returned an error. Continue the analysis from where you left off. Build on what you have already found instead of starting over, and repeat a step only when its result is missing. When you reach a conclusion, write report.md and call record_findings as the rules say."
 
-/** Picks a stopped analysis up where it stopped: the same session, told to carry on. */
-export async function continueAnalysis(id: string): Promise<void> {
+/**
+ * Picks an analysis that stopped or ended with an error up where it ended: the same session, told
+ * to carry on. `gemini`: from now on on Gemini models alone (see moveToGemini).
+ */
+export async function continueAnalysis(id: string, opts: { gemini?: boolean } = {}): Promise<void> {
   await loadAll()
   const meta = metas.get(id)
   if (!meta) throw new Error('Analysis not found')
   if (running.has(id) || meta.status === 'running')
     throw new Error('The agent is still working on the previous message')
-  if (meta.status !== 'stopped') throw new Error('Only a stopped analysis can be continued')
-  if (meta.sessionId) return runTurn(meta, CONTINUE_PROMPT, true)
-  // stopped before the agent started a session: there is nothing to resume, so ask the question again
-  const asked = (await getAnalysis(id))?.events.find((e) => e.type === 'app_user' && !e.continued)
-  if (!asked?.text) throw new Error('Nothing to continue: the analysis has no question')
-  await runTurn(meta, String(asked.text), true)
+  if (meta.status !== 'stopped' && meta.status !== 'error')
+    throw new Error('Only an analysis that stopped or ended with an error can be continued')
+  if (opts.gemini) await moveToGemini(meta)
+  const events = (await getAnalysis(id))?.events ?? []
+  const questions = events.filter((e) => e.type === 'app_user' && !e.continued)
+  // ended before the agent started a session: there is nothing to resume, so ask the question again
+  if (!meta.sessionId) {
+    if (!questions[0]?.text) throw new Error('Nothing to continue: the analysis has no question')
+    return runTurn(meta, String(questions[0].text), true)
+  }
+  // ended before the agent took a step on the last question (a refused request, say): ask it again
+  const last = questions.at(-1)
+  const worked = last && events.slice(events.lastIndexOf(last)).some((e) => e.type === 'assistant')
+  await runTurn(meta, last?.text && !worked ? String(last.text) : CONTINUE_PROMPT, true)
+}
+
+const isGeminiModel = (id: string): boolean => /^gemini-/i.test(id) && !isAgyOrchestrator(id)
+/** An Orchestrator role's name, as agy gives it: "Gemini 4 Carbon (High)". */
+const isGeminiRole = (name: string): boolean => /^gemini\b/i.test(name.trim())
+
+/**
+ * For an agy analysis that ran out of agy's quota for its Claude and GPT models: the models it runs
+ * on become Gemini ones, for this analysis alone (Settings stay as they are). An Orchestrator's
+ * planner or executor that is not Gemini takes the other role's Gemini model, or else the first
+ * Gemini model agy lists; a single model is replaced by that first one.
+ */
+async function moveToGemini(meta: AnalysisMeta): Promise<void> {
+  if (agentOf(meta) !== 'agy') throw new Error('Only an agy analysis runs on Gemini models')
+  const settings = await getSettings()
+  const models = await (await agents()).models('agy').catch((e: unknown) => {
+    throw new Error(`agy did not list its models: ${e instanceof Error ? e.message : e}`)
+  })
+  const first = models.find((m) => isGeminiModel(m.id))
+  const { model } = resolveAgyChoice(
+    meta.model || settings.agyModel,
+    meta.effort || settings.agyEffort,
+    models
+  )
+  if (model && !isAgyOrchestrator(model)) {
+    if (isGeminiModel(model)) return
+    if (!first) throw new Error('agy lists no Gemini model to continue on')
+    meta.model = first.id
+    meta.effort = first.efforts.includes('high') ? 'high' : ''
+  } else {
+    // the Orchestrator, or agy's own choice of model, which can be one: its roles are what changes
+    const planner = meta.agyPlanner || settings.agyPlanner
+    const executor = meta.agyExecutor || settings.agyExecutor
+    const gemini = [executor, planner].find(isGeminiRole) ?? agyRoleName(models, first?.id ?? '')
+    if (!gemini) throw new Error('agy lists no Gemini model to continue on')
+    if (!isGeminiRole(planner)) meta.agyPlanner = gemini
+    if (!isGeminiRole(executor)) meta.agyExecutor = gemini
+  }
+  await saveMeta(meta)
 }
 
 interface Launch {
@@ -591,8 +652,8 @@ async function agyLaunch(meta: AnalysisMeta, text: string, settings: Settings): 
     await writeJson(
       agySettingsFile(meta.id),
       agySessionSettings(meta.dumpPath, settings.agyAllow, settings.agyDeny, {
-        planner: settings.agyPlanner,
-        executor: settings.agyExecutor
+        planner: meta.agyPlanner || settings.agyPlanner,
+        executor: meta.agyExecutor || settings.agyExecutor
       })
     )
     await writeAgyPlugin(meta.workspace, mcp.url)
@@ -636,6 +697,7 @@ async function runTurn(meta: AnalysisMeta, text: string, continued = false): Pro
   const label = AGENT_LABELS[kind]
   meta.status = 'running'
   meta.error = undefined
+  meta.limit = undefined
   await saveMeta(meta)
   record(meta.id, { type: 'app_user', text, ts: nowIso(), ...(continued ? { continued } : {}) })
 
@@ -706,18 +768,24 @@ async function runTurn(meta: AnalysisMeta, text: string, continued = false): Pro
       meta.status = 'stopped'
       record(meta.id, { type: 'app_error', text: 'Stopped by user.', ts: nowIso() })
     } else if (!sawResult && meta.status === 'running') {
-      meta.status = 'error'
-      meta.error = stderr.trim() || `${label} exited with code ${code}`
-      record(meta.id, { type: 'app_error', text: meta.error, ts: nowIso() })
+      const message = stderr.trim() || `${label} exited with code ${code}`
+      setError(meta, message)
+      record(meta.id, { type: 'app_error', text: message, ts: nowIso() })
     }
     await saveMeta(meta)
   })
 }
 
-async function failTurn(meta: AnalysisMeta, message: string): Promise<void> {
-  running.delete(meta.id)
+/** The turn ended with `message`; a usage limit or quota it reports is kept apart as well. */
+function setError(meta: AnalysisMeta, message: string): void {
   meta.status = 'error'
   meta.error = message
+  meta.limit = agentLimit(message) ?? undefined
+}
+
+async function failTurn(meta: AnalysisMeta, message: string): Promise<void> {
+  running.delete(meta.id)
+  setError(meta, message)
   record(meta.id, { type: 'app_error', text: message, ts: nowIso() })
   await saveMeta(meta)
 }
@@ -768,9 +836,10 @@ async function handleEvent(meta: AnalysisMeta, evt: AnalysisEvent): Promise<void
       if (evt.session_id) meta.sessionId = evt.session_id
       await syncReport(meta)
       if (evt.is_error) {
-        meta.status = 'error'
-        meta.error =
+        setError(
+          meta,
           typeof evt.result === 'string' && evt.result ? evt.result : String(evt.subtype ?? 'error')
+        )
       } else {
         meta.status = 'done'
       }

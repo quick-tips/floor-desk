@@ -235,7 +235,9 @@ export function registerIpc(): void {
   h('analyses:create', (_e, input) => agent.createAnalysis(input))
   h('analyses:send', (_e, id: string, text: string) => agent.sendFollowUp(id, text))
   h('analyses:stop', (_e, id: string) => agent.stopAnalysis(id))
-  h('analyses:continue', (_e, id: string) => agent.continueAnalysis(id))
+  h('analyses:continue', (_e, id: string, opts?: { gemini?: boolean }) =>
+    agent.continueAnalysis(id, opts)
+  )
   h('analyses:delete', async (_e, id: string) => {
     await translate.cancelTranslation(id)
     await agent.deleteAnalysis(id)

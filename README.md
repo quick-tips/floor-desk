@@ -47,11 +47,17 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
 - **Analyses:** pick a dump, describe the problem (or use a template), choose the agent (Claude Code or
   agy), and the agent investigates using the diagnosis skill (`robot-log-diagnosis`) and that robot type's notes. Tool calls, camera frames it opens, and its reasoning stream live;
   it writes a `report.md` in your chosen target language (default in Settings → Agent, overridable per analysis; Report tab also translates into other languages and exports to `.md`). Ask follow-ups in the same session.
-  - **Stop / Continue:** **Stop** ends the agent's run (with its python/bash children). A stopped
-    analysis, including one that was running when the app closed, has a **Continue** button that
-    resumes the same session and tells the agent to carry on from where it was cut off rather than
-    start over; the transcript marks the point with a *Continued* divider. An analysis stopped
-    before the agent started its session asks its question again instead.
+  - **Stop / Continue:** **Stop** ends the agent's run (with its python/bash children). An analysis
+    that stopped, was running when the app closed, or ended with an error has a **Continue** button
+    that resumes the same session and tells the agent to carry on from where it was cut off rather
+    than start over; the transcript marks the point with a *Continued* divider. An analysis that
+    ended before the agent started its session, or before it took a step on the last question (a
+    refused request, say), asks that question again instead.
+  - **Usage limits:** when the agent stops on a usage limit or quota, the conversation says so and
+    when it resets. agy keeps a quota for its Claude and GPT models apart from Gemini's: when that
+    one runs out, **Continue on Gemini** goes on at once with Gemini models in place of the Claude
+    or GPT ones (the Orchestrator's planner or executor, or the model), for that analysis only;
+    the header shows the roles it changed, and Settings stay as they are.
   - **Prompt cache:** with Claude Code, each *Turn finished* line shows the share of the turn's
     input read from the prompt cache (`cache hit 97%`). Hover it for the token counts and the
     turn's first request: a high share there means a follow-up or Continue found the conversation
@@ -225,7 +231,9 @@ The same steps, with agy's conventions:
   `"orchestrator": {"planner": "Gemini 4 Carbon (High)", "executor": "Gemini 4 Hydrogen (High)"}`.
   These are the key and the names agy's own `/model` saves. agy matches a role by the model's name
   with its level, not by its id, and quietly uses its own choice for a name it cannot match. With
-  neither role set, the key is left out, so the pair saved in agy's `/model` applies.
+  neither role set, the key is left out, so the pair saved in agy's `/model` applies. An analysis
+  continued on Gemini keeps its own roles in `meta.json` (`agyPlanner`, `agyExecutor`), which
+  take the place of Settings' for its turns.
 - agy has no flag for an MCP server either: a plugin in `workspace\.agents\plugins\rla\` hands it
   the app's server (agy names it `rla_rla`).
 - agy's events (`init`, `step_update`, `result`) are converted to the same shapes as Claude Code's,
