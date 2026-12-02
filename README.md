@@ -96,6 +96,11 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
   robot's Error History around the collection time. Errors are fetched automatically for new dumps;
   select some to start an analysis about them. The errors close to the collection are also given to
   every analysis of that dump.
+- **Phone link:** pairs with [FloorPilot](https://github.com/yudonglin/floor-pilot) (the companion
+  phone app) to run VOS's Standalone Tool 9.0 workflows on the phone through this app's VOS login:
+  a robot's live status and errors, its own commands, online / offline, remote control, and
+  **Download & analyze** started from the phone so the report is ready when you are back at the
+  computer. See [Phone link (FloorPilot)](#phone-link-floorpilot).
 - **Skill:** the app maintains the single `robot-log-diagnosis` skill, with all playbooks,
   references, scripts and sub-skills inside one folder. You can browse its files (`SKILL.md`,
   `scripts/`, `references/`), edit them with syntax highlighting and Markdown preview, import,
@@ -296,6 +301,7 @@ calls:
 | `POST /faas/event-timeline/export` | the event trace as xlsx, when you click **Export**         |
 | `GET /faas/log/getLogModules` | the log modules a robot offers (**Download logs**)             |
 | `POST /faas/log/downLog`      | the robot's logs around a time (zip), when you click **Download** |
+| `WSS /ws/interface?source=qs&no=<ip>` | a robot session for the phone link: status pushes and the robot's commands, as Standalone Tool 9.0 |
 
 - The robot is matched by the dump's IP, then by `robot_code`. If neither matches, enter the VIN in
   the dump panel. The IP comes from the dump's folder name (`<ip>_<yymmddhhmmss>`, or a folder above
@@ -375,6 +381,49 @@ calls:
 - **raw** in the dump panel opens the first page of VOS's answer, to check the parsing if a VOS
   update changes the format.
 
+## Phone link (FloorPilot)
+
+The companion phone app lives in its own repository,
+[FloorPilot](https://github.com/yudonglin/floor-pilot) (Expo). It does what VOS's **Standalone Tool
+9.0** does, through this app:
+
+```
+phone ──(Wi-Fi or Tailscale, sealed requests)──> this app ──(VOS login, pinned certificate)──> VOS ──> robot
+```
+
+- **Turn it on:** **Settings → Phone link** (off by default). It listens on port 47615 (Settings)
+  on every network of this computer; Windows asks once whether to allow the app on private
+  networks. **Pair a phone** shows a QR code holding this computer's addresses (LAN first, then
+  Tailscale) and a new 32-byte key for that phone. The phone shows up under **Phones** once it
+  calls in; **Forget** ends its access. Unused pairing codes expire after 15 minutes.
+- **Security:** every request is sealed with AES-256-GCM under that phone's key (`src/shared/phone.ts`,
+  `src/main/phone/envelope.ts`), so the link is plain HTTP and needs no certificate on the phone.
+  A request that doesn't open under a paired phone's key gets HTTP 401 and nothing else. Requests
+  more than 5 minutes off this computer's clock, repeats of one already seen, and anything a web
+  page sends (an `Origin` header) are refused. Keys are stored encrypted with `safeStorage`
+  (`data\phone-devices.json`). Every parameter is checked again here (`src/main/phone/methods.ts`).
+- **Robots:** a robot session is the WebSocket VOS's own apps open,
+  `wss://<vos>/ws/interface?source=qs&no=<robot ip>&token=<login token>`. VOS hands the commands
+  to the robot's agent, which passes them to `nav_client` (`vos_interface.py`, ZeroMQ port 7776;
+  robot logs: `Received qs data`). The app reads the VOS server's certificate once, checks it
+  against the fingerprint trusted in **Locations**, then trusts exactly that certificate for the
+  session (`src/main/phone/robotLink.ts`). The phone polls the session about once a second; a
+  session nobody asks about for 45 s is closed. Commands seen in robot logs and used:
+  `query_robot_capability` (the robot's own list of actions and their parameters, which the
+  phone turns into buttons and forms), `request_control_permission`, `execute_nav_command`,
+  `register_or_unregister` (online / offline), `request_operate_remote` (remote control on / off)
+  and `remoteControl` (the joystick). The robot's live state comes as `getRobotInfo` pushes.
+- **Remote control:** while a button is held, the phone calls every 100 ms; this app sends
+  `remoteControl` every 100 ms and stops after 300 ms without a call; the robot stops itself 200 ms
+  after the last command. Speeds as the Standalone Tool: 250 or 1000 mm/s, turning at 250 mrad/s.
+  Ending a session leaves remote control, as the Standalone Tool does.
+- **Download & analyze from the phone** is the window's (robotLogs.ts): every log module the robot
+  offers, ±5–15 min around the incident (now or up to an hour ago, on this computer's clock), the
+  question and message built by `src/shared/templates.ts` like the window's, the default agent or
+  the one chosen. The phone follows the download and opens the analysis, its findings and report.
+- Not on the phone yet: the Standalone Tool's map view, script module, voice settings, disk
+  cleanup and tickets.
+
 ## Quicktron Picks
 
 Each location's **Quicktron Picks** card in **Locations** picks where the numbers come from:
@@ -433,6 +482,7 @@ committed and packaged with the app:
 | `data\vos-errors\`      | Cached VOS Error History per dump (`<dump id>.json`, `.raw.json` = VOS's answer)   |
 | `data\vos-credentials.json` | VOS passwords per location, encrypted                                          |
 | `data\skill-suggestions.json` | Skill changes agents proposed (Skill → Ideas), with the analyses that ran into each |
+| `data\phone-devices.json` | Phones paired with the phone link, each with its key encrypted |
 | `data\picks-cache\`     | Cached Quicktron Picks snapshot per location (`<location id>.json`), Central Control hourly counts (`<location id>.central.json`) |
 | `skills\robot-log-diagnosis\` | Packaged app's writable skill copy (dev mode edits the repo's `skills\robot-log-diagnosis\` directly) |
 | `library\`              | Default location's copied / extracted dumps (configurable per location)            |
@@ -473,6 +523,7 @@ src/main/        Electron main process
   robotTypes.ts  robot types + detection rules
   robotLogs.ts   robot logs from VOS → library → analysis (Download & analyze)
   mcp/           the app's MCP server for analyses: loopback server, per-run URLs, the tools
+  phone/         the phone link: sealed LAN server, paired phones, VOS robot sessions, phone jobs
   skillSuggestions.ts skill changes agents proposed (suggest_skill_update), for the Skill page
   skill.ts       robot-log-diagnosis skill (files, scripts, import/export, workspace snapshot)
   skillVersion.ts SKILL.md frontmatter: reading and bumping metadata.version

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RlaEventChannel } from '../../../shared/api'
+import type { PhoneLinkStatus } from '../../../shared/phone'
 import {
   type AgentKind,
   type AgentModel,
@@ -88,6 +89,16 @@ export function useSettings(): Settings | null {
 /** Where the app's own update stands; null until known. */
 export function useUpdateStatus(): UpdateStatus | null {
   const [d] = useIpcData<UpdateStatus | null>(api.updateStatus, ['update:changed'], null)
+  return d
+}
+
+/** The phone link: on or off, where it listens and the paired phones; null until known. */
+export function usePhoneLinkStatus(): PhoneLinkStatus | null {
+  const [d] = useIpcData<PhoneLinkStatus | null>(
+    api.phoneLinkStatus,
+    ['phone:changed', 'settings:changed'],
+    null
+  )
   return d
 }
 

@@ -1,4 +1,5 @@
 import { app, BrowserWindow } from 'electron'
+import { EventEmitter } from 'events'
 import { promises as fsp } from 'fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'path'
 import { randomBytes } from 'crypto'
@@ -62,10 +63,15 @@ export function safeJoin(base: string, rel: string): string {
   return target
 }
 
+/** Every broadcast, for main-process listeners too (the phone link follows downloads with it). */
+export const mainEvents = new EventEmitter()
+mainEvents.setMaxListeners(0)
+
 export function broadcast(channel: string, ...args: unknown[]): void {
   for (const w of BrowserWindow.getAllWindows()) {
     if (!w.isDestroyed()) w.webContents.send(channel, ...args)
   }
+  mainEvents.emit(channel, ...args)
 }
 
 export function nowIso(): string {

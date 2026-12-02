@@ -831,6 +831,31 @@ function connOrThrow(s: Settings, locationId?: string): Conn {
   return c
 }
 
+/**
+ * What a WebSocket to a location's VOS server needs (src/main/phone/robotLink.ts): its address with
+ * `query` and a login token added (VOS's apps put the token in the query), and the certificate
+ * fingerprint the user trusted for it. `fresh` signs in again, after the server refused the token.
+ */
+export async function socketTarget(
+  locationId: string,
+  path: string,
+  query: Record<string, string>,
+  fresh = false
+): Promise<{ url: string; secure: boolean; host: string; port: number; fingerprint: string }> {
+  const c = connOrThrow(await getSettings(), locationId)
+  const token = await getToken(c, fresh)
+  const secure = c.protocol === 'https'
+  const q = new URLSearchParams({ ...query, token })
+  const port = Number(/:(\d+)$/.exec(c.server)?.[1]) || (secure ? 443 : 80)
+  return {
+    url: `${secure ? 'wss' : 'ws'}://${c.server}${path}?${q}`,
+    secure,
+    host: hostOf(c.server),
+    port,
+    fingerprint: c.fingerprint
+  }
+}
+
 /** Every robot VOS lists at a location (up to FLEET_INFO_MAX_PAGES pages). */
 export async function listAllRobots(locationId?: string): Promise<VosRobot[]> {
   const c = connOrThrow(await getSettings(), locationId)

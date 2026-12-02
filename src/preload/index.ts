@@ -24,6 +24,9 @@ const api: RlaApi = {
   updateStatus: () => inv('update:status'),
   checkForUpdates: () => inv('update:check'),
   installUpdate: () => inv('update:install'),
+  phoneLinkStatus: () => inv('phone:status'),
+  pairPhone: () => inv('phone:pair'),
+  forgetPhone: (id) => inv('phone:forget', id),
 
   getLibrary: () => inv('library:get'),
   rescan: () => inv('library:rescan'),

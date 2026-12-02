@@ -29,7 +29,7 @@ import { api, locationById, useSettings } from '../lib/hooks'
 import { formatBytes } from '../lib/format'
 import { useNav } from '../lib/nav'
 import { type LogsRobot, logsRobotOf } from '../lib/robot'
-import { type TemplateId, TEMPLATES } from '../lib/templates'
+import { robotLogsAnalysis, type TemplateId, TEMPLATES } from '../lib/templates'
 
 const ipcError = (e: unknown): string =>
   (e instanceof Error ? e.message : String(e)).replace(
@@ -186,20 +186,15 @@ export default function RobotLogsDialog({
     setChosen(next)
   }
 
-  const tpl = TEMPLATES.find((t) => t.id === template)!
-  const subject =
-    codes.trim() ||
-    (template !== 'custom' ? tpl.label : question.trim().split('\n')[0].slice(0, 60)) ||
-    'Analysis'
-  const prompt = [
-    question.trim(),
-    codes.trim() && `Fault code(s): ${codes.trim()}`,
-    event && `What VOS recorded: ${event}`,
-    template !== 'health' && `Incident time: ${time} (${timeZone}, this computer's time zone)`,
-    `These logs were downloaded from VOS for ${range} (${minutes} min before and after ${time}). The time in the dump folder's name may be that center time rather than when the robot collected the logs.`
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+  const { title, prompt } = robotLogsAnalysis({
+    template,
+    question,
+    codes,
+    event,
+    time,
+    minutes,
+    timeZone
+  })
 
   const download = async (analyze: boolean): Promise<void> => {
     if (!robot || !mods) return
@@ -214,7 +209,7 @@ export default function RobotLogsDialog({
       key,
       analyze: analyze
         ? {
-            title: `${subject} @ ${time.slice(0, 16)}`,
+            title,
             prompt,
             agent,
             reportLanguage: normalizeReportLanguage(reportLanguage)

@@ -41,6 +41,7 @@ import type {
   VosStatus,
   VosTestResult
 } from "./types";
+import type { PhoneLinkStatus } from "./phone";
 
 /** The API exposed to the renderer as `window.api` (see src/preload/index.ts). */
 export interface RlaApi {
@@ -96,6 +97,15 @@ export interface RlaApi {
 
   /** Quits, installs the downloaded version and starts it (state 'ready' only). */
   installUpdate(): Promise<void>
+
+  // the phone link (turned on and off with Settings.phoneLink)
+  phoneLinkStatus(): Promise<PhoneLinkStatus>
+
+  /** A pairing code (for a QR code) for a new phone; the phone shows up once it calls in. */
+  pairPhone(): Promise<{ deviceId: string; code: string }>
+
+  /** Forgets a paired phone, or a pairing code nobody used. */
+  forgetPhone(id: string): Promise<void>
 
   // log library
   getLibrary(): Promise<LibraryState>
@@ -310,3 +320,4 @@ export type RlaEventChannel =
   | 'vos:robotLogs'
   | 'timeZones:changed'
   | 'update:changed'
+  | 'phone:changed'

@@ -5,6 +5,7 @@ import { stopAll } from './agent'
 import { watchWindowShortcuts } from './devtools'
 import { registerIpc } from './ipc'
 import { cancelAllJobs, rescan } from './library'
+import { initPhoneLink } from './phone/server'
 import { getRobotTypes } from './robotTypes'
 import { getSettings } from './settings'
 import { prepareSkill } from './skill'
@@ -80,6 +81,7 @@ app.whenReady().then(async () => {
 
   registerIpc()
   initVos()
+  initPhoneLink()
   createWindow()
   initUpdater()
 

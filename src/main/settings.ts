@@ -5,6 +5,7 @@ import { agyRule, locateAgent } from '@dawnlit/agent-harness'
 import {
   type AgentKind,
   ALL_LOCATIONS,
+  DEFAULT_PHONE_PORT,
   DEFAULT_PICKS_DAYS_OFF,
   DEFAULT_PICKS_SERVER,
   type Location,
@@ -116,9 +117,14 @@ function defaults(): Settings {
     vosHoursBefore: 2,
     vosRefreshSeconds: 60,
     picksSeason: 'server',
-    devTools: is.dev
+    devTools: is.dev,
+    phoneLink: false,
+    phonePort: DEFAULT_PHONE_PORT
   }
 }
+
+const validPort = (p: unknown): p is number =>
+  Number.isInteger(p) && (p as number) >= 1024 && (p as number) <= 65535
 
 export async function getSettings(): Promise<Settings> {
   if (cache) return cache
@@ -192,7 +198,9 @@ export async function getSettings(): Promise<Settings> {
     vosHoursBefore: stored?.vosHoursBefore ?? base.vosHoursBefore,
     vosRefreshSeconds: stored?.vosRefreshSeconds ?? base.vosRefreshSeconds,
     picksSeason: stored?.picksSeason ?? base.picksSeason,
-    devTools: typeof stored?.devTools === 'boolean' ? stored.devTools : base.devTools
+    devTools: typeof stored?.devTools === 'boolean' ? stored.devTools : base.devTools,
+    phoneLink: stored?.phoneLink === true,
+    phonePort: validPort(stored?.phonePort) ? stored.phonePort : base.phonePort
   }
   cache = loaded
   setDevToolsEnabled(loaded.devTools)
@@ -214,6 +222,9 @@ export async function saveSettings(patch: Partial<Settings>): Promise<Settings> 
   delete rest.activeLocationId
   if (rest.reportLanguage !== undefined) {
     rest.reportLanguage = normalizeReportLanguage(rest.reportLanguage)
+  }
+  if (rest.phonePort !== undefined && !validPort(rest.phonePort)) {
+    throw new Error('The phone link port must be a whole number from 1024 to 65535')
   }
   const next: Settings = { ...current, ...rest }
   cache = next

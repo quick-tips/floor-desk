@@ -36,6 +36,7 @@ import * as skill from './skill'
 import * as skillSuggestions from './skillSuggestions'
 import * as translate from './translate'
 import * as vos from './vos'
+import * as phone from './phone/server'
 import * as picks from './picks'
 import * as timeZoneCheck from './timeZoneCheck'
 import * as updater from './updater'
@@ -117,6 +118,11 @@ export function registerIpc(): void {
   h('update:status', () => updater.getUpdateStatus())
   h('update:check', () => updater.checkForUpdates())
   h('update:install', () => updater.installUpdate())
+
+  // ---- phone link
+  h('phone:status', () => phone.phoneLinkStatus())
+  h('phone:pair', () => phone.pairPhone())
+  h('phone:forget', (_e, id: string) => phone.forgetPhone(id))
 
   // ---- library
   h('library:get', () => library.getLibrary())

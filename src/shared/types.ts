@@ -126,7 +126,14 @@ export interface Settings {
    * the installed app, which keeps its own settings.
    */
   devTools: boolean
+  /** The phone link: paired phones reach this app over the network (src/main/phone). Off by default. */
+  phoneLink: boolean
+  /** TCP port the phone link listens on, on every network of this computer. */
+  phonePort: number
 }
+
+/** Settings.phonePort until changed. */
+export const DEFAULT_PHONE_PORT = 47615
 
 /** A robot as listed by VOS (/faas/sys/getRobotsInfo). */
 export interface VosRobot {

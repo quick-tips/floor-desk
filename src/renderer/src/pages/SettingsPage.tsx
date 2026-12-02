@@ -12,6 +12,7 @@ import {
 import { AgentStatusLine } from '../components/AgentStatusLine'
 import { AgyRoleFields } from '../components/AgyRoleFields'
 import { ModelOptions } from '../components/ModelOptions'
+import { PhoneLinkCard } from '../components/PhoneLinkCard'
 import { ReportLanguageSelect } from '../components/ReportLanguageSelect'
 import { Button, Field, SegmentedControl, SettingsCard, Toggle } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
@@ -526,6 +527,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               </select>
             </div>
           </SettingsCard>
+
+          <PhoneLinkCard />
 
           <UpdatesCard />
 
