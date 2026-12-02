@@ -166,9 +166,12 @@ The same steps, with agy's conventions:
   → Allow / Deny rules (default: allow `command(*)`; deny `read_url(*)`, `execute_url(*)`,
   `download_url(*)`) plus a `write_file(<dump>\)` deny rule that the app always adds, so agy refuses
   to write into the dump, and an `mcp(rla_rla/*)` allow rule for the app's tools.
-- Orchestrator models (`agy models` lists them as `Orchestrator (Neon)`, `(Carbon)`, `(Argon)`) plan
-  with one model and hand the plan to another. agy has no flag for the pair. Settings → Antigravity →
-  Orchestrator planner / executor sets them, and the app writes them into `agy-settings.json` as
+- Orchestrator models plan with one model and hand the plan to another. `agy models` lists
+  `Orchestrator (Neon)`, `(Carbon)` and `(Argon)`, but the planner set decides what runs, whichever
+  is started, so the model pickers show them as one "Orchestrator", as agy's own `/model` does.
+  agy has no flag for the pair. Choosing the Orchestrator in Settings → Antigravity → Default model
+  shows Orchestrator planner / executor, each a model and an effort, and the app writes them into
+  `agy-settings.json` as
   `"orchestrator": {"planner": "Gemini 4 Carbon (High)", "executor": "Gemini 4 Hydrogen (High)"}`.
   These are the key and the names agy's own `/model` saves. agy matches a role by the model's name
   with its level, not by its id, and quietly uses its own choice for a name it cannot match. With

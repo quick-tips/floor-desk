@@ -3,7 +3,7 @@ import { AlertTriangle, Play } from 'lucide-react'
 import { ReportLanguageSelect } from '../components/ReportLanguageSelect'
 import { Badge, Button, Field, Modal } from '../components/ui'
 import { cx, inputCls } from '../lib/cls'
-import { isAgyOrchestrator, resolveAgyChoice } from '@dawnlit/agent-harness/models'
+import { agyModelChoices, isAgyOrchestrator, resolveAgyChoice } from '@dawnlit/agent-harness/models'
 import {
   api,
   locationById,
@@ -79,12 +79,15 @@ export default function NewAnalysisModal({
   const effortChoices = effortsFor(listed.models, effectiveModel)
   const effortAdjustable = effortChoices.length > 0
   const effectiveEffort = effortAdjustable && effortChoices.includes(effort) ? effort : ''
-  const offered = agent === 'agy' ? listed.models : claudeChoices(listed.models)
+  // agy's Orchestrators as one "Orchestrator", as Settings and agy's /model show them
+  const offered =
+    agent === 'agy' ? agyModelChoices(listed.models, effectiveModel) : claudeChoices(listed.models)
   const modelOptions = [
     { value: '', label: 'Default' },
     ...offered.map((m) => ({ value: m.id, label: m.label }))
   ]
   const defaultModel =
+    (agent === 'agy' && isAgyOrchestrator(saved.model) ? 'Orchestrator' : '') ||
     offered.find((m) => m.id === saved.model)?.label ||
     saved.model ||
     (agent === 'agy' ? "agy's configured model" : "Claude Code's configured model")

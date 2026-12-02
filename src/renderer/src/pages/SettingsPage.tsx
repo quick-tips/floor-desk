@@ -1,9 +1,16 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { MapPin, Pencil, RefreshCw, Save, Search, XCircle } from 'lucide-react'
-import { agyRoleNames, isAgyOrchestrator, resolveAgyChoice } from '@dawnlit/agent-harness/models'
+import {
+  agyModelChoices,
+  agyRoleName,
+  isAgyOrchestrator,
+  resolveAgyChoice,
+  splitAgyRoleName
+} from '@dawnlit/agent-harness/models'
 import {
   AGENT_LABELS,
   type AgentKind,
+  type AgentModel,
   type AgentStatus,
   normalizeReportLanguage,
   type PicksSeasonSetting,
@@ -29,16 +36,23 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   const [toolsText, setToolsText] = useState<string | null>(null)
   const [agyAllowText, setAgyAllowText] = useState<string | null>(null)
   const [agyDenyText, setAgyDenyText] = useState<string | null>(null)
-  // `agy models` asks the server: list them once agy is the default or the model list is opened
+  // `agy models` asks the server: list them once agy is the default, a model is set (an
+  // Orchestrator's two are shown as model and effort, which needs the list), or a list is opened
   const [agyModelsWanted, setAgyModelsWanted] = useState(
-    initial.agent === 'agy' || !!initial.agyModel || !!initial.agyEffort
+    initial.agent === 'agy' ||
+      !!initial.agyModel ||
+      !!initial.agyEffort ||
+      !!initial.agyPlanner ||
+      !!initial.agyExecutor
   )
   const agy = useAgentModels('agy', agyModelsWanted)
   const agySelection = resolveAgyChoice(s.agyModel, s.agyEffort, agy.models)
   const agyEfforts = effortsFor(agy.models, agySelection.model)
   const agyEffortAdjustable = agyEfforts.length > 0
   const agyLevelRequired = effortRequired(agy.models, agySelection.model)
-  const agyRoles = agyRoleNames(agy.models)
+  // agy's Orchestrators as one "Orchestrator", as its /model shows them: the planner set decides
+  const agyChoices = agyModelChoices(agy.models, agySelection.model)
+  const agyOrchestrating = isAgyOrchestrator(agySelection.model)
   // Claude Code lists its models without running a turn, so they are asked for at once
   const claude = useAgentModels('claude', true)
   const claudeModels = claudeChoices(claude.models)
@@ -271,12 +285,12 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                     }}
                   >
                     <option value="">agy&apos;s configured model</option>
-                    {agy.models.map((m) => (
+                    {agyChoices.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.label}
                       </option>
                     ))}
-                    {agySelection.model && !agy.models.some((m) => m.id === agySelection.model) && (
+                    {agySelection.model && !agyChoices.some((m) => m.id === agySelection.model) && (
                       <option value={agySelection.model}>{agySelection.model}</option>
                     )}
                   </select>
@@ -317,43 +331,36 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 </select>
               </Field>
             </div>
-            <div className="space-y-3 p-4">
-              <div className="grid grid-cols-2 gap-4">
+            {/* chosen once the Orchestrator is; kept in view while either is set */}
+            {(agyOrchestrating || s.agyPlanner || s.agyExecutor) && (
+              <div className="space-y-3 p-4">
                 {(
                   [
-                    ['agyPlanner', 'Orchestrator planner', 'Plans the investigation.'],
-                    ['agyExecutor', 'Orchestrator executor', 'Carries out the plan.']
+                    ['agyPlanner', 'planner', 'Plans the investigation.'],
+                    ['agyExecutor', 'executor', 'Carries out the plan.']
                   ] as const
-                ).map(([key, label, role]) => (
-                  <Field key={key} label={label} hint={role}>
-                    <select
-                      className={inputCls}
-                      value={s[key]}
-                      onFocus={() => setAgyModelsWanted(true)}
-                      onChange={(e) => set(key, e.target.value)}
-                    >
-                      <option value="">agy&apos;s choice</option>
-                      {agyRoles.map((name) => (
-                        <option key={name} value={name}>
-                          {name}
-                        </option>
-                      ))}
-                      {s[key] && !agyRoles.includes(s[key]) && (
-                        <option value={s[key]}>{s[key]}</option>
-                      )}
-                    </select>
-                  </Field>
+                ).map(([key, role, hint]) => (
+                  <AgyRoleFields
+                    key={key}
+                    role={role}
+                    hint={hint}
+                    value={s[key]}
+                    models={agy.models}
+                    onChange={(name) => set(key, name)}
+                    onFocus={() => setAgyModelsWanted(true)}
+                  />
                 ))}
+                <p className="text-[11.5px] leading-relaxed text-gray-500">
+                  {agyOrchestrating
+                    ? 'The Orchestrator plans with one model and hands the plan to the other.'
+                    : 'Used when an analysis picks the Orchestrator in New analysis.'}{' '}
+                  With both on agy&apos;s choice, the pair saved in agy&apos;s own /model applies.
+                  agy quietly uses its own choice for a model it does not offer in that role (its
+                  /model shows which it offers); the same model and level for both runs it as a
+                  single agent.
+                </p>
               </div>
-              <p className="text-[11.5px] leading-relaxed text-gray-500">
-                {isAgyOrchestrator(agySelection.model)
-                  ? 'The default model is an Orchestrator: these two run each analysis.'
-                  : 'Used when an analysis runs an Orchestrator model, as its two models.'}{' '}
-                With both on agy&apos;s choice, the pair saved in agy&apos;s own /model applies. agy
-                quietly uses its own choice for a model it does not offer in that role; the same
-                model and level for both runs it as a single agent.
-              </p>
-            </div>
+            )}
             <div className="space-y-3 p-4">
               <div className="grid grid-cols-2 gap-4">
                 <Field
@@ -556,6 +563,83 @@ function refreshLabel(seconds: number): string {
   if (!(seconds > 0)) return 'Off'
   if (seconds === 60) return 'Every minute'
   return seconds % 60 ? `Every ${seconds} seconds` : `Every ${seconds / 60} minutes`
+}
+
+/**
+ * One of an agy Orchestrator's two models, its model and effort chosen apart as agy's /model does.
+ * Saved as agy's name for the two ("Gemini 4 Carbon (High)"), which is what agy reads: a new model
+ * keeps the effort when it takes it, else gets the one /model would.
+ */
+function AgyRoleFields({
+  role,
+  hint,
+  value,
+  models,
+  onChange,
+  onFocus
+}: {
+  role: 'planner' | 'executor'
+  hint: string
+  /** agy's name for the model and level; empty for agy's choice. */
+  value: string
+  models: AgentModel[]
+  onChange: (name: string) => void
+  onFocus: () => void
+}): React.JSX.Element {
+  const offered = models.filter((m) => !isAgyOrchestrator(m.id))
+  const choice = splitAgyRoleName(models, value)
+  // a name no listed model goes by (or the list not in yet): shown as it is, until another is picked
+  const unlisted = value !== '' && !choice
+  const efforts = offered.find((m) => m.id === choice?.model)?.efforts ?? []
+  const Role = role === 'planner' ? 'Planner' : 'Executor'
+  return (
+    <div className="grid grid-cols-2 gap-4">
+      <Field label={`Orchestrator ${role}`} hint={hint}>
+        <select
+          className={inputCls}
+          value={unlisted ? value : (choice?.model ?? '')}
+          onFocus={onFocus}
+          onChange={(e) => {
+            const id = e.target.value
+            if (unlisted && id === value) return
+            onChange(id ? agyRoleName(models, id, choice?.effort) : '')
+          }}
+        >
+          <option value="">agy&apos;s choice</option>
+          {offered.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+          {unlisted && <option value={value}>{value}</option>}
+        </select>
+      </Field>
+      <Field
+        label={`${Role} effort`}
+        hint={choice && efforts.length === 0 ? 'Not adjustable for this model.' : undefined}
+      >
+        <select
+          className={inputCls}
+          value={choice?.effort ?? ''}
+          disabled={efforts.length === 0}
+          onFocus={onFocus}
+          onChange={(e) => choice && onChange(agyRoleName(models, choice.model, e.target.value))}
+        >
+          {/* a leveled model is named with its level, so it has no default one */}
+          {efforts.length === 0 && (
+            <option value="">
+              {choice ? 'Not adjustable' : unlisted ? 'As named' : "agy's choice"}
+            </option>
+          )}
+          {efforts.map((x) => (
+            <option key={x} value={x}>
+              {x}
+            </option>
+          ))}
+        </select>
+      </Field>
+    </div>
+  )
 }
 
 /** The settings that change only the agent's path, saved without the rest of the form. */
