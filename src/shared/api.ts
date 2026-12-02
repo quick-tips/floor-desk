@@ -4,6 +4,7 @@ import type {
   AgentStatus,
   AnalysisEvent,
   AnalysisMeta,
+  ContinueChoice,
   Job,
   LibraryState,
   Location,
@@ -252,10 +253,12 @@ export interface RlaApi {
   stopAnalysis(id: string): Promise<void>
 
   /**
-   * Resumes the agent of an analysis that stopped or ended with an error, where it ended.
-   * `gemini`: an agy analysis goes on on Gemini models alone (after agy's quota for the others ran out).
+   * Resumes the agent of an analysis that stopped or ended with an error, where it ended. `with`:
+   * on this agent and model; the other agent takes over in a new session that reads the
+   * conversation so far. `gemini`: an agy analysis goes on on Gemini models alone (after agy's
+   * quota for the others ran out).
    */
-  continueAnalysis(id: string, opts?: { gemini?: boolean }): Promise<void>
+  continueAnalysis(id: string, opts?: { gemini?: boolean; with?: ContinueChoice }): Promise<void>
 
   deleteAnalysis(id: string): Promise<void>
 

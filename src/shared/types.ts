@@ -562,7 +562,10 @@ export interface AnalysisMeta {
   locationId?: string
   robotTypeId: string | null
   robotTypeName: string
-  /** Missing on analyses created before agy support: Claude Code. */
+  /**
+   * The agent its turns run on: the one it started with, until the user continued it with the
+   * other. Missing on analyses created before agy support: Claude Code.
+   */
   agent?: AgentKind
   model: string
   effort: string
@@ -586,13 +589,27 @@ export interface AnalysisMeta {
   limit?: AgentLimit
   /**
    * agy's Orchestrator roles for this analysis alone, over Settings' (same names as
-   * Settings.agyPlanner/agyExecutor). Set when it was continued on Gemini models after agy's
-   * quota for its other models ran out.
+   * Settings.agyPlanner/agyExecutor). Set when the user continued it with roles of their choice,
+   * or on Gemini models after agy's quota for its other models ran out.
    */
   agyPlanner?: string
   agyExecutor?: string
   /** What the agent concluded, as it recorded it with the record_findings tool (latest call). */
   findings?: AnalysisFindings
+}
+
+/**
+ * The agent and model an analysis goes on with when the user continues it. The same agent goes on
+ * in the same session; the other one starts a new session that reads what happened so far.
+ */
+export interface ContinueChoice {
+  agent: AgentKind
+  /** As AnalysisMeta.model; empty for the agent's model in Settings. */
+  model: string
+  effort: string
+  /** agy Orchestrator roles, as Settings.agyPlanner/agyExecutor; empty for Settings'. */
+  agyPlanner?: string
+  agyExecutor?: string
 }
 
 /** A usage limit or quota an agent stopped on. */
@@ -832,8 +849,18 @@ export type { AgentModel, AgentStatus, UsageWindow } from '@dawnlit/agent-harnes
  * agy events are converted to the same shapes (see src/main/agy.ts).
  */
 export type AnalysisEvent =
-  /** `continued`: sent by the app when the user continued a stopped analysis. */
-  | { type: 'app_user'; text: string; ts: string; continued?: boolean }
+  /**
+   * `continued`: sent by the app when the user continued a stopped analysis; `with`: the agent and
+   * model it went on with, when the user chose them; `handoff`: in a new session of another agent.
+   */
+  | {
+      type: 'app_user'
+      text: string
+      ts: string
+      continued?: boolean
+      with?: string
+      handoff?: boolean
+    }
   | { type: 'app_error'; text: string; ts: string }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   | { type: string; [key: string]: any }

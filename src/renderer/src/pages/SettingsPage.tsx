@@ -1,21 +1,17 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download, MapPin, Pencil, RefreshCw, Save, Search, XCircle } from 'lucide-react'
-import {
-  agyModelChoices,
-  agyRoleName,
-  isAgyOrchestrator,
-  resolveAgyChoice,
-  splitAgyRoleName
-} from '@dawnlit/agent-harness/models'
+import { agyModelChoices, isAgyOrchestrator, resolveAgyChoice } from '@dawnlit/agent-harness/models'
 import {
   AGENT_LABELS,
   type AgentKind,
-  type AgentModel,
   type AgentStatus,
   normalizeReportLanguage,
   type PicksSeasonSetting,
   type Settings
 } from '../../../shared/types'
+import { AgentStatusLine } from '../components/AgentStatusLine'
+import { AgyRoleFields } from '../components/AgyRoleFields'
+import { ModelOptions } from '../components/ModelOptions'
 import { ReportLanguageSelect } from '../components/ReportLanguageSelect'
 import { Button, Field, SegmentedControl, SettingsCard, Toggle } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
@@ -120,8 +116,9 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               <div className="min-w-0 flex-1">
                 <div className="text-[13px] font-medium text-gray-900">Run new analyses with</div>
                 <div className="mt-0.5 text-[11.5px] text-gray-500">
-                  The other agent can still be picked in New analysis. Follow-ups use the agent the
-                  analysis started with.
+                  The other agent can still be picked in New analysis. Follow-ups use the
+                  analysis&apos; own agent: the one it started with, or the one it was continued
+                  with.
                 </div>
               </div>
               <SegmentedControl
@@ -285,11 +282,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                     }}
                   >
                     <option value="">agy&apos;s configured model</option>
-                    {agyChoices.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
-                      </option>
-                    ))}
+                    <ModelOptions models={agyChoices} />
                     {agySelection.model && !agyChoices.some((m) => m.id === agySelection.model) && (
                       <option value={agySelection.model}>{agySelection.model}</option>
                     )}
@@ -634,83 +627,6 @@ function refreshLabel(seconds: number): string {
   return seconds % 60 ? `Every ${seconds} seconds` : `Every ${seconds / 60} minutes`
 }
 
-/**
- * One of an agy Orchestrator's two models, its model and effort chosen apart as agy's /model does.
- * Saved as agy's name for the two ("Gemini 4 Carbon (High)"), which is what agy reads: a new model
- * keeps the effort when it takes it, else gets the one /model would.
- */
-function AgyRoleFields({
-  role,
-  hint,
-  value,
-  models,
-  onChange,
-  onFocus
-}: {
-  role: 'planner' | 'executor'
-  hint: string
-  /** agy's name for the model and level; empty for agy's choice. */
-  value: string
-  models: AgentModel[]
-  onChange: (name: string) => void
-  onFocus: () => void
-}): React.JSX.Element {
-  const offered = models.filter((m) => !isAgyOrchestrator(m.id))
-  const choice = splitAgyRoleName(models, value)
-  // a name no listed model goes by (or the list not in yet): shown as it is, until another is picked
-  const unlisted = value !== '' && !choice
-  const efforts = offered.find((m) => m.id === choice?.model)?.efforts ?? []
-  const Role = role === 'planner' ? 'Planner' : 'Executor'
-  return (
-    <div className="grid grid-cols-2 gap-4">
-      <Field label={`Orchestrator ${role}`} hint={hint}>
-        <select
-          className={inputCls}
-          value={unlisted ? value : (choice?.model ?? '')}
-          onFocus={onFocus}
-          onChange={(e) => {
-            const id = e.target.value
-            if (unlisted && id === value) return
-            onChange(id ? agyRoleName(models, id, choice?.effort) : '')
-          }}
-        >
-          <option value="">agy&apos;s choice</option>
-          {offered.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-          {unlisted && <option value={value}>{value}</option>}
-        </select>
-      </Field>
-      <Field
-        label={`${Role} effort`}
-        hint={choice && efforts.length === 0 ? 'Not adjustable for this model.' : undefined}
-      >
-        <select
-          className={inputCls}
-          value={choice?.effort ?? ''}
-          disabled={efforts.length === 0}
-          onFocus={onFocus}
-          onChange={(e) => choice && onChange(agyRoleName(models, choice.model, e.target.value))}
-        >
-          {/* a leveled model is named with its level, so it has no default one */}
-          {efforts.length === 0 && (
-            <option value="">
-              {choice ? 'Not adjustable' : unlisted ? 'As named' : "agy's choice"}
-            </option>
-          )}
-          {efforts.map((x) => (
-            <option key={x} value={x}>
-              {x}
-            </option>
-          ))}
-        </select>
-      </Field>
-    </div>
-  )
-}
-
 /** The settings that change only the agent's path, saved without the rest of the form. */
 const pathPatch = (kind: AgentKind, path: string): Partial<Settings> =>
   kind === 'claude' ? { claudePath: path } : { agyPath: path }
@@ -907,81 +823,6 @@ function AgentPathField({
         </div>
       )}
       <AgentStatusLine status={shownStatus} checking={trying ? testing : checking} />
-    </div>
-  )
-}
-
-/** "5:10 PM" today, "Thu 4:00 PM" within the week, "Nov 30" after that. */
-function resetLabel(iso: string): string {
-  const at = new Date(iso)
-  if (Number.isNaN(at.getTime())) return ''
-  const now = new Date()
-  if (at.toDateString() === now.toDateString()) {
-    return at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  }
-  if (at.getTime() - now.getTime() < 6 * 86_400_000) {
-    return at.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
-  }
-  return at.toLocaleDateString([], { month: 'short', day: 'numeric' })
-}
-
-/** An agent as its last check found it: version, sign-in, and how much of each plan limit is used. */
-function AgentStatusLine({
-  status,
-  checking
-}: {
-  status: AgentStatus | null
-  checking: boolean
-}): React.JSX.Element {
-  if (!status) {
-    return (
-      <div className="text-[12px] text-gray-400">{checking ? 'Checking…' : 'Not checked.'}</div>
-    )
-  }
-  return (
-    <div className="space-y-2 rounded-[9px] bg-canvas/75 p-3 text-[12px] text-gray-600">
-      <div className="flex items-baseline gap-2">
-        <span
-          className={cx(
-            'inline-block h-2 w-2 shrink-0 rounded-full',
-            status.ready ? 'bg-emerald-500' : 'bg-amber-500'
-          )}
-        />
-        <span>
-          <strong className="font-semibold text-gray-900">
-            {status.version ? `${status.name} ${status.version}` : status.name}
-          </strong>
-          {' — '}
-          {status.detail}
-          {checking && <span className="text-gray-400"> · checking again…</span>}
-        </span>
-      </div>
-      {status.usage.length > 0 && (
-        <div className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto_minmax(0,7rem)] items-center gap-x-3 gap-y-1.5 pl-4">
-          {status.usage.map((u) => (
-            <Fragment key={u.label}>
-              <span className="truncate text-gray-700">{u.label}</span>
-              <span className="h-1.5 overflow-hidden rounded-full bg-black/[0.08]">
-                <span
-                  className={cx(
-                    'block h-full rounded-full transition-all',
-                    u.percentUsed >= 90
-                      ? 'bg-red-500'
-                      : u.percentUsed >= 70
-                        ? 'bg-amber-500'
-                        : 'bg-brand-500'
-                  )}
-                  style={{ width: `${Math.min(100, u.percentUsed)}%` }}
-                />
-              </span>
-              <span className="font-medium text-gray-700 tabular-nums">{u.percentUsed}% used</span>
-              <span className="truncate text-gray-400">
-                {u.resetsAt ? `resets ${resetLabel(u.resetsAt)}` : ''}
-              </span>
-            </Fragment>
-          ))}
-        </div>
-      )}
     </div>
   )
 }

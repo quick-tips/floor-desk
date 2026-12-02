@@ -11,12 +11,14 @@ import {
   spawnAgent
 } from '@dawnlit/agent-harness'
 import { agentLimit } from './agentLimit'
+import { HANDOFF_FILE, handoffMarkdown, handoffPrompt } from './handoff'
 import {
   AGENT_LABELS,
   type AgentKind,
   type AnalysisEvent,
   type AnalysisFindings,
   type AnalysisMeta,
+  type ContinueChoice,
   type Dump,
   LEGACY_SKILL_ID,
   type Location,
@@ -511,9 +513,13 @@ const CONTINUE_PROMPT =
 
 /**
  * Picks an analysis that stopped or ended with an error up where it ended: the same session, told
- * to carry on. `gemini`: from now on on Gemini models alone (see moveToGemini).
+ * to carry on. `with`: on the agent and model the user chose; the other agent takes over in a new
+ * session (see handOver). `gemini`: from now on on Gemini models alone (see moveToGemini).
  */
-export async function continueAnalysis(id: string, opts: { gemini?: boolean } = {}): Promise<void> {
+export async function continueAnalysis(
+  id: string,
+  opts: { gemini?: boolean; with?: ContinueChoice } = {}
+): Promise<void> {
   await loadAll()
   const meta = metas.get(id)
   if (!meta) throw new Error('Analysis not found')
@@ -521,18 +527,111 @@ export async function continueAnalysis(id: string, opts: { gemini?: boolean } = 
     throw new Error('The agent is still working on the previous message')
   if (meta.status !== 'stopped' && meta.status !== 'error')
     throw new Error('Only an analysis that stopped or ended with an error can be continued')
-  if (opts.gemini) await moveToGemini(meta)
   const events = (await getAnalysis(id))?.events ?? []
+  const settings = await getSettings()
+  const before = runsOn(meta, settings)
+  let handoff: string | null = null
+  if (opts.with) handoff = await applyChoice(meta, opts.with, events, before)
+  else if (opts.gemini) await moveToGemini(meta)
+  const mark: ContinuedMark = opts.with || opts.gemini ? { with: runsOn(meta, settings) } : {}
+  if (handoff) return runTurn(meta, handoff, { ...mark, handoff: true })
   const questions = events.filter((e) => e.type === 'app_user' && !e.continued)
   // ended before the agent started a session: there is nothing to resume, so ask the question again
   if (!meta.sessionId) {
     if (!questions[0]?.text) throw new Error('Nothing to continue: the analysis has no question')
-    return runTurn(meta, String(questions[0].text), true)
+    return runTurn(meta, String(questions[0].text), mark)
   }
   // ended before the agent took a step on the last question (a refused request, say): ask it again
   const last = questions.at(-1)
   const worked = last && events.slice(events.lastIndexOf(last)).some((e) => e.type === 'assistant')
-  await runTurn(meta, last?.text && !worked ? String(last.text) : CONTINUE_PROMPT, true)
+  await runTurn(meta, last?.text && !worked ? String(last.text) : CONTINUE_PROMPT, mark)
+}
+
+/** The agent and model an analysis runs on, in words: "Claude Code · opus, effort xhigh". */
+function runsOn(meta: AnalysisMeta, settings: Settings): string {
+  const kind = agentOf(meta)
+  const model = meta.model || (kind === 'agy' ? settings.agyModel : settings.model)
+  const effort = meta.effort || (kind === 'agy' ? settings.agyEffort : settings.effort)
+  let what: string
+  if (kind === 'agy' && (!model || isAgyOrchestrator(model))) {
+    const planner = meta.agyPlanner || settings.agyPlanner
+    const executor = meta.agyExecutor || settings.agyExecutor
+    what =
+      planner || executor
+        ? `Orchestrator (planner ${planner || "agy's choice"}, executor ${executor || "agy's choice"})`
+        : model
+          ? 'Orchestrator'
+          : "agy's configured model"
+  } else {
+    what = (model || "Claude Code's configured model") + (effort ? `, effort ${effort}` : '')
+  }
+  return `${AGENT_LABELS[kind]} · ${what}`
+}
+
+/**
+ * Sets the agent and model an analysis goes on with. The prompt that hands it over when the agent
+ * changes (see handOver), else null: the same session goes on.
+ */
+async function applyChoice(
+  meta: AnalysisMeta,
+  choice: ContinueChoice,
+  events: AnalysisEvent[],
+  before: string
+): Promise<string | null> {
+  const from = agentOf(meta)
+  const to: AgentKind = choice.agent === 'agy' ? 'agy' : 'claude'
+  if (to !== from && !(await agents()).locate(to))
+    throw new Error(to === 'agy' ? AGY_NOT_INSTALLED : CLAUDE_NOT_INSTALLED)
+  // first, so that an analysis it fails for stays as it was
+  const prompt = to === from ? null : await handOver(meta, from, to, events, before)
+  meta.model = choice.model.trim()
+  meta.effort = choice.effort.trim()
+  meta.agyPlanner = (to === 'agy' && choice.agyPlanner?.trim()) || undefined
+  meta.agyExecutor = (to === 'agy' && choice.agyExecutor?.trim()) || undefined
+  await saveMeta(meta)
+  return prompt
+}
+
+/**
+ * Moves an analysis to the other agent. A session does not move between agents, so the new one
+ * starts afresh: it gets the skill snapshot the analysis ran with, the system prompt written for
+ * it, and handoff.md, the conversation so far. The workspace and its files stay.
+ */
+async function handOver(
+  meta: AnalysisMeta,
+  from: AgentKind,
+  to: AgentKind,
+  events: AnalysisEvent[],
+  before: string
+): Promise<string> {
+  const dump = await getDump(meta.dumpId)
+  if (!dump) throw new Error('Log dump not found - rescan the library')
+  const fromSkills = skillsDirFor(meta.workspace, from)
+  const skillId = (await exists(join(fromSkills, SKILL_ID, 'SKILL.md')))
+    ? SKILL_ID
+    : (await exists(join(fromSkills, LEGACY_SKILL_ID, 'SKILL.md')))
+      ? LEGACY_SKILL_ID
+      : null
+  let skill: SkillVersion | null = null
+  if (skillId) {
+    const target = join(skillsDirFor(meta.workspace, to), skillId)
+    await fsp.cp(join(fromSkills, skillId), target, { recursive: true })
+    skill = meta.skillVersion ?? (await skillVersionOf(target))
+  }
+  const type = (await getRobotTypes()).find((t) => t.id === meta.robotTypeId)
+  const prompt = await buildSystemPrompt(dump, type, skill, meta.workspace, to, meta.reportLanguage)
+  await fsp.writeFile(promptFile(meta.id), prompt, 'utf8')
+  // agy's rules, written for agy's tools: only agy is to read them
+  if (to === 'agy') await writeAgyRules(meta.id, meta.workspace, prompt)
+  else await fsp.rm(join(meta.workspace, 'AGENTS.md'), { force: true })
+  await fsp.writeFile(
+    join(meta.workspace, HANDOFF_FILE),
+    handoffMarkdown(meta, events, before),
+    'utf8'
+  )
+  meta.agent = to
+  meta.sessionId = undefined
+  return handoffPrompt(before)
 }
 
 const isGeminiModel = (id: string): boolean => /^gemini-/i.test(id) && !isAgyOrchestrator(id)
@@ -690,8 +789,14 @@ async function agyLaunch(meta: AnalysisMeta, text: string, settings: Settings): 
   }
 }
 
+/** How a Continue is marked in the transcript (see AnalysisEvent's app_user). */
+interface ContinuedMark {
+  with?: string
+  handoff?: boolean
+}
+
 /** `continued`: the app sent `text` for the user's Continue, shown as a marker, not as their message. */
-async function runTurn(meta: AnalysisMeta, text: string, continued = false): Promise<void> {
+async function runTurn(meta: AnalysisMeta, text: string, continued?: ContinuedMark): Promise<void> {
   const settings = await getSettings()
   const kind = agentOf(meta)
   const label = AGENT_LABELS[kind]
@@ -699,7 +804,12 @@ async function runTurn(meta: AnalysisMeta, text: string, continued = false): Pro
   meta.error = undefined
   meta.limit = undefined
   await saveMeta(meta)
-  record(meta.id, { type: 'app_user', text, ts: nowIso(), ...(continued ? { continued } : {}) })
+  record(meta.id, {
+    type: 'app_user',
+    text,
+    ts: nowIso(),
+    ...(continued ? { continued: true, ...continued } : {})
+  })
 
   let launch: Launch
   try {

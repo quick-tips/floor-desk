@@ -14,6 +14,7 @@ import {
   Search,
   Send,
   Server,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Terminal,
@@ -30,6 +31,7 @@ import {
   resolveReportLanguage,
   skillVersionLabel
 } from '../../../shared/types'
+import { ContinueDialog } from '../components/ContinueDialog'
 import { Markdown } from '../components/Markdown'
 import { ReportPane } from '../components/ReportPane'
 import { AnalysisSkillSuggestions } from '../components/SkillSuggestions'
@@ -44,7 +46,7 @@ import {
   useSettings,
   useSkillSuggestions
 } from '../lib/hooks'
-import { formatCost, formatDuration, formatTokens, timeAgo } from '../lib/format'
+import { formatCost, formatDuration, formatTokens, resetLabel, timeAgo } from '../lib/format'
 import {
   buildTranscript,
   cacheHitPercent,
@@ -221,6 +223,8 @@ function AnalysisView({
   const [draft, setDraft] = useState('')
   const [sendError, setSendError] = useState('')
   const [continuing, setContinuing] = useState(false)
+  /** The Continue with… dialog is open. */
+  const [choosing, setChoosing] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
 
@@ -310,6 +314,17 @@ function AnalysisView({
 
   return (
     <div className="flex h-full flex-col">
+      {choosing && (
+        <ContinueDialog
+          meta={meta}
+          onClose={() => setChoosing(false)}
+          onContinued={() => {
+            setChoosing(false)
+            setSendError('')
+            stickToBottom.current = true
+          }}
+        />
+      )}
       <header className="app-drag border-b border-black/[0.08] bg-white/90 px-5 py-3.5 backdrop-blur-xl">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
@@ -384,6 +399,17 @@ function AnalysisView({
                 title={`Resume the agent where it ${stopped ? 'stopped' : 'ended'}, in the same session`}
               >
                 Continue
+              </Button>
+            )}
+            {(stopped || failed) && (
+              <Button
+                size="sm"
+                icon={<SlidersHorizontal size={12} />}
+                disabled={continuing}
+                onClick={() => setChoosing(true)}
+                title="Continue on another model or agent: any model agy or Claude Code offers"
+              >
+                Continue with…
               </Button>
             )}
             <Button
@@ -493,6 +519,7 @@ function AnalysisView({
                   limit={meta.limit}
                   busy={continuing}
                   onGemini={() => void resume(true)}
+                  onChoose={() => setChoosing(true)}
                 />
               )}
               {running && liveText && (
@@ -661,7 +688,11 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
           <span className="h-px flex-1 bg-black/[0.08]" />
           <span className="inline-flex items-center gap-1.5">
             <Play size={11} />
-            Continued
+            {item.handoff
+              ? `Handed over to ${item.with}, in a new session`
+              : item.with
+                ? `Continued with ${item.with}`
+                : 'Continued'}
           </span>
           <span className="h-px flex-1 bg-black/[0.08]" />
         </div>
@@ -730,15 +761,6 @@ function ErrorBox({ text }: { text: string }): React.JSX.Element {
   )
 }
 
-/** A moment, with its date unless it is today. */
-function clockTime(at: number): string {
-  const d = new Date(at)
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  return d.toDateString() === new Date().toDateString()
-    ? time
-    : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`
-}
-
 /**
  * The agent ran out of a usage limit or quota: when it lifts, and, for agy's Claude and GPT models,
  * going on with Gemini models, which have a quota of their own.
@@ -747,12 +769,15 @@ function LimitNotice({
   meta,
   limit,
   busy,
-  onGemini
+  onGemini,
+  onChoose
 }: {
   meta: AnalysisMeta
   limit: AgentLimit
   busy: boolean
   onGemini: () => void
+  /** Opens Continue with…, to pick another model or agent. */
+  onChoose: () => void
 }): React.JSX.Element {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -765,11 +790,11 @@ function LimitNotice({
     ? "agy's quota for its Claude and GPT models is used up."
     : `${AGENT_LABELS[meta.agent ?? 'claude']} reached its usage limit.`
   const when =
-    resetsAt === null
+    resetsAt === null || !limit.resetsAt
       ? 'It did not say when the limit lifts.'
       : resetsAt > now
-        ? `It resets at ${clockTime(resetsAt)}, in ${formatDuration(resetsAt - now)}: Continue before then ends the same way.`
-        : `It reset at ${clockTime(resetsAt)}: Continue picks up where the agent stopped.`
+        ? `It resets at ${resetLabel(limit.resetsAt)}, in ${formatDuration(resetsAt - now)}: Continue on the same models before then ends the same way.`
+        : `It reset at ${resetLabel(limit.resetsAt)}: Continue picks up where the agent stopped.`
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[10px] border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-2.5 text-[13px] text-amber-900">
       <Clock size={15} className="shrink-0 text-amber-600" />
@@ -789,6 +814,15 @@ function LimitNotice({
           Continue on Gemini
         </Button>
       )}
+      <Button
+        size="sm"
+        icon={<SlidersHorizontal size={12} />}
+        disabled={busy}
+        onClick={onChoose}
+        title="Continue on another model or agent: any model agy or Claude Code offers"
+      >
+        Continue with…
+      </Button>
     </div>
   )
 }

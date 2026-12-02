@@ -4,6 +4,7 @@ import { join } from 'path'
 import {
   type AgentKind,
   analysisSkillSuggestionsMarkdown,
+  type ContinueChoice,
   type Location,
   type PicksSource,
   type ReportLanguage,
@@ -235,7 +236,7 @@ export function registerIpc(): void {
   h('analyses:create', (_e, input) => agent.createAnalysis(input))
   h('analyses:send', (_e, id: string, text: string) => agent.sendFollowUp(id, text))
   h('analyses:stop', (_e, id: string) => agent.stopAnalysis(id))
-  h('analyses:continue', (_e, id: string, opts?: { gemini?: boolean }) =>
+  h('analyses:continue', (_e, id: string, opts?: { gemini?: boolean; with?: ContinueChoice }) =>
     agent.continueAnalysis(id, opts)
   )
   h('analyses:delete', async (_e, id: string) => {

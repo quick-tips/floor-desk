@@ -35,8 +35,11 @@ export function cacheHitPercent(c: CacheUse): number | null {
 
 export type TranscriptItem =
   | { kind: 'user'; key: string; text: string; ts: string }
-  /** The user continued a stopped analysis; `text` is what the app told the agent. */
-  | { kind: 'continued'; key: string; text: string; ts: string }
+  /**
+   * The user continued a stopped analysis; `text` is what the app told the agent, `with` the agent
+   * and model chosen for it, `handoff` that the other agent took over in a new session.
+   */
+  | { kind: 'continued'; key: string; text: string; ts: string; with?: string; handoff?: boolean }
   | { kind: 'text'; key: string; text: string; nested: boolean }
   | {
       kind: 'tool'
@@ -95,7 +98,18 @@ export function buildTranscript(events: AnalysisEvent[]): TranscriptItem[] {
   for (const e of events) {
     switch (e.type) {
       case 'app_user':
-        items.push({ kind: e.continued ? 'continued' : 'user', key: key(), text: e.text, ts: e.ts })
+        items.push(
+          e.continued
+            ? {
+                kind: 'continued',
+                key: key(),
+                text: e.text,
+                ts: e.ts,
+                ...(e.with ? { with: String(e.with) } : {}),
+                ...(e.handoff ? { handoff: true } : {})
+              }
+            : { kind: 'user', key: key(), text: e.text, ts: e.ts }
+        )
         firstRequest = null
         awaitingFirst = true
         break

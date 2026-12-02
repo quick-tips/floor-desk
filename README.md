@@ -53,11 +53,23 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
     than start over; the transcript marks the point with a *Continued* divider. An analysis that
     ended before the agent started its session, or before it took a step on the last question (a
     refused request, say), asks that question again instead.
+  - **Continue with…** picks what it goes on with, for that analysis only (Settings stay as they
+    are): either agent, any model it lists (agy's by provider: Gemini, Claude, GPT, and the
+    Orchestrator with its planner and executor), and the effort, with the agent's plan usage
+    below and a limit the analysis stopped on marked beside the models it covers. Its own agent
+    goes on in the same session. A session cannot move between agents, so the other agent takes
+    over in a new one: the app copies the skill snapshot the analysis ran with to where that agent
+    loads skills, writes its system prompt, and writes `handoff.md` to the workspace, the
+    conversation so far with each tool call and its result shortened, which the agent reads first.
+    What the earlier agent kept only in its session (agy's plan, say) does not carry over.
+    Follow-ups and Report translations then use the new agent. The transcript's divider says what
+    it went on with (*Continued with …*, *Handed over to …*).
   - **Usage limits:** when the agent stops on a usage limit or quota, the conversation says so and
     when it resets. agy keeps a quota for its Claude and GPT models apart from Gemini's: when that
     one runs out, **Continue on Gemini** goes on at once with Gemini models in place of the Claude
     or GPT ones (the Orchestrator's planner or executor, or the model), for that analysis only;
-    the header shows the roles it changed, and Settings stay as they are.
+    the header shows the roles it changed, and Settings stay as they are. **Continue with…** is
+    there too, to go on with another model or with Claude Code.
   - **Prompt cache:** with Claude Code, each *Turn finished* line shows the share of the turn's
     input read from the prompt cache (`cache hit 97%`). Hover it for the token counts and the
     turn's first request: a high share there means a follow-up or Continue found the conversation
@@ -199,7 +211,7 @@ as release `v<version>`.
    the dump as read-only untrusted data, to write `report.md` and record its findings, which of
    [the app's tools](#the-apps-tools-mcp) to reach for, and to file skill improvements with them
    instead of editing the skill copy. Your notes on the dump are added too.
-4. Events are stored in `analyses\<id>\events.jsonl`. Follow-ups and Continue reuse the session with `--resume`.
+4. Events are stored in `analyses\<id>\events.jsonl`. Follow-ups and Continue reuse the session with `--resume`, except after Continue with… moved the analysis to the other agent (see Analyses).
 
 ### With agy (Antigravity CLI)
 
@@ -232,8 +244,8 @@ The same steps, with agy's conventions:
   These are the key and the names agy's own `/model` saves. agy matches a role by the model's name
   with its level, not by its id, and quietly uses its own choice for a name it cannot match. With
   neither role set, the key is left out, so the pair saved in agy's `/model` applies. An analysis
-  continued on Gemini keeps its own roles in `meta.json` (`agyPlanner`, `agyExecutor`), which
-  take the place of Settings' for its turns.
+  continued on Gemini or with roles of its own keeps them in `meta.json` (`agyPlanner`,
+  `agyExecutor`), which take the place of Settings' for its turns and its Report translations.
 - agy has no flag for an MCP server either: a plugin in `workspace\.agents\plugins\rla\` hands it
   the app's server (agy names it `rla_rla`).
 - agy's events (`init`, `step_update`, `result`) are converted to the same shapes as Claude Code's,

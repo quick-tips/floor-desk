@@ -1,8 +1,8 @@
 // Usage limits and quotas an agent stops on, read from its error, so an analysis can say when the
 // agent may go on and, for agy, offer to go on with models that still have quota.
 
-import { usageLimit } from '@dawnlit/agent-harness'
-import type { AgentLimit } from '../shared/types'
+import { usageLimit } from "@dawnlit/agent-harness";
+import type { AgentLimit } from "../shared/types";
 
 /** agy: "Third-party quota reached. Please switch to Gemini models … Resets in 4h52m34s." */
 const QUOTA = /\bquota (?:reached|exceeded|exhausted)\b|\bRESOURCE_EXHAUSTED\b/i

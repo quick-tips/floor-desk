@@ -1,9 +1,9 @@
-import { app, BrowserWindow, dialog } from 'electron'
-import { autoUpdater } from 'electron-updater'
-import type { UpdateStatus } from '../shared/types'
-import { runningCount } from './agent'
-import { getJobs } from './library'
-import { broadcast, nowIso } from './util'
+import { app, BrowserWindow, dialog } from "electron";
+import { autoUpdater } from "electron-updater";
+import type { UpdateStatus } from "../shared/types";
+import { runningCount } from "./agent";
+import { getJobs } from "./library";
+import { broadcast, nowIso } from "./util";
 
 /**
  * The installed app updates itself from this private repository's GitHub releases, which

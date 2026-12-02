@@ -208,7 +208,11 @@ async function launchFor(meta: AnalysisMeta, prompt: string, cwd: string): Promi
     await fsp.writeFile(join(cwd, 'AGENTS.md'), role, 'utf8')
     const settingsFile = join(cwd, 'agy-settings.json')
     await writeJson(settingsFile, {
-      ...agyOrchestrator({ planner: settings.agyPlanner, executor: settings.agyExecutor }),
+      // the analysis' own roles, like its model: one moved to Gemini models stays on them
+      ...agyOrchestrator({
+        planner: meta.agyPlanner || settings.agyPlanner,
+        executor: meta.agyExecutor || settings.agyExecutor
+      }),
       permissions: {
         allow: [],
         deny: [...DEFAULT_AGY_DENY, agyRule.command(), agyRule.writeFile()]

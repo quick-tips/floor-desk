@@ -36,3 +36,17 @@ export function formatBytes(n: number): string {
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
   return `${(n / 1024 / 1024).toFixed(1)} MB`
 }
+
+/** "5:10 PM" today, "Thu 4:00 PM" within the week, "Nov 30" after that. */
+export function resetLabel(iso: string): string {
+  const at = new Date(iso)
+  if (Number.isNaN(at.getTime())) return ''
+  const now = new Date()
+  if (at.toDateString() === now.toDateString()) {
+    return at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  }
+  if (at.getTime() - now.getTime() < 6 * 86_400_000) {
+    return at.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+  }
+  return at.toLocaleDateString([], { month: 'short', day: 'numeric' })
+}
