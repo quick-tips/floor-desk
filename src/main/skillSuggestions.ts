@@ -3,12 +3,7 @@
 // an analysis keeps its suggestions, whose sightings still name it.
 
 import { join } from 'path'
-import type {
-  FindingConfidence,
-  SkillSuggestion,
-  SkillSuggestionSighting,
-  SkillSuggestionStatus
-} from '../shared/types'
+import type { FindingConfidence, SkillSuggestion, SkillSuggestionSighting } from '../shared/types'
 import { broadcast, nowIso, paths, readJson, shortId, writeJson } from './util'
 
 const file = (): string => join(paths.data, 'skill-suggestions.json')
@@ -99,15 +94,6 @@ export function addSighting(
     if (s.status === 'done') s.status = 'open'
     s.updatedAt = at
     return s
-  })
-}
-
-export function setSkillSuggestionStatus(id: string, status: SkillSuggestionStatus): Promise<void> {
-  return change((all) => {
-    const s = all.find((x) => x.id === id)
-    if (!s) return
-    s.status = status
-    s.updatedAt = nowIso()
   })
 }
 

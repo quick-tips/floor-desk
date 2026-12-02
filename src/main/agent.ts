@@ -236,7 +236,7 @@ export async function buildSystemPrompt(
   const lines = [
     '# Robot Log Analyzer',
     'You are running inside "Robot Log Analyzer", a desktop app robot support engineers use to investigate robot log dumps.',
-    'The user reads your messages in a chat view and the final report (report.md) in a separate Report tab.',
+    'The user reads your messages in a chat view, the final report (report.md) in a separate Report tab, and the skill changes you suggest in a Skill suggestions tab of their own.',
     '',
     '## This analysis',
     `- Log dump (read-only): ${dump.path}`,
@@ -255,7 +255,7 @@ export async function buildSystemPrompt(
       `Skill version: ${version} - the version from SKILL.md's frontmatter, then a fingerprint of the skill's files that changes with any edit.`,
       'Load it before you start and follow its workflow; all playbooks, sub-skills, references and scripts live inside it.',
       `If the skill's text points at a path under ~/.claude/skills/<skill>/, use ${skillPath}${sep} instead - that copy is the version the user maintains in this app.`,
-      `Suggestions to improve the skill are welcome: a script that crashed, gave a wrong or confusing result or lacked an option you needed, a parser or grep you had to write yourself, a new failure mode, a wrong assumption, harmless noise, a manual check that could be automated. File each proposed change with the suggest_skill_update tool (what to change, why, and the new code or text when you can); check skill_suggestions first, and when another analysis already filed the same problem, add this analysis to it with same_as. Then list what you filed in a 'Suggested skill updates' section at the end of your reply, one line each, starting with the line \`Skill version: ${version}\`. If the app's tools can't be reached, describe each change in full in that section instead. Do not edit the skill copy in the working directory: the user edits the skill in the app's Skill page, and copies are not kept.`
+      `Suggestions to improve the skill are welcome: a script that crashed, gave a wrong or confusing result or lacked an option you needed, a parser or grep you had to write yourself, a new failure mode, a wrong assumption, harmless noise, a manual check that could be automated. File each proposed change with the suggest_skill_update tool (what to change, why, and the new code or text when you can); check skill_suggestions first, and when another analysis already filed the same problem, add this analysis to it with same_as. The app shows what you file in this analysis' Skill suggestions tab, apart from the report. Keep skill suggestions out of report.md, and also differences between this robot or dump and what the skill describes: file each difference with suggest_skill_update instead, even where the notes below ask for a "Differences from the skill" section in the report. Then list what you filed in a 'Suggested skill updates' section at the end of your reply, one line each, starting with the line \`Skill version: ${version}\`. If the app's tools can't be reached, describe each change in full in that section of your reply instead, not in report.md. Do not edit the skill copy in the working directory: the user edits the skill in the app's Skill page, and copies are not kept.`
     )
   } else {
     lines.push(
@@ -271,7 +271,7 @@ export async function buildSystemPrompt(
     '- Never modify, move or delete anything inside the dump.',
     '- Write scratch files only inside the working directory.',
     '- Keep log windows narrow; some log lines are huge.',
-    '- When you reach a conclusion, write the final report to report.md in the working directory as Markdown: summary, timeline (state the time zone / UTC offset), primary root cause with confidence, contributing problems, evidence (file + time), what was ruled out and why, recommended on-site checks. On follow-up questions, update report.md when the conclusion changes.',
+    `- When you reach a conclusion, write the final report to report.md in the working directory as Markdown: summary, timeline (state the time zone / UTC offset), primary root cause with confidence, contributing problems, evidence (file + time), what was ruled out and why, recommended on-site checks.${skill ? ' Suggestions for the skill and differences from it do not belong in it (see Skill).' : ''} On follow-up questions, update report.md when the conclusion changes.`,
     `- Start report.md with a single \`# \` heading that names this incident specifically, so the user can find it among many analyses: the primary fault code(s) if any, the robot-local time, and the root cause in a few words, e.g. \`# MOC002301 at 14:32 - QR code 5023 unreadable, dirty label\` (for a health check: the most severe findings). Keep it under ${TITLE_HINT_CHARS} characters. Leave out the robot's IP, model and words like "incident report": the app shows the heading as this analysis' title, next to the dump name. Update it when the conclusion changes.`,
     ...(reportLang
       ? [

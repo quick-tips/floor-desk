@@ -4,6 +4,7 @@ import {
   ChevronRight,
   FileText,
   FolderOpen,
+  Lightbulb,
   Loader2,
   MessageSquare,
   Pencil,
@@ -29,10 +30,18 @@ import {
 } from '../../../shared/types'
 import { Markdown } from '../components/Markdown'
 import { ReportPane } from '../components/ReportPane'
+import { AnalysisSkillSuggestions } from '../components/SkillSuggestions'
 import { Badge, Button, Empty, SegmentedControl } from '../components/ui'
 import { cx, searchInputCls } from '../lib/cls'
 import { usePrompt } from '../lib/prompt'
-import { activeLocationOf, api, useAnalyses, useLibrary, useSettings } from '../lib/hooks'
+import {
+  activeLocationOf,
+  api,
+  useAnalyses,
+  useLibrary,
+  useSettings,
+  useSkillSuggestions
+} from '../lib/hooks'
 import { formatCost, formatDuration, formatTokens, timeAgo } from '../lib/format'
 import {
   buildTranscript,
@@ -205,7 +214,7 @@ function AnalysisView({
   const [events, setEvents] = useState<AnalysisEvent[]>([])
   const [liveText, setLiveText] = useState('')
   const [liveTool, setLiveTool] = useState('')
-  const [tab, setTab] = useState<'chat' | 'report'>('chat')
+  const [tab, setTab] = useState<'chat' | 'report' | 'skill'>('chat')
   const [report, setReport] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [sendError, setSendError] = useState('')
@@ -252,6 +261,12 @@ function AnalysisView({
   }, [meta.id, meta.updatedAt, meta.hasReport])
 
   const items = useMemo(() => buildTranscript(events), [events])
+
+  const allSuggestions = useSkillSuggestions()
+  const suggestions = useMemo(
+    () => allSuggestions.filter((s) => s.sightings.some((x) => x.analysisId === meta.id)),
+    [allSuggestions, meta.id]
+  )
 
   useEffect(() => {
     const el = scrollRef.current
@@ -408,6 +423,20 @@ function AnalysisView({
                     )}
                   </span>
                 )
+              },
+              {
+                value: 'skill',
+                icon: <Lightbulb size={13} />,
+                title:
+                  'Changes to the diagnosis skill this analysis suggested, apart from the report',
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    Skill suggestions
+                    {suggestions.length > 0 && (
+                      <span className="tabular-nums text-gray-400">{suggestions.length}</span>
+                    )}
+                  </span>
+                )
               }
             ]}
           />
@@ -498,11 +527,17 @@ function AnalysisView({
             )}
           </div>
         </>
-      ) : (
+      ) : tab === 'report' ? (
         <div className="min-h-0 flex-1 overflow-y-auto bg-canvas/50 px-6 py-5">
           <div className="mx-auto max-w-4xl space-y-4">
             {meta.findings && <FindingsCard findings={meta.findings} />}
             <ReportPane meta={meta} report={report} />
+          </div>
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto bg-canvas/50 px-6 py-5">
+          <div className="mx-auto max-w-4xl">
+            <AnalysisSkillSuggestions meta={meta} suggestions={suggestions} />
           </div>
         </div>
       )}

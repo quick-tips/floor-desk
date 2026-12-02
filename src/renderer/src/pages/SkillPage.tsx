@@ -107,7 +107,7 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
   const [status, setStatus] = useState('')
   const [view, setView] = useState<'file' | 'scripts' | 'suggestions'>('file')
   const dirty = content !== original
-  const openSuggestions = useSkillSuggestions().filter((s) => s.status === 'open').length
+  const suggestionCount = useSkillSuggestions().length
 
   const loadFiles = useCallback(() => {
     void api.listSkillFiles().then(setFiles)
@@ -328,7 +328,7 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
                   : []),
                 {
                   value: 'suggestions' as const,
-                  label: openSuggestions ? `Ideas (${openSuggestions})` : 'Ideas',
+                  label: suggestionCount ? `Ideas (${suggestionCount})` : 'Ideas',
                   title: 'Changes to the skill that agents suggested while analysing dumps'
                 }
               ]}

@@ -80,7 +80,6 @@ const api: RlaApi = {
   listSkillScripts: () => inv('skill:scripts'),
   runSkillScript: (rel, args) => inv('skill:runScript', rel, args),
   listSkillSuggestions: () => inv('skillSuggestions:list'),
-  setSkillSuggestionStatus: (id, status) => inv('skillSuggestions:setStatus', id, status),
   deleteSkillSuggestion: (id) => inv('skillSuggestions:delete', id),
 
   listAnalyses: () => inv('analyses:list'),
@@ -93,6 +92,7 @@ const api: RlaApi = {
   renameAnalysis: (id, title) => inv('analyses:rename', id, title),
   readReport: (id) => inv('analyses:report', id),
   exportReport: (id, lang) => inv('analyses:exportReport', id, lang),
+  exportSkillSuggestions: (id) => inv('analyses:exportSkillSuggestions', id),
   getReportTranslations: (id) => inv('translations:list', id),
   readReportTranslation: (id, lang) => inv('translations:read', id, lang),
   translateReport: (id, lang) => inv('translations:start', id, lang),

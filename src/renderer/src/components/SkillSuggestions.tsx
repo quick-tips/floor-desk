@@ -1,17 +1,17 @@
 import { useMemo, useState } from 'react'
-import { Check, ClipboardCopy, Lightbulb, RotateCcw, Trash2, X } from 'lucide-react'
+import { Check, ClipboardCopy, Download, Lightbulb, Trash2 } from 'lucide-react'
 import {
+  type AnalysisMeta,
+  analysisSkillSuggestionsMarkdown,
   type SkillSuggestion,
-  type SkillSuggestionStatus,
+  skillSuggestionMarkdown,
   skillVersionLabel
 } from '../../../shared/types'
 import { api, useAnalyses, useSkillSuggestions } from '../lib/hooks'
 import { timeAgo } from '../lib/format'
 import { useNav } from '../lib/nav'
 import { Markdown } from './Markdown'
-import { Badge, Button, Empty, SegmentedControl } from './ui'
-
-type Filter = SkillSuggestionStatus | 'all'
+import { Badge, Button, Empty } from './ui'
 
 const CONFIDENCE_COLORS: Record<SkillSuggestion['confidence'], string> = {
   high: '#30a46c',
@@ -19,28 +19,71 @@ const CONFIDENCE_COLORS: Record<SkillSuggestion['confidence'], string> = {
   low: '#8e8e93'
 }
 
-/** A suggestion as Markdown, to paste into an agent (or an issue) that makes the change. */
-function asMarkdown(s: SkillSuggestion): string {
-  return [
-    `## ${s.title}`,
-    '',
-    `File: \`${s.file}\` · confidence: ${s.confidence}`,
-    '',
-    '### Why',
-    ...s.sightings.map(
-      (x) =>
-        `- ${x.analysisTitle}${x.skillVersion ? ` (skill ${skillVersionLabel(x.skillVersion)})` : ''}: ${x.why}`
-    ),
-    '',
-    '### Change',
-    s.change,
-    ...(s.check ? ['', '### Check', s.check] : [])
-  ].join('\n')
+/**
+ * One analysis' Skill suggestions tab: the skill changes it filed or ran into, apart from its
+ * report, as one Markdown document to copy or save for an agent that decides on them.
+ */
+export function AnalysisSkillSuggestions({
+  meta,
+  suggestions
+}: {
+  meta: AnalysisMeta
+  suggestions: SkillSuggestion[]
+}): React.JSX.Element {
+  const [copied, setCopied] = useState(false)
+  const text = useMemo(
+    () => analysisSkillSuggestionsMarkdown(meta, suggestions),
+    [meta, suggestions]
+  )
+
+  if (text === null)
+    return (
+      <Empty icon={<Lightbulb size={30} strokeWidth={1.6} />} title="No skill suggestions">
+        Changes the agent proposes to the diagnosis skill while analysing this dump show here, apart
+        from the report: a script that failed, a check it had to do by hand, a new failure mode, a
+        difference from what the skill describes.
+      </Empty>
+    )
+
+  return (
+    <div className="space-y-3.5">
+      <div className="flex items-center gap-1.5">
+        <span className="text-[12.5px] text-gray-500">
+          {suggestions.length} suggestion{suggestions.length === 1 ? '' : 's'} · not part of the
+          report
+        </span>
+        <div className="flex-1" />
+        <Button
+          size="sm"
+          icon={copied ? <Check size={13} /> : <ClipboardCopy size={13} />}
+          title="Copy as Markdown, to hand to an agent"
+          onClick={() => {
+            void navigator.clipboard.writeText(text).then(() => {
+              setCopied(true)
+              setTimeout(() => setCopied(false), 1500)
+            })
+          }}
+        >
+          Copy
+        </Button>
+        <Button
+          size="sm"
+          icon={<Download size={13} />}
+          onClick={() => api.exportSkillSuggestions(meta.id)}
+        >
+          Save as…
+        </Button>
+      </div>
+      <div className="mac-card p-6 sm:p-7">
+        <Markdown text={text} className="prose-base" />
+      </div>
+    </div>
+  )
 }
 
 /**
- * The skill changes agents proposed with the suggest_skill_update tool, for the user to apply,
- * dismiss or hand to an agent. Analyses that ran into the same problem are listed on one card.
+ * The skill changes agents proposed with the suggest_skill_update tool, to hand to an agent that
+ * decides on them, or delete. Analyses that ran into the same problem are listed on one card.
  */
 export function SkillSuggestions({
   onOpen,
@@ -51,13 +94,6 @@ export function SkillSuggestions({
   files: Set<string>
 }): React.JSX.Element {
   const suggestions = useSkillSuggestions()
-  const [filter, setFilter] = useState<Filter>('open')
-  const counts = useMemo(() => {
-    const c = { open: 0, done: 0, dismissed: 0 }
-    for (const s of suggestions) c[s.status]++
-    return c
-  }, [suggestions])
-  const shown = suggestions.filter((s) => filter === 'all' || s.status === filter)
 
   if (suggestions.length === 0)
     return (
@@ -69,25 +105,8 @@ export function SkillSuggestions({
 
   return (
     <div className="flex h-full flex-col bg-white">
-      <div className="flex items-center gap-2 border-b border-black/[0.07] bg-[#fafafa] px-4 py-2">
-        <SegmentedControl
-          size="sm"
-          value={filter}
-          onChange={setFilter}
-          ariaLabel="Suggestions shown"
-          options={[
-            { value: 'open', label: `Open (${counts.open})` },
-            { value: 'done', label: `Done (${counts.done})` },
-            { value: 'dismissed', label: `Dismissed (${counts.dismissed})` },
-            { value: 'all', label: 'All' }
-          ]}
-        />
-      </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {shown.length === 0 && (
-          <p className="p-4 text-[13px] text-gray-500">Nothing {filter} here.</p>
-        )}
-        {shown.map((s) => (
+        {suggestions.map((s) => (
           <SuggestionCard key={s.id} s={s} onOpen={onOpen} fileExists={files.has(s.file)} />
         ))}
       </div>
@@ -110,9 +129,6 @@ function SuggestionCard({
   const [copied, setCopied] = useState(false)
   const existing = useMemo(() => new Set(analyses.map((a) => a.id)), [analyses])
   const long = s.change.split('\n').length > 14 || s.change.length > 1200
-
-  const setStatus = (status: SkillSuggestionStatus): void =>
-    void api.setSkillSuggestionStatus(s.id, status)
 
   return (
     <div className="border-b border-black/[0.055] px-4 py-3.5">
@@ -150,7 +166,7 @@ function SuggestionCard({
             icon={copied ? <Check size={12} /> : <ClipboardCopy size={12} />}
             title="Copy as Markdown, to hand to an agent that makes the change"
             onClick={() => {
-              void navigator.clipboard.writeText(asMarkdown(s)).then(() => {
+              void navigator.clipboard.writeText(skillSuggestionMarkdown(s)).then(() => {
                 setCopied(true)
                 setTimeout(() => setCopied(false), 1500)
               })
@@ -158,42 +174,12 @@ function SuggestionCard({
           >
             Copy
           </Button>
-          {s.status === 'open' ? (
-            <>
-              <Button
-                size="sm"
-                icon={<Check size={12} />}
-                title="The change is in the skill. An analysis that runs into it again opens it again."
-                onClick={() => setStatus('done')}
-              >
-                Done
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={<X size={12} />}
-                title="Not worth doing: agents no longer see it"
-                onClick={() => setStatus('dismissed')}
-              >
-                Dismiss
-              </Button>
-            </>
-          ) : (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<RotateCcw size={12} />}
-              onClick={() => setStatus('open')}
-            >
-              Reopen
-            </Button>
-          )}
           <Button
             size="sm"
             variant="ghost"
             className="text-gray-500 hover:text-red-600"
             icon={<Trash2 size={12} />}
-            title="Delete"
+            title="Delete, once the skill has it or you decide against it: agents no longer see it"
             onClick={async () => {
               if (await api.confirm(`Delete the suggestion "${s.title}"?`, undefined, 'Delete'))
                 await api.deleteSkillSuggestion(s.id)

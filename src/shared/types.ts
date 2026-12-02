@@ -659,6 +659,49 @@ export interface SkillSuggestion {
   sightings: SkillSuggestionSighting[]
 }
 
+/**
+ * A suggestion as Markdown, for an agent that decides on it and makes the change. The sighting
+ * from `currentAnalysisId` reads "This analysis".
+ */
+export function skillSuggestionMarkdown(
+  s: SkillSuggestion,
+  heading = `## ${s.title}`,
+  currentAnalysisId?: string
+): string {
+  return [
+    heading,
+    '',
+    `File: \`${s.file}\` · confidence: ${s.confidence}`,
+    '',
+    '### Why',
+    ...s.sightings.map(
+      (x) =>
+        `- ${x.analysisId === currentAnalysisId ? 'This analysis' : x.analysisTitle}${x.skillVersion ? ` (skill ${skillVersionLabel(x.skillVersion)})` : ''}: ${x.why}`
+    ),
+    '',
+    '### Change',
+    s.change,
+    ...(s.check ? ['', '### Check', s.check] : [])
+  ].join('\n')
+}
+
+/** The skill suggestions one analysis filed or ran into, as one Markdown document; null if none. */
+export function analysisSkillSuggestionsMarkdown(
+  meta: Pick<AnalysisMeta, 'id' | 'title' | 'dumpName' | 'skillVersion'>,
+  suggestions: SkillSuggestion[]
+): string | null {
+  const mine = suggestions.filter((s) => s.sightings.some((x) => x.analysisId === meta.id))
+  if (!mine.length) return null
+  return (
+    [
+      `# Skill suggestions: ${meta.title}`,
+      '',
+      `Proposed changes to the ${SKILL_ID} skill from the analysis of \`${meta.dumpName}\`${meta.skillVersion ? `, which ran with skill ${skillVersionLabel(meta.skillVersion)}` : ''}.`,
+      ...mine.map((s, i) => `\n${skillSuggestionMarkdown(s, `## ${i + 1}. ${s.title}`, meta.id)}`)
+    ].join('\n') + '\n'
+  )
+}
+
 /** A language a report can be written in or translated into. */
 export interface ReportLanguage {
   /** File-name safe id: letters, digits and dashes (e.g. zh-CN; x-… for a language typed in). */

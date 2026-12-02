@@ -3,13 +3,13 @@ import { promises as fsp } from 'fs'
 import { join } from 'path'
 import {
   type AgentKind,
+  analysisSkillSuggestionsMarkdown,
   type Location,
   type PicksSource,
   type ReportLanguage,
   type RobotType,
   type Settings,
   SKILL_ID,
-  type SkillSuggestionStatus,
   type VosConnectionInput,
   type VosErrorLogRequest,
   type VosErrorRangeQuery,
@@ -227,9 +227,6 @@ export function registerIpc(): void {
     if (s) await shell.openPath(s.path)
   })
   h('skillSuggestions:list', () => skillSuggestions.listSkillSuggestions())
-  h('skillSuggestions:setStatus', (_e, id: string, status: SkillSuggestionStatus) =>
-    skillSuggestions.setSkillSuggestionStatus(id, status)
-  )
   h('skillSuggestions:delete', (_e, id: string) => skillSuggestions.deleteSkillSuggestion(id))
 
   // ---- analyses
@@ -261,6 +258,26 @@ export function registerIpc(): void {
     const r = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts)
     if (r.canceled || !r.filePath) return null
     await fsp.writeFile(r.filePath, report, 'utf8')
+    return r.filePath
+  })
+  h('analyses:exportSkillSuggestions', async (_e, id: string) => {
+    const meta = agent.getMeta(id)
+    const text = meta
+      ? analysisSkillSuggestionsMarkdown(meta, await skillSuggestions.listSkillSuggestions())
+      : null
+    if (!meta || !text) return null
+    const w = win()
+    const opts = {
+      title: 'Save skill suggestions',
+      defaultPath: `${meta.dumpName} - ${meta.title} - skill suggestions.md`.replace(
+        /[<>:"/\\|?*]/g,
+        '_'
+      ),
+      filters: [{ name: 'Markdown', extensions: ['md'] }]
+    }
+    const r = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts)
+    if (r.canceled || !r.filePath) return null
+    await fsp.writeFile(r.filePath, text, 'utf8')
     return r.filePath
   })
   h('analyses:openWorkspace', async (_e, id: string) => {

@@ -21,7 +21,6 @@ import type {
   SkillScript,
   SkillScriptRun,
   SkillSuggestion,
-  SkillSuggestionStatus,
   TimeZoneReport,
   UpdateStatus,
   VosConnectionInput,
@@ -239,8 +238,6 @@ export interface RlaApi {
   /** Changes to the skill agents proposed (suggest_skill_update), newest first. */
   listSkillSuggestions(): Promise<SkillSuggestion[]>
 
-  setSkillSuggestionStatus(id: string, status: SkillSuggestionStatus): Promise<void>
-
   deleteSkillSuggestion(id: string): Promise<void>
 
   // analyses
@@ -265,6 +262,9 @@ export interface RlaApi {
 
   /** Saves report.md, or its translation into `lang`, where the user picks. */
   exportReport(id: string, lang?: string): Promise<string | null>
+
+  /** Saves the skill suggestions an analysis filed or ran into, as Markdown, where the user picks. */
+  exportSkillSuggestions(id: string): Promise<string | null>
 
   /** The report's saved translations and the one in progress. */
   getReportTranslations(id: string): Promise<ReportTranslations>

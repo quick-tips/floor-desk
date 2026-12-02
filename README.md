@@ -68,6 +68,12 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
     other), confidence, root cause, time, position or QR code, and the checks to make on site. They
     show as chips under the title and as a card above the report, the Analyses search finds them,
     and later analyses read them (see [The app's tools](#the-apps-tools-mcp)).
+  - **Skill suggestions:** what the agent proposes to change in the diagnosis skill has its own
+    tab next to Conversation and Report, and stays out of `report.md`. The tab shows the changes it
+    filed or ran into (see Skill ideas below) as one Markdown document, with why, the change and how
+    to check it, to **Copy** or **Save as…** `.md` and hand to an agent that decides on them.
+    Differences between a robot and what the skill describes, which robot-type notes may ask for,
+    go there too.
 - **VOS errors:** connect each location's VOS (Vehicle Operation Suit) server in **Locations** and each dump shows its
   robot's Error History around the collection time. Errors are fetched automatically for new dumps;
   select some to start an analysis about them. The errors close to the collection are also given to
@@ -83,11 +89,12 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
 - **Skill ideas:** agents file the changes they propose to the skill (a script that crashed, a
   check they had to do by hand, a new failure mode) with the app's `suggest_skill_update` tool. The
   Skill page's **Ideas** view lists them with the file, the change, how to check it and every
-  analysis that ran into the problem: an agent that meets a problem already filed adds itself to
-  it instead of filing it again, so the problems that keep coming back stand out. Mark one
-  **Done** once the skill has it (an analysis that runs into it again opens it again), **Dismiss**
-  it, or **Copy** it as Markdown to hand to an agent that makes the change. They are kept in
-  `data\skill-suggestions.json` and outlive the analyses that made them.
+  analysis that ran into the problem (each analysis' **Skill suggestions** tab shows its own): an
+  agent that meets a problem already filed adds itself to it instead of filing it again, so the
+  problems that keep coming back stand out. **Copy** one as Markdown to hand to an agent that
+  decides on it and makes the change, and **Delete** it once that is settled: agents see every
+  suggestion still listed. They are kept in `data\skill-suggestions.json` and outlive the analyses
+  that made them.
 - **Skill version:** `SKILL.md` carries a version in its frontmatter (`metadata.version`). Every
   change saved on the Skill page (saving a file, or adding, renaming or deleting one) raises its
   last number, 1.0.3 → 1.0.4. Setting a higher version yourself in `SKILL.md`, e.g. 1.1.0 for a
