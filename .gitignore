@@ -10,3 +10,6 @@ package-lock.json
 /.vscode
 __pycache__/
 *.pyc
+# Local secrets, such as the update token (MAIN_VITE_UPDATE_TOKEN, README → Updates)
+.env
+.env.*

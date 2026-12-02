@@ -23,6 +23,7 @@ import type {
   SkillSuggestion,
   SkillSuggestionStatus,
   TimeZoneReport,
+  UpdateStatus,
   VosConnectionInput,
   VosDownload,
   VosErrorLogRequest,
@@ -86,6 +87,15 @@ export interface RlaApi {
   openPath(path: string): Promise<void>
 
   showItem(path: string): Promise<void>
+
+  // the app's own updates (from this repository's GitHub releases)
+  updateStatus(): Promise<UpdateStatus>
+
+  /** Checks for a newer release now; one found downloads in the background. */
+  checkForUpdates(): Promise<UpdateStatus>
+
+  /** Quits, installs the downloaded version and starts it (state 'ready' only). */
+  installUpdate(): Promise<void>
 
   // log library
   getLibrary(): Promise<LibraryState>
@@ -293,3 +303,4 @@ export type RlaEventChannel =
   | 'vos:download'
   | 'vos:robotLogs'
   | 'timeZones:changed'
+  | 'update:changed'

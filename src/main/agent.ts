@@ -828,6 +828,11 @@ export async function setFindings(id: string, findings: AnalysisFindings): Promi
   await saveMeta(m)
 }
 
+/** How many analyses have their agent running now. */
+export function runningCount(): number {
+  return running.size
+}
+
 export function stopAll(): void {
   for (const id of running.keys()) void stopAnalysis(id)
 }

@@ -11,7 +11,8 @@ import {
   type RobotType,
   type Settings,
   type SkillInfo,
-  type SkillSuggestion
+  type SkillSuggestion,
+  type UpdateStatus
 } from '../../../shared/types'
 
 export const api = window.api
@@ -81,6 +82,12 @@ export function useJobs(): Job[] {
 
 export function useSettings(): Settings | null {
   const [d] = useIpcData<Settings | null>(api.getSettings, ['settings:changed'], null)
+  return d
+}
+
+/** Where the app's own update stands; null until known. */
+export function useUpdateStatus(): UpdateStatus | null {
+  const [d] = useIpcData<UpdateStatus | null>(api.updateStatus, ['update:changed'], null)
   return d
 }
 

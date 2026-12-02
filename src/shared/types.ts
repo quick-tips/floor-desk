@@ -921,3 +921,22 @@ export interface TimeZoneReport {
   running: boolean
   robots: RobotClockResult[]
 }
+
+/** Where the app's own update stands (Settings → Updates; 'update:changed' reports changes). */
+export interface UpdateStatus {
+  /** This copy's version. */
+  version: string
+  /**
+   * off: this copy does not update itself (see detail). current: no newer release. ready: the new
+   * version is downloaded and installs when the app closes, or now with installUpdate.
+   */
+  state: 'off' | 'idle' | 'checking' | 'current' | 'downloading' | 'ready' | 'error'
+  /** off: why. error: what went wrong. */
+  detail?: string
+  /** downloading, ready: the version on its way. */
+  newVersion?: string
+  /** downloading: 0–100. */
+  percent?: number
+  /** When the last check finished (ISO). */
+  checkedAt?: string
+}

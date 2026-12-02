@@ -10,6 +10,7 @@ import { getSettings } from './settings'
 import { prepareSkill } from './skill'
 import { initVos } from './vos'
 import { cancelAll as cancelTranslations } from './translate'
+import { initUpdater } from './updater'
 
 // Optional separate profile (settings, skill, analyses) - handy for testing: RLA_USER_DATA=C:\tmp\rla npm run dev
 if (process.env.RLA_USER_DATA) app.setPath('userData', process.env.RLA_USER_DATA)
@@ -80,6 +81,7 @@ app.whenReady().then(async () => {
   registerIpc()
   initVos()
   createWindow()
+  initUpdater()
 
   void rescan()
 

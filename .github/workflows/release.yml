@@ -1,0 +1,53 @@
+# Publishes package.json's version as a GitHub release that installed copies update to
+# (README → Updates): Actions → Release → Run workflow on master, or `gh workflow run release.yml`.
+# Runs `npm run release`, so it refuses what that refuses (no update token, version not raised…).
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # create the release and upload the installer
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/master'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      # Side by side, as package.json's file:../agent-harness expects; the app always builds with
+      # agent-harness's main on GitHub
+      - uses: actions/checkout@v7
+        with:
+          path: robot-log-analyzer
+      - uses: actions/checkout@v7
+        with:
+          repository: dawnlit-ai/agent-harness
+          ref: main
+          path: agent-harness
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Build agent-harness
+        working-directory: agent-harness
+        run: |
+          npm install --ignore-scripts
+          npm run build
+
+      - name: Install
+        working-directory: robot-log-analyzer
+        run: npm install
+
+      - name: Release
+        working-directory: robot-log-analyzer
+        env:
+          # the read-only token built into the app (Settings → Secrets and variables → Actions)
+          MAIN_VITE_UPDATE_TOKEN: ${{ secrets.MAIN_VITE_UPDATE_TOKEN }}
+          # publishes the release: this workflow's own token, with contents: write
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run release

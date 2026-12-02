@@ -114,6 +114,7 @@ npm install
 npm run dev          # development, hot reload
 npm run build:win    # Windows installer in dist/
 npm run build:mac    # macOS dmg in dist/
+npm run release      # Windows installer, published for installed copies to update to (see Updates)
 ```
 
 Use a separate profile (settings, skill, analyses) for testing:
@@ -121,6 +122,48 @@ Use a separate profile (settings, skill, analyses) for testing:
 ```powershell
 $env:RLA_USER_DATA = "C:\tmp\rla-test"; npm run dev
 ```
+
+## Updates
+
+The installed app updates itself from this repository's GitHub releases. It checks when it
+starts and every 4 hours, downloads a newer version in the background, then offers **Restart now**
+(saying which running analyses and jobs that would stop) or installs it when the app closes.
+**Settings → Updates** shows the version, where the update stands, **Check now**, and why a check
+failed. The repository is private, so the app reads the releases with a token built into it
+(`src/main/updater.ts`); development builds do not update themselves.
+
+**The update token**: a fine-grained token that can only read this repository, so anyone who has
+the app can read the code with it, and nothing more. Make it once:
+
+1. GitHub → Settings → Developer settings → Fine-grained tokens → **Generate new token**.
+2. Repository access: **Only select repositories** → `robot-log-analyzer`. Permissions: **Contents:
+   Read-only** (Metadata: Read-only comes with it). Expiration: the longest you are allowed.
+3. Store it where releases are built: for GitHub Actions, as the repository secret
+   `MAIN_VITE_UPDATE_TOKEN` (repository Settings → Secrets and variables → Actions); on your own
+   computer, in `.env` at the repository root (git ignores `.env`, and it is not packaged):
+
+   ```
+   MAIN_VITE_UPDATE_TOKEN=github_pat_...
+   ```
+
+Each copy keeps the token it was built with: once it expires, those copies stop updating and need
+the next version installed by hand. So before it expires, make a new token, store it as above and
+publish a release: the copies that update to it get the new token.
+
+**Publishing a release**:
+
+1. Raise `version` in `package.json` (`1.0.0` → `1.0.1`), commit, and push `master`.
+2. On GitHub: **Actions → Release → Run workflow** on `master` (or `gh workflow run release.yml`).
+   It builds on a Windows runner with `agent-harness`'s `main` from GitHub, which the app always
+   works with, checked out beside this repository as `file:../agent-harness` expects, and publishes
+   with the workflow's own token.
+   Or on your computer: `npm run release`, which builds with your `../agent-harness` and publishes
+   with `GH_TOKEN` if set, else the GitHub CLI's sign-in (`gh auth login`).
+
+It first refuses what would publish a broken release: no update token, a classic or wrong token, one
+with under 30 days left, a version not above the latest release's, uncommitted changes, or `master`
+not pushed (GitHub tags the release on its `master`). Then it builds the installer and publishes it
+as release `v<version>`.
 
 ## How an analysis runs
 
@@ -408,10 +451,13 @@ src/main/        Electron main process
   skillVersion.ts SKILL.md frontmatter: reading and bumping metadata.version
   settings.ts    settings (an empty CLI path means the installed one is found)
   translate.ts   one-shot report translation with the analysis' agent, cached per language
+  updater.ts     the app's own updates, from this repository's GitHub releases (electron-updater)
   vos.ts         VOS client: login, pinned certificate, robot matching, Error History cache
   picks.ts       Quicktron Picks: dashboard server client, snapshot cache, source switch
   central.ts     Quicktron Central Control: completed orders per day/hour as Picks data
   ipc.ts         IPC handlers
 src/preload/     exposes window.api
 src/renderer/    React UI (pages/, components/, lib/)
+scripts/release.mjs  npm run release: checks, builds and publishes a release (see Updates)
+.github/workflows/release.yml  the Release workflow: npm run release on a Windows runner
 ```

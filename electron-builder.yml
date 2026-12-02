@@ -9,6 +9,7 @@ files:
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - '!scripts/**'
   # Claude Code's instructions for this repo, a developer's own among them: not part of the app.
   - '!{CLAUDE.md,CLAUDE.local.md,.claude/**}'
   # The Agent SDK's platform packages each hold a copy of Claude Code (~370 MB): the app asks the
@@ -39,6 +40,11 @@ mac:
 dmg:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
+# The installed app updates itself from this repository's GitHub releases (src/main/updater.ts, with
+# its own read-only token); `npm run release` publishes one. Published at once, not as a draft:
+# installed copies do not see drafts.
 publish:
-  provider: generic
-  url: https://example.com/auto-updates
+  provider: github
+  owner: yudonglin
+  repo: robot-log-analyzer
+  releaseType: release

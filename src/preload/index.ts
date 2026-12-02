@@ -21,6 +21,9 @@ const api: RlaApi = {
   confirm: (message, detail, okLabel) => inv('dialog:confirm', message, detail, okLabel),
   openPath: (p) => inv('shell:openPath', p),
   showItem: (p) => inv('shell:showItem', p),
+  updateStatus: () => inv('update:status'),
+  checkForUpdates: () => inv('update:check'),
+  installUpdate: () => inv('update:install'),
 
   getLibrary: () => inv('library:get'),
   rescan: () => inv('library:rescan'),

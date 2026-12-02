@@ -37,6 +37,7 @@ import * as translate from './translate'
 import * as vos from './vos'
 import * as picks from './picks'
 import * as timeZoneCheck from './timeZoneCheck'
+import * as updater from './updater'
 
 function win(): BrowserWindow | undefined {
   return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -110,6 +111,11 @@ export function registerIpc(): void {
     await shell.openPath(p)
   })
   h('shell:showItem', (_e, p: string) => shell.showItemInFolder(p))
+
+  // ---- the app's own updates
+  h('update:status', () => updater.getUpdateStatus())
+  h('update:check', () => updater.checkForUpdates())
+  h('update:install', () => updater.installUpdate())
 
   // ---- library
   h('library:get', () => library.getLibrary())

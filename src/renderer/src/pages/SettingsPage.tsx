@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { MapPin, Pencil, RefreshCw, Save, Search, XCircle } from 'lucide-react'
+import { Download, MapPin, Pencil, RefreshCw, Save, Search, XCircle } from 'lucide-react'
 import {
   agyModelChoices,
   agyRoleName,
@@ -19,7 +19,7 @@ import {
 import { ReportLanguageSelect } from '../components/ReportLanguageSelect'
 import { Button, Field, SegmentedControl, SettingsCard, Toggle } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
-import { api, useAgentModels, useSettings } from '../lib/hooks'
+import { api, useAgentModels, useSettings, useUpdateStatus } from '../lib/hooks'
 import { claudeChoices, effortRequired, effortsFor } from '../lib/constants'
 import { useNav } from '../lib/nav'
 
@@ -534,6 +534,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
             </div>
           </SettingsCard>
 
+          <UpdatesCard />
+
           <SettingsCard title="Advanced">
             <div className="flex items-center justify-between gap-4 p-4">
               <div className="min-w-0 flex-1">
@@ -557,6 +559,73 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
 }
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+/** The app's version and its own update: where it stands, Check now, Restart to update. */
+function UpdatesCard(): React.JSX.Element | null {
+  const u = useUpdateStatus()
+  if (!u) return null
+  const checked = u.checkedAt
+    ? ` · checked ${new Date(u.checkedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`
+    : ''
+  const line = ((): string => {
+    switch (u.state) {
+      case 'off':
+        return u.detail ?? 'This copy does not update itself.'
+      case 'idle':
+        return 'Not checked yet.'
+      case 'checking':
+        return 'Checking for updates…'
+      case 'current':
+        return `Up to date${checked}`
+      case 'downloading':
+        return `Downloading ${u.newVersion}… ${u.percent ?? 0}%`
+      case 'ready':
+        return `${u.newVersion} is downloaded: it installs when you close the app, or now with Restart to update.`
+      case 'error':
+        return `Could not update: ${u.detail}${checked}`
+    }
+  })()
+  return (
+    <SettingsCard title="Updates">
+      <div className="flex items-center justify-between gap-4 p-4">
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px] font-medium text-gray-900">
+            Robot Log Analyzer {u.version}
+          </div>
+          <div
+            className={cx(
+              'mt-0.5 text-[11.5px]',
+              u.state === 'error' ? 'text-amber-700' : 'text-gray-500'
+            )}
+          >
+            {line}
+          </div>
+        </div>
+        {u.state === 'ready' ? (
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<Download size={13} />}
+            onClick={() => void api.installUpdate()}
+          >
+            Restart to update
+          </Button>
+        ) : (
+          u.state !== 'off' && (
+            <Button
+              size="sm"
+              icon={<RefreshCw size={13} />}
+              disabled={u.state === 'checking' || u.state === 'downloading'}
+              onClick={() => void api.checkForUpdates()}
+            >
+              Check now
+            </Button>
+          )
+        )}
+      </div>
+    </SettingsCard>
+  )
+}
 
 /** "Off", "Every 30 seconds", "Every minute", "Every 5 minutes"… */
 function refreshLabel(seconds: number): string {
