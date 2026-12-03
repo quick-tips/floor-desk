@@ -176,6 +176,12 @@ export interface PhoneCameraFrame {
   jpeg?: string
 }
 
+/** A robot's path map and floor QR codes (/walle/path.json and optional /walle/map.json). */
+export interface PhonePathMap {
+  path: unknown
+  map: unknown | null
+}
+
 /** The methods the phone can call: name → [params, result]. */
 export interface PhoneMethods {
   hello: [Record<string, never>, PhoneHello]
@@ -200,6 +206,8 @@ export interface PhoneMethods {
   'robot.drive': [{ sid: string; vel: number; omega: number; fast?: boolean }, PhoneRobotState]
   'robot.stop': [{ sid: string }, PhoneRobotState]
   'robot.close': [{ sid: string }, null]
+  /** A robot's path map and floor QR codes, through VOS's proxy (/walle/path.json & map.json). */
+  'robot.pathMap': [PhoneRobotRef, PhonePathMap]
   /** A robot's IPU cameras, as VOS's IPU page lists them (through VOS's proxy to its agent). */
   'camera.list': [PhoneRobotRef, PhoneCamera[]]
   /**

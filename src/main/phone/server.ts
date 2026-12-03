@@ -159,7 +159,7 @@ async function apply(): Promise<void> {
       else res.end()
     })
   })
-  srv.requestTimeout = 30e3
+  srv.requestTimeout = 75e3
   server = srv
   await new Promise<void>((resolve) => {
     srv.once('error', (e: NodeJS.ErrnoException) => {

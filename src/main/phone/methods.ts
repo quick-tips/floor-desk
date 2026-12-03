@@ -42,6 +42,7 @@ const schemas = {
   }),
   'robot.stop': z.object({ sid }),
   'robot.close': z.object({ sid }),
+  'robot.pathMap': z.object({ locationId, ip }),
   'camera.list': z.object({ locationId, ip }),
   'camera.open': z.object({ locationId, ip, camera }),
   'camera.frame': z.object({ cid, after: z.number().int().min(0) }),
@@ -111,6 +112,7 @@ const handlers: Handlers = {
     robots.closeSession(device, p.sid)
     return null
   },
+  'robot.pathMap': async (p) => vos.getPathMap(p.locationId, p.ip),
   'camera.list': async (p) => listCameras(p.locationId, p.ip),
   'camera.open': async (p, device) => openCamera(device, p.locationId, p.ip, p.camera),
   'camera.frame': async (p, device) => cameraFrame(device, p.cid, p.after),

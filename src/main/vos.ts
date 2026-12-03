@@ -197,10 +197,11 @@ async function post(
   path: string,
   body: unknown,
   token?: string,
-  method: 'GET' | 'POST' = 'POST'
+  method: 'GET' | 'POST' = 'POST',
+  timeoutMs = TIMEOUT_MS
 ): Promise<unknown> {
-  const signal = AbortSignal.timeout(TIMEOUT_MS)
-  const res = await request(c, path, body, token, signal, TIMEOUT_MS, method)
+  const signal = AbortSignal.timeout(timeoutMs)
+  const res = await request(c, path, body, token, signal, timeoutMs, method)
   const text = await res.text()
   try {
     return JSON.parse(text)
@@ -887,15 +888,40 @@ export async function socketTarget(
 export const AGENT_PORT = '8080'
 
 /**
+ * GET a path of a robot's port 8080 through VOS's proxy (/proxy/agvproxy<path>?ip=<robot>&port=8080):
+ * the robot's own answer, not VOS's {success, data}.
+ */
+export async function robotGet(
+  locationId: string,
+  ip: string,
+  path: string,
+  timeoutMs = TIMEOUT_MS
+): Promise<unknown> {
+  const c = connOrThrow(await getSettings(), locationId)
+  return authed(c, (t) =>
+    post(c, `/proxy/agvproxy${path}`, { ip, port: AGENT_PORT }, t, 'GET', timeoutMs)
+  )
+}
+
+/**
  * GET a path of a robot's agent through VOS's proxy, as VOS's IPU tool does
  * (/proxy/agvproxy/agent<path>?ip=<robot>&port=8080): the agent's own answer, not VOS's
  * {success, data}.
  */
 export async function agentGet(locationId: string, ip: string, path: string): Promise<unknown> {
-  const c = connOrThrow(await getSettings(), locationId)
-  return authed(c, (t) =>
-    post(c, `/proxy/agvproxy/agent${path}`, { ip, port: AGENT_PORT }, t, 'GET')
-  )
+  return robotGet(locationId, ip, `/agent${path}`)
+}
+
+/** A robot's path map and optional floor QR codes, as VOS's Standalone Tool 9.0 fetches them. */
+export async function getPathMap(
+  locationId: string,
+  ip: string
+): Promise<{ path: unknown; map: unknown | null }> {
+  const [path, map] = await Promise.all([
+    robotGet(locationId, ip, '/walle/path.json', 60e3),
+    robotGet(locationId, ip, '/walle/map.json', 60e3).catch(() => null)
+  ])
+  return { path, map }
 }
 
 /** Every robot VOS lists at a location (up to FLEET_INFO_MAX_PAGES pages). */
