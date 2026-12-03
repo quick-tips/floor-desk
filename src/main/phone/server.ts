@@ -16,6 +16,7 @@ import { broadcast, mainEvents } from '../util'
 import { createPending, keyOf, listDevices, markSeen, removeDevice } from './devices'
 import { open, seal } from './envelope'
 import { dispatch } from './methods'
+import { closeAllCameras } from './camera'
 import { closeAll } from './robotLink'
 
 const MAX_BODY = 256 * 1024
@@ -121,6 +122,7 @@ setInterval(() => {
 
 function stop(): Promise<void> {
   closeAll()
+  closeAllCameras()
   const s = server
   server = null
   listening = { port: 0, ok: false, error: undefined }
@@ -225,9 +227,10 @@ export async function pairPhone(): Promise<{ deviceId: string; code: string }> {
   return { deviceId: device.id, code: `rlaphone://pair?${q}` }
 }
 
-/** Forgets a phone (or a pairing code nobody used) and ends its robot sessions. */
+/** Forgets a phone (or a pairing code nobody used) and ends its robot sessions and cameras. */
 export async function forgetPhone(id: string): Promise<void> {
   closeAll(id)
+  closeAllCameras(id)
   await removeDevice(id)
 }
 

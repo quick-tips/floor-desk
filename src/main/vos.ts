@@ -47,6 +47,7 @@ import {
   wallMsOf,
   wallToMs
 } from '../shared/vos'
+import type { PhoneVosLogin } from '../shared/phone'
 import { getDump, onNewDumps, runJob } from './library'
 import { DEFAULT_LOCATION_ID, getSettings, resolveLocation } from './settings'
 import { broadcast, exists, nowIso, paths, readJson, writeJson } from './util'
@@ -446,6 +447,32 @@ function totalOf(b: Rec): number | null {
 }
 
 // ---------------------------------------------------------------- settings page
+
+/**
+ * Every location's VOS login, for a paired phone to sign in to VOS by itself (the phone link's
+ * vos.logins, sent sealed under that phone's key): server, user, password, the trusted certificate
+ * and the VOS app version this app signs in as.
+ */
+export async function loginsForPhone(): Promise<PhoneVosLogin[]> {
+  const s = await getSettings()
+  const clientVersion = await vosClientVersion()
+  const out: PhoneVosLogin[] = []
+  for (const loc of s.locations) {
+    const server = normalizeServer(loc.vosServer)
+    if (!server) continue
+    out.push({
+      locationId: loc.id,
+      name: loc.name,
+      server,
+      protocol: loc.vosProtocol === 'http' ? 'http' : 'https',
+      user: loc.vosUser.trim(),
+      password: (await readPassword(loc.id)) ?? '',
+      fingerprint: loc.vosCertFingerprint,
+      clientVersion
+    })
+  }
+  return out
+}
 
 export async function getStatus(locationId?: string): Promise<VosStatus> {
   const s = await getSettings()
@@ -854,6 +881,21 @@ export async function socketTarget(
     port,
     fingerprint: c.fingerprint
   }
+}
+
+/** The port of a robot's agent, which VOS's proxy reaches for its IPU tools. */
+export const AGENT_PORT = '8080'
+
+/**
+ * GET a path of a robot's agent through VOS's proxy, as VOS's IPU tool does
+ * (/proxy/agvproxy/agent<path>?ip=<robot>&port=8080): the agent's own answer, not VOS's
+ * {success, data}.
+ */
+export async function agentGet(locationId: string, ip: string, path: string): Promise<unknown> {
+  const c = connOrThrow(await getSettings(), locationId)
+  return authed(c, (t) =>
+    post(c, `/proxy/agvproxy/agent${path}`, { ip, port: AGENT_PORT }, t, 'GET')
+  )
 }
 
 /** Every robot VOS lists at a location (up to FLEET_INFO_MAX_PAGES pages). */

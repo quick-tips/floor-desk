@@ -421,6 +421,18 @@ phone ──(Wi-Fi or Tailscale, sealed requests)──> this app ──(VOS log
   offers, ±5–15 min around the incident (now or up to an hour ago, on this computer's clock), the
   question and message built by `src/shared/templates.ts` like the window's, the default agent or
   the one chosen. The phone follows the download and opens the analysis, its findings and report.
+- **Robot cameras:** the robot's IPU camera picture for the phone's IPU and Drive tabs, as VOS's
+  IPU debug page (and the Standalone Tool's IPU Image) gets it, for a phone that can't reach VOS
+  itself (Expo Go, or off the site network): `camera.list` asks the robot's agent through VOS's
+  proxy (`/proxy/agvproxy/agent/ui/camera`), `camera.open` opens VOS's `/agent/ui/ws` WebSocket
+  here with the trusted certificate and keeps the newest JPEG frame (10 a second), and
+  `camera.frame` hands it to the phone, waiting up to a second for a new one
+  (`src/main/phone/camera.ts`). A stream the phone stops asking about for 10 s is closed.
+- **VOS logins for the phone:** `vos.logins` gives a paired phone every location's VOS login
+  (server, user, password, trusted certificate, and the VOS app version installed here), so it can
+  sign in to VOS by itself, as FloorPilot's own VOS sites. FloorPilot asks for them when it pairs,
+  and from its Settings. The password leaves this computer only sealed under that phone's key;
+  the phone keeps it in its secure storage. Forget the phone here to stop it asking again.
 - Not on the phone yet: the Standalone Tool's map view, script module, voice settings, disk
   cleanup and tickets.
 

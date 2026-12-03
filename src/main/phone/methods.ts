@@ -9,15 +9,22 @@ import { ALL_LOCATIONS, type AnalysisMeta } from '../../shared/types'
 import { getMeta, listAnalyses, readReport } from '../agent'
 import { getSettings } from '../settings'
 import * as vos from '../vos'
+import { cameraFrame, closeCamera, listCameras, openCamera, showCamera } from './camera'
 import { listJobs, startAnalyze } from './jobs'
 import * as robots from './robotLink'
 
 const sid = z.string().min(1).max(40)
 const locationId = z.string().min(1).max(80)
 const ip = z.string().min(7).max(45)
+const cid = z.string().min(1).max(40)
+const camera = z.object({
+  src: z.enum(['ipu', 'qrlocation']),
+  type: z.number().int().min(1).max(3)
+})
 
 const schemas = {
   hello: z.object({}),
+  'vos.logins': z.object({}),
   robots: z.object({ locationId }),
   'robot.open': z.object({ locationId, ip }),
   'robot.state': z.object({ sid }),
@@ -35,6 +42,11 @@ const schemas = {
   }),
   'robot.stop': z.object({ sid }),
   'robot.close': z.object({ sid }),
+  'camera.list': z.object({ locationId, ip }),
+  'camera.open': z.object({ locationId, ip, camera }),
+  'camera.frame': z.object({ cid, after: z.number().int().min(0) }),
+  'camera.show': z.object({ cid, camera }),
+  'camera.close': z.object({ cid }),
   analyze: z.object({
     locationId,
     ip,
@@ -87,6 +99,7 @@ const handlers: Handlers = {
       defaultAgent: s.agent
     }
   },
+  'vos.logins': async () => vos.loginsForPhone(),
   robots: async (p) => vos.listAllRobots(p.locationId),
   'robot.open': async (p, device) => robots.openSession(device, p.locationId, p.ip),
   'robot.state': async (p, device) => robots.sessionState(device, p.sid),
@@ -96,6 +109,14 @@ const handlers: Handlers = {
   'robot.stop': async (p, device) => robots.stop(device, p.sid),
   'robot.close': async (p, device) => {
     robots.closeSession(device, p.sid)
+    return null
+  },
+  'camera.list': async (p) => listCameras(p.locationId, p.ip),
+  'camera.open': async (p, device) => openCamera(device, p.locationId, p.ip, p.camera),
+  'camera.frame': async (p, device) => cameraFrame(device, p.cid, p.after),
+  'camera.show': async (p, device) => showCamera(device, p.cid, p.camera),
+  'camera.close': async (p, device) => {
+    closeCamera(device, p.cid)
     return null
   },
   analyze: async (p) => startAnalyze(p),

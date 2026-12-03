@@ -51,7 +51,7 @@ export function PhoneLinkCard(): React.JSX.Element | null {
   return (
     <SettingsCard
       title="Phone link"
-      description="FloorPilot (the companion phone app) works the robots through this computer's VOS login (status, commands, remote control) and starts Download & analyze here, so the report is ready when you are back."
+      description="FloorPilot (the companion phone app) works the robots through this computer's VOS login (status, commands, remote control) and starts Download & analyze here, so the report is ready when you are back. A paired phone can also copy the locations' VOS logins, passwords included, to sign in to VOS by itself."
     >
       <div className="flex items-center justify-between gap-4 p-4">
         <div className="min-w-0 flex-1">

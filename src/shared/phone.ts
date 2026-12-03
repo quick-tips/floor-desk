@@ -133,9 +133,54 @@ export interface PhoneHello {
   defaultAgent: AgentKind
 }
 
+/**
+ * A location's VOS login, for the phone to sign in to VOS by itself (FloorPilot → Settings →
+ * VOS sites on this phone). Only locations with a VOS server.
+ */
+export interface PhoneVosLogin {
+  locationId: string
+  name: string
+  /** host:port */
+  server: string
+  protocol: 'https' | 'http'
+  user: string
+  /** '' when none is saved here. */
+  password: string
+  /** The certificate trusted in Locations, "sha256/<base64>"; '' = none. */
+  fingerprint: string
+  /** The version of the VOS app installed here, which this app signs in as; '' = not found. */
+  clientVersion: string
+}
+
+/**
+ * One of a robot's IPU cameras: src "ipu" (1 down, 2 up, 3 up with the rack lifted) or
+ * "qrlocation" (1 left, 2 right, 3 long), as VOS's IPU page names them.
+ */
+export interface PhoneCamera {
+  src: 'ipu' | 'qrlocation'
+  type: number
+}
+
+/** A robot camera stream kept on the computer for the phone, and its newest frame. */
+export interface PhoneCameraFrame {
+  cid: string
+  /** connecting (again, after `error`), open, or failed for good (VOS's certificate changed). */
+  state: 'connecting' | 'open' | 'failed'
+  error?: string
+  /** Why the robot didn't switch to the camera chosen (it may show another). */
+  note?: string
+  /** The newest frame's number (0 = none yet), and when it came (epoch ms, the computer's clock). */
+  seq: number
+  at: number
+  /** That frame, JPEG as base64, when it is newer than the phone's `after`. */
+  jpeg?: string
+}
+
 /** The methods the phone can call: name → [params, result]. */
 export interface PhoneMethods {
   hello: [Record<string, never>, PhoneHello]
+  /** Every location's VOS login, password included, so the phone can reach VOS without this app. */
+  'vos.logins': [Record<string, never>, PhoneVosLogin[]]
   robots: [{ locationId: string }, VosRobot[]]
   'robot.open': [PhoneRobotRef, PhoneRobotState]
   'robot.state': [{ sid: string }, PhoneRobotState]
@@ -155,6 +200,18 @@ export interface PhoneMethods {
   'robot.drive': [{ sid: string; vel: number; omega: number; fast?: boolean }, PhoneRobotState]
   'robot.stop': [{ sid: string }, PhoneRobotState]
   'robot.close': [{ sid: string }, null]
+  /** A robot's IPU cameras, as VOS's IPU page lists them (through VOS's proxy to its agent). */
+  'camera.list': [PhoneRobotRef, PhoneCamera[]]
+  /**
+   * Starts a robot's camera picture on the computer (VOS's IPU WebSocket, 10 frames a second), one
+   * per phone and robot; it closes 10 s after the phone stops asking for frames.
+   */
+  'camera.open': [PhoneRobotRef & { camera: PhoneCamera }, PhoneCameraFrame]
+  /** The newest frame after `after`: as soon as there is one, or after about a second without. */
+  'camera.frame': [{ cid: string; after: number }, PhoneCameraFrame]
+  /** Shows another of the robot's cameras on the same stream. */
+  'camera.show': [{ cid: string; camera: PhoneCamera }, PhoneCameraFrame]
+  'camera.close': [{ cid: string }, null]
   analyze: [PhoneAnalyzeInput, PhoneJob]
   jobs: [Record<string, never>, PhoneJob[]]
   analyses: [{ locationId?: string; limit?: number }, PhoneAnalysisSummary[]]

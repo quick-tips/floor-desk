@@ -233,8 +233,18 @@ function robotParams(params: Rec, language = 'en-us'): Rec {
   return { ...params, timestamp: Date.now(), language }
 }
 
-async function connect(s: Session): Promise<void> {
-  let target = await vos.socketTarget(s.locationId, '/ws/interface', { source: 'qs', no: s.ip })
+/**
+ * Opens a WebSocket to a location's VOS (`path` with `query` and a login token), trusting exactly
+ * the certificate trusted for it in Locations; signs in again once when VOS refuses the token.
+ * `what` names the connection in errors.
+ */
+export async function openVosSocket(
+  locationId: string,
+  path: string,
+  query: Record<string, string>,
+  what = 'robot connection'
+): Promise<WebSocket> {
+  let target = await vos.socketTarget(locationId, path, query)
   for (let attempt = 0; ; attempt++) {
     const fingerprint = target.fingerprint
     const agent = target.secure
@@ -250,7 +260,7 @@ async function connect(s: Session): Promise<void> {
         })
       : undefined
     const ws = new WebSocket(target.url, { handshakeTimeout: CONNECT_TIMEOUT_MS, agent })
-    // an 'error' nobody listens to would take the app down; the session reports errors itself
+    // an 'error' nobody listens to would take the app down; callers report errors themselves
     ws.on('error', () => undefined)
     const result = await new Promise<'open' | 'unauthorized' | Error>((resolve) => {
       ws.once('open', () => resolve('open'))
@@ -258,29 +268,23 @@ async function connect(s: Session): Promise<void> {
         resolve(
           res.statusCode === 401 || res.statusCode === 403
             ? 'unauthorized'
-            : new Error(`VOS refused the robot connection (HTTP ${res.statusCode})`)
+            : new Error(`VOS refused the ${what} (HTTP ${res.statusCode})`)
         )
       )
       ws.once('error', (e) => resolve(e))
     })
-    if (result === 'open') {
-      s.ws = ws
-      return
-    }
+    if (result === 'open') return ws
     ws.terminate()
     if (result === 'unauthorized' && attempt === 0) {
-      target = await vos.socketTarget(
-        s.locationId,
-        '/ws/interface',
-        { source: 'qs', no: s.ip },
-        true
-      )
+      target = await vos.socketTarget(locationId, path, query, true)
       continue
     }
-    throw result === 'unauthorized'
-      ? new Error('VOS refused the login for the robot connection')
-      : result
+    throw result === 'unauthorized' ? new Error(`VOS refused the login for the ${what}`) : result
   }
+}
+
+async function connect(s: Session): Promise<void> {
+  s.ws = await openVosSocket(s.locationId, '/ws/interface', { source: 'qs', no: s.ip })
 }
 
 /** Opens (or reuses) this phone's session with a robot. */
