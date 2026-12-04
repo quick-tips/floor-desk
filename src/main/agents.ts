@@ -1,5 +1,5 @@
 // The agent CLIs on this computer (Claude Code and agy): where each is, its version, sign-in, usage and
-// models, through @dawnlit/agent-harness, which Patchbay shares.
+// models, through @dawnlit/agent-harness, which LitPath shares.
 
 import { type AgentHarness, createAgentHarness } from "@dawnlit/agent-harness";
 import { cachedSettings, getSettings } from "./settings";

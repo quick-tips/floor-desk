@@ -2,7 +2,7 @@
 //
 // `agy --print= --input-format stream-json --output-format stream-json` reads the user message as
 // one NDJSON line on stdin and prints its steps as stream-json, which agent-harness's
-// agyStreamReader reads (as Patchbay's does). The converter below turns its events into the
+// agyStreamReader reads (as LitPath's does). The converter below turns its events into the
 // Claude Code stream-json shapes the app already stores and renders (system/init, assistant
 // text + tool_use, user tool_result, result, stream_event).
 
