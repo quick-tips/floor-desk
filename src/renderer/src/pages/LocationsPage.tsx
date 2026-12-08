@@ -60,7 +60,9 @@ function blankLocation(): Location {
     picksServer: '',
     centralServer: '',
     picksDaysOff: [...DEFAULT_PICKS_DAYS_OFF],
-    timeZone: '',
+    // Most sites are set up from where they are, so start from this computer's time zone. Change it
+    // for a remote site; saved locations are never touched.
+    timeZone: HERE && isTimeZone(HERE) ? HERE : '',
     notes: ''
   }
 }
