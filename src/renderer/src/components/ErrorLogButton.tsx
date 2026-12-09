@@ -108,7 +108,11 @@ export default function ErrorLogButton({
         </span>
         <button
           className={cx(btn, 'text-brand-600 hover:bg-brand-500/[0.09]')}
-          title={`Show ${s.file} in its folder`}
+          title={
+            s.added
+              ? 'Show the error log in its folder (the backup folder, if Settings move archives there once extracted)'
+              : `Show ${s.file} in its folder`
+          }
           onClick={act(() => void api.showItem(s.file))}
         >
           <FolderOpen size={12} />

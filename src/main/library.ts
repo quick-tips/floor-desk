@@ -649,6 +649,18 @@ export function archiveBackupDir(settings: Settings): string {
 
 /** Archives are moved one at a time, so two of one name never take the same name in the backup folder. */
 let backupQueue: Promise<unknown> = Promise.resolve()
+/**
+ * Archives moved to the backup folder since the app started: path before (lower-case) -> after. The
+ * download buttons that hold a path before (they don't outlive the app either) show it there.
+ */
+const movedArchives = new Map<string, string>()
+
+/** Where a file is now: an archive moved to the backup folder is there, anything else is at `p`. */
+export async function whereNow(p: string): Promise<string> {
+  if (await exists(p)) return p
+  const to = movedArchives.get(p.toLowerCase())
+  return to && (await exists(to)) ? to : p
+}
 
 /**
  * With Settings → back up imported archives on, moves an archive just extracted into `dest` to the
@@ -677,6 +689,7 @@ function backUpArchive(archive: string, dest: string, job: Job): Promise<string>
       l.extracted[key] = dest
       for (const d of Object.values(l.dumps)) if (d.archivePath === from) d.archivePath = key
       await save()
+      movedArchives.set(from, to)
       broadcast('library:changed')
       job.outputPath = to
       return to

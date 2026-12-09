@@ -112,7 +112,8 @@ export function registerIpc(): void {
   h('shell:openPath', async (_e, p: string) => {
     await shell.openPath(p)
   })
-  h('shell:showItem', (_e, p: string) => shell.showItemInFolder(p))
+  // a downloaded archive may have been moved to the backup folder since (Settings)
+  h('shell:showItem', async (_e, p: string) => shell.showItemInFolder(await library.whereNow(p)))
 
   // ---- the app's own updates
   h('update:status', () => updater.getUpdateStatus())
