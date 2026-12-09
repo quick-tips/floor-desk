@@ -64,6 +64,12 @@ const api: RlaApi = {
   picksGet: (locationId) => inv('picks:get', locationId),
   picksTest: (source, server) => inv('picks:test', source, server),
 
+  wesDbStatus: (locationId) => inv('wesDb:status', locationId),
+  wesDbSetPassword: (locationId, password) => inv('wesDb:setPassword', locationId, password),
+  wesDbTest: (input) => inv('wesDb:test', input),
+  wesReport: (query) => inv('wesDb:report', query),
+  wesExport: (fileName, csv) => inv('wesDb:export', fileName, csv),
+
   getRobotTypes: () => inv('robotTypes:get'),
   saveRobotType: (t) => inv('robotTypes:save', t),
   deleteRobotType: (id) => inv('robotTypes:delete', id),

@@ -16,7 +16,9 @@ import {
   type VosErrorRangeQuery,
   type VosEventQuery,
   type VosLogTarget,
-  type VosRobotLogRequest
+  type VosRobotLogRequest,
+  type WesDbConnectionInput,
+  type WesReportQuery
 } from '../shared/types'
 import * as agent from './agent'
 import * as dumpExport from './dumpExport'
@@ -40,6 +42,7 @@ import * as phone from './phone/server'
 import * as picks from './picks'
 import * as timeZoneCheck from './timeZoneCheck'
 import * as updater from './updater'
+import * as wesDb from './wesDb'
 
 function win(): BrowserWindow | undefined {
   return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -64,6 +67,7 @@ export function registerIpc(): void {
     const { settings, fallbackId } = await deleteLocation(id)
     await vos.deletePassword(id)
     await picks.deleteCache(id)
+    await wesDb.setWesDbPassword(id, '')
     await agent.reassignLocation(id, fallbackId)
     await library.reassignLocation(id, fallbackId)
     return settings
@@ -192,6 +196,27 @@ export function registerIpc(): void {
   // ---- Quicktron Picks
   h('picks:get', (_e, locationId?: string) => picks.getPicks(locationId))
   h('picks:test', (_e, source: PicksSource, server: string) => picks.testPicks(source, server))
+
+  // ---- WES reports (MySQL)
+  h('wesDb:status', (_e, locationId?: string) => wesDb.getWesDbStatus(locationId))
+  h('wesDb:setPassword', (_e, locationId: string, password: string) =>
+    wesDb.setWesDbPassword(locationId, password)
+  )
+  h('wesDb:test', (_e, input: WesDbConnectionInput) => wesDb.testWesDb(input))
+  h('wesDb:report', (_e, q: WesReportQuery) => wesDb.runWesReport(q))
+  h('wesDb:export', async (_e, fileName: string, csv: string) => {
+    const w = win()
+    const opts = {
+      title: 'Export WES report',
+      defaultPath: join(app.getPath('downloads'), String(fileName).replace(/[<>:"/\\|?*]/g, '_')),
+      filters: [{ name: 'CSV (opens in Excel)', extensions: ['csv'] }]
+    }
+    const r = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts)
+    if (r.canceled || !r.filePath) return null
+    // the byte order mark makes Excel read the file as UTF-8
+    await fsp.writeFile(r.filePath, `\uFEFF${String(csv)}`, 'utf8')
+    return r.filePath
+  })
 
   // ---- robot types
   h('robotTypes:get', () => robotTypes.getRobotTypes())

@@ -3,6 +3,7 @@ import {
   BarChart3,
   Bot,
   Clock3,
+  Database,
   FolderTree,
   History,
   MapPin,
@@ -26,6 +27,7 @@ import NewAnalysisModal from "./pages/NewAnalysisModal";
 import VosErrorsPage from "./pages/VosErrorsPage";
 import PicksPage from "./pages/PicksPage";
 import TimeZonesPage from "./pages/TimeZonesPage";
+import WesReportsPage from "./pages/WesReportsPage";
 
 /** A sidebar entry: a page, or (with `tool`) one of the Tools pages. */
 type NavItem = { page: Route['page']; label: string; icon: React.ReactNode; tool?: ToolId }
@@ -37,6 +39,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { page: 'logs', label: 'Log dumps', icon: <FolderTree size={16} strokeWidth={1.85} /> },
       { page: 'vos', label: 'VOS errors', icon: <History size={16} strokeWidth={1.85} /> },
       { page: 'picks', label: 'Quicktron picks', icon: <BarChart3 size={16} strokeWidth={1.85} /> },
+      { page: 'wes', label: 'WES reports', icon: <Database size={16} strokeWidth={1.85} /> },
       { page: 'analyses', label: 'Analyses', icon: <ScrollText size={16} strokeWidth={1.85} /> }
     ]
   },
@@ -170,6 +173,7 @@ function App(): React.JSX.Element {
               />
             )}
             {route.page === 'picks' && <PicksPage key={activeLocId} />}
+            {route.page === 'wes' && <WesReportsPage key={activeLocId} />}
             {route.page === 'analyses' && <AnalysesPage analysisId={route.analysisId} />}
             {route.page === 'skill' && <SkillPage />}
             {route.page === 'robots' && (

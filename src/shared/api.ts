@@ -39,7 +39,12 @@ import type {
   VosRobotLogRequest,
   VosRobotLogResult,
   VosStatus,
-  VosTestResult
+  VosTestResult,
+  WesDbConnectionInput,
+  WesDbStatus,
+  WesDbTestResult,
+  WesReportQuery,
+  WesReportResult
 } from "./types";
 import type { PhoneLinkStatus } from "./phone";
 
@@ -201,6 +206,21 @@ export interface RlaApi {
 
   /** Checks an address for a Picks source without saving it. */
   picksTest(source: PicksSource, server: string): Promise<PicksTestResult>
+
+  // WES reports (the location's WES MySQL database)
+  wesDbStatus(locationId?: string): Promise<WesDbStatus>
+
+  /** Saves a location's database password encrypted; '' removes it. */
+  wesDbSetPassword(locationId: string, password: string): Promise<void>
+
+  /** Logs in with settings not saved yet and checks the tables the reports read. */
+  wesDbTest(input: WesDbConnectionInput): Promise<WesDbTestResult>
+
+  /** Runs a report over whole days (read-only); the same one asked again meanwhile shares the run. */
+  wesReport(query: WesReportQuery): Promise<WesReportResult>
+
+  /** Asks where to save (in Downloads first) and writes a report's CSV; null if cancelled. */
+  wesExport(fileName: string, csv: string): Promise<string | null>
 
   // robot types
   getRobotTypes(): Promise<RobotType[]>

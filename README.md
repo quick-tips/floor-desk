@@ -100,6 +100,8 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
   robot's Error History around the collection time. Errors are fetched automatically for new dumps;
   select some to start an analysis about them. The errors close to the collection are also given to
   every analysis of that dump.
+- **WES reports:** picking per day and per station, read from the location's WES MySQL database
+  (set it up in **Locations**). See [WES reports](#wes-reports).
 - **Phone link:** pairs with [FloorPilot](https://github.com/yudonglin/floor-pilot) (the companion
   phone app) to run VOS's Standalone Tool 9.0 workflows on the phone through this app's VOS login:
   a robot's live status and errors, its own commands, online / offline, remote control, and
@@ -464,6 +466,34 @@ Each location's **Quicktron Picks** card in **Locations** picks where the number
 **Days off** (Fri & Sat unless set) are the weekdays with little or no picking: they are left out of
 the averages and the expected shift shape and shown lighter.
 
+## WES reports
+
+Each location's **WES database (MySQL)** card in **Locations** takes the address of its WES MySQL
+server (`host:port`, 3306 when left out), a user and a password (kept encrypted, as VOS's).
+**Test connection** logs in and checks that every table the reports read can be read. A user
+with `SELECT` on `evo_wes_picking` and `evo_station` is enough.
+
+**WES reports** runs two fixed queries over the days picked (both included; **Run**, or a preset):
+
+- **Daily totals:** picking orders with their `done_date` on each day, and the quantity of the
+  picks made that day (`picking_order_fulfill_detail`), with the total and the average a day.
+  **Last 7 days** is the 7 days before today and today, as the script it comes from reads.
+- **Stations:** per station and day: distinct `DONE` orders, lines (a line picked in part counts as
+  the part picked) and pieces picked, `PICKING_ONLINE_G2P` entries, the M5 robots' average seconds
+  from entry to their picking job's last update, operators' logged-in hours (finished logins), and
+  the line and piece hit rates (lines or pieces ÷ entries). Click a column to sort; filter by
+  station. The total row adds up the rows shown; its hit rates are over the rows with entries.
+  `M5B entries` is the script's `COUNT(1)`, so it is the same as `Entries`.
+
+Days are cut by the database's clock (`DATE()` of its own times), as the scripts do; "today" for the
+presets is the location's time zone, else this computer's. **Copy** puts the rows shown (in their
+sort and filter) on the clipboard for a spreadsheet; **Export CSV** saves them as a `.csv` (UTF-8
+with a byte order mark, so Excel reads it right), in Downloads unless you pick another folder, named
+after the report, location, station filter and days. Text from the database that a spreadsheet
+would take for a formula (starting with `=`, `+`, `-` or `@`) gets a `'` in front. The SQL is in `src/main/wesDb.ts`; the window sends it only the
+location, the report and the days. The session is read-only and the server stops a query after 3
+minutes (MySQL 5.7.8+ / MariaDB 10.1+).
+
 ## One skill copy for the app, Claude Code and Antigravity
 
 The `robot-log-diagnosis` skill lives in this repository at `skills/robot-log-diagnosis/` and is
@@ -502,6 +532,7 @@ committed and packaged with the app:
 | `data\vos-credentials.json` | VOS passwords per location, encrypted                                          |
 | `data\skill-suggestions.json` | Skill changes agents proposed (Skill → Ideas), with the analyses that ran into each |
 | `data\phone-devices.json` | Phones paired with the phone link, each with its key encrypted |
+| `data\wes-db-credentials.json` | WES database passwords per location, encrypted                              |
 | `data\picks-cache\`     | Cached Quicktron Picks snapshot per location (`<location id>.json`), Central Control hourly counts (`<location id>.central.json`) |
 | `skills\robot-log-diagnosis\` | Packaged app's writable skill copy (dev mode edits the repo's `skills\robot-log-diagnosis\` directly) |
 | `library\`              | Default location's copied / extracted dumps (configurable per location)            |
@@ -553,6 +584,7 @@ src/main/        Electron main process
   vos.ts         VOS client: login, pinned certificate, robot matching, Error History cache
   picks.ts       Quicktron Picks: dashboard server client, snapshot cache, source switch
   central.ts     Quicktron Central Control: completed orders per day/hour as Picks data
+  wesDb.ts       WES reports: the location's WES MySQL database, two fixed read-only queries
   ipc.ts         IPC handlers
 src/preload/     exposes window.api
 src/renderer/    React UI (pages/, components/, lib/)
