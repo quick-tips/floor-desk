@@ -11,7 +11,11 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
   New dumps join the active location and can be reassigned in their detail panel.
 - **Log dumps:** a library of dump folders (one folder per location). It accepts drag & drop or browse, copies dumps into the
   active location's library, and extracts `.tar.gz` / `.7z` / `.zip` archives. The list sorts by when the logs were
-  collected or when they were added (click the column header; again for oldest first).
+  collected or when they were added (click the column header; again for oldest first). With
+  **Settings → Move imported archives to a backup folder** on, each archive is moved there once it
+  is extracted (out of Downloads, or wherever it was added from; `name-2.tar.gz` when the name is
+  taken), and the dump's panel shows it there. Without a folder set, it is `archive-backups\` in the
+  app data directory.
 - **Export 7z:** a dump's panel saves the dump folder as a `.7z` (to Downloads by default, named
   after its `<ip>_<yymmddhhmmss>` folder), packed as small as the system's `tar` (bsdtar) makes it:
   LZMA2 at level 9 (64 MB dictionary) in one solid block. A 356 MB dump came to 81 MB (PPMd: 84 MB);
@@ -502,6 +506,7 @@ committed and packaged with the app:
 | `skills\robot-log-diagnosis\` | Packaged app's writable skill copy (dev mode edits the repo's `skills\robot-log-diagnosis\` directly) |
 | `library\`              | Default location's copied / extracted dumps (configurable per location)            |
 | `libraries\<location>\` | Default library folder for additional locations (configurable per location)        |
+| `archive-backups\`      | Imported archives moved out of the way, when that setting is on and no folder is set |
 | `analyses\<id>\`        | `meta.json` (with the findings), `events.jsonl`, `system-prompt.md`, `mcp.json` (Claude Code) or `agy-settings.json` (agy), `translations\`, `workspace\` (report.md, scratch) |
 
 The bundled `robot-log-diagnosis` skill ships with the app, along with three built-in robot types:

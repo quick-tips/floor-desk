@@ -71,9 +71,13 @@ async function analyze(
     setJobStep(job, STAGE_TEXT[s])
     broadcast('vos:robotLogs', req.key, s)
   }
+  // the file is moved to the backup folder once extracted, when Settings say to
+  let file = saved.file
   try {
     stage('extracting')
-    const [dump] = await importArchive(saved.file, locationId)
+    const imported = await importArchive(saved.file, locationId)
+    file = job.outputPath = imported.archive
+    const [dump] = imported.dumps
     if (!dump) {
       throw new Error(
         'The download holds no log dump the library recognizes (no params-v9.json or module folders)'
@@ -93,11 +97,11 @@ async function analyze(
       effort: '',
       reportLanguage: auto.reportLanguage
     })
-    return { ...saved, dumpId: dump.id, analysisId: meta.id }
+    return { ...saved, file, dumpId: dump.id, analysisId: meta.id }
   } catch (e) {
     const analyzeError = e instanceof Error ? e.message : String(e)
     // the download worked, so the job is done; it says what did not
     job.error = `No analysis: ${analyzeError}`
-    return { ...saved, analyzeError }
+    return { ...saved, file, analyzeError }
   }
 }

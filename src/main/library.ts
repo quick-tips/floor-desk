@@ -1,12 +1,12 @@
-import { spawn } from "child_process";
-import { createHash } from "crypto";
-import { promises as fsp } from "fs";
-import { basename, dirname, join, relative, sep } from "path";
-import type { Dump, Job, LibraryState } from "../shared/types";
-import { ptsTimeZone } from "../shared/timezone";
-import { detectType, getRobotTypes } from "./robotTypes";
-import { getSettings, resolveLocation } from "./settings";
-import { broadcast, exists, isInside, nowIso, paths, readJson, shortId, writeJson } from "./util";
+import { spawn } from 'child_process'
+import { createHash } from 'crypto'
+import { constants as fsConstants, promises as fsp } from 'fs'
+import { basename, dirname, join, relative, sep } from 'path'
+import type { Dump, Job, LibraryState, Settings } from '../shared/types'
+import { ptsTimeZone } from '../shared/timezone'
+import { detectType, getRobotTypes } from './robotTypes'
+import { getSettings, resolveLocation } from './settings'
+import { broadcast, exists, isInside, nowIso, paths, readJson, shortId, writeJson } from './util'
 
 /** Files that mark the root folder of a robot log dump. */
 const MARKER_FILES = ['params-v9.json', 'versions-v9.csv', 'uptime.log']
@@ -607,8 +607,16 @@ export function tarBinary(): string {
   return '/usr/bin/tar'
 }
 
-function extractArchive(archive: string, dest: string): Promise<Job> {
-  return runJob('extract', `Extracting ${basename(archive)}`, async () => {
+/**
+ * Extracts `archive` into `dest` as a job, then (Settings → back up imported archives) moves it to
+ * the backup folder. Resolves with the job and the archive's path now.
+ */
+async function extractArchive(
+  archive: string,
+  dest: string
+): Promise<{ job: Job; archive: string }> {
+  let now = archive
+  const job = await runJob('extract', `Extracting ${basename(archive)}`, async (job) => {
     await fsp.mkdir(dest, { recursive: true })
     await new Promise<void>((resolve, reject) => {
       const p = spawn(tarBinary(), ['-xf', archive, '-C', dest], { windowsHide: true })
@@ -623,13 +631,80 @@ function extractArchive(archive: string, dest: string): Promise<Job> {
     l.extracted[archive.toLowerCase()] = dest
     await save()
     await rescan()
+    now = await backUpArchive(archive, dest, job)
   })
+  return { job, archive: now }
 }
 
 async function uniqueDest(parent: string, name: string): Promise<string> {
   let dest = join(parent, name)
   for (let i = 2; await exists(dest); i++) dest = join(parent, `${name}-${i}`)
   return dest
+}
+
+/** The folder Settings → back up imported archives moves archives to. */
+export function archiveBackupDir(settings: Settings): string {
+  return settings.archiveBackupDir.trim() || paths.archiveBackups
+}
+
+/** Archives are moved one at a time, so two of one name never take the same name in the backup folder. */
+let backupQueue: Promise<unknown> = Promise.resolve()
+
+/**
+ * With Settings → back up imported archives on, moves an archive just extracted into `dest` to the
+ * backup folder (as name-2.7z, … when its name is taken there), and the library knows it by its new
+ * path. Resolves with the archive's path now: one that can't be moved stays, and the job says why.
+ */
+function backUpArchive(archive: string, dest: string, job: Job): Promise<string> {
+  const run = backupQueue.then(async () => {
+    const settings = await getSettings()
+    if (!settings.backupArchives) return archive
+    const dir = archiveBackupDir(settings)
+    if (isInside(dir, archive)) return archive // added again from the backup folder
+    setJobStep(job, 'Moving the archive to the backup folder…')
+    try {
+      await fsp.mkdir(dir, { recursive: true })
+      const name = basename(archive)
+      const base = archiveBase(name)
+      let to = join(dir, name)
+      for (let i = 2; await exists(to); i++)
+        to = join(dir, `${base}-${i}${name.slice(base.length)}`)
+      await moveFile(archive, to)
+      const from = archive.toLowerCase()
+      const key = to.toLowerCase()
+      const l = await load()
+      delete l.extracted[from]
+      l.extracted[key] = dest
+      for (const d of Object.values(l.dumps)) if (d.archivePath === from) d.archivePath = key
+      await save()
+      broadcast('library:changed')
+      job.outputPath = to
+      return to
+    } catch (e) {
+      job.error = `Not moved to the backup folder: ${e instanceof Error ? e.message : String(e)}`
+      return archive
+    }
+  })
+  backupQueue = run.catch(() => undefined)
+  return run
+}
+
+/** Moves a file; to another drive, where it can't be renamed, by copying it and deleting the original. */
+async function moveFile(from: string, to: string): Promise<void> {
+  try {
+    await fsp.rename(from, to)
+    return
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e
+  }
+  await fsp.copyFile(from, to, fsConstants.COPYFILE_EXCL)
+  try {
+    await fsp.unlink(from)
+  } catch (e) {
+    // the original can't go (open elsewhere?): it stays where it was, and the copy goes
+    await fsp.rm(to, { force: true })
+    throw e
+  }
 }
 
 export async function importPaths(items: string[], locationId?: string): Promise<void> {
@@ -669,26 +744,32 @@ export async function importPaths(items: string[], locationId?: string): Promise
 
 /**
  * Extracts an archive into the location's library (unless already there) and resolves with the
- * dumps in it, once they are in the library.
+ * dumps in it, once they are in the library, and the archive's path now (it moves when Settings →
+ * back up imported archives is on).
  */
-export async function importArchive(archive: string, locationId?: string): Promise<Dump[]> {
+export async function importArchive(
+  archive: string,
+  locationId?: string
+): Promise<{ dumps: Dump[]; archive: string }> {
   if (!ARCHIVE_RE.test(archive)) throw new Error(`Not an archive the library extracts: ${archive}`)
   const settings = await getSettings()
   const target = resolveLocation(settings, locationId)
   const l = await load()
   let dest = l.extracted[archive.toLowerCase()]
+  let now = archive
   if (!dest || !isInside(target.libraryDir, dest) || !(await exists(dest))) {
     await fsp.mkdir(target.libraryDir, { recursive: true })
     dest = await uniqueDest(target.libraryDir, archiveBase(archive))
     l.extracted[archive.toLowerCase()] = dest
     await save()
-    const job = await extractArchive(archive, dest)
-    if (job.status === 'error')
-      throw new Error(`Could not extract ${basename(archive)}: ${job.error}`)
+    const r = await extractArchive(archive, dest)
+    if (r.job.status === 'error')
+      throw new Error(`Could not extract ${basename(archive)}: ${r.job.error}`)
+    now = r.archive
   }
   const inside = Object.values((await load()).dumps).filter((d) => isInside(dest, d.path))
   // outermost first: a dump folder nested in another one is rarely the one meant
-  return inside.sort((a, b) => a.path.length - b.path.length)
+  return { dumps: inside.sort((a, b) => a.path.length - b.path.length), archive: now }
 }
 
 function unhidePathsUnder(l: StoredLibrary, p: string): void {

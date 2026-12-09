@@ -22,6 +22,10 @@ export const paths = {
   },
   get locationLibraries(): string {
     return join(app.getPath('userData'), 'libraries')
+  },
+  /** Where extracted archives are moved when no backup folder is set (Settings). */
+  get archiveBackups(): string {
+    return join(app.getPath('userData'), 'archive-backups')
   }
 }
 

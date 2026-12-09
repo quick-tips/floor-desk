@@ -96,6 +96,10 @@ export interface Settings {
   activeLocationId: string
   /** Copy folders added via drag & drop / browse into the library (otherwise index them in place). */
   copyOnImport: boolean
+  /** Move each archive, once extracted into a library, to `archiveBackupDir`. */
+  backupArchives: boolean
+  /** Where `backupArchives` moves archives. Empty = archive-backups in the app data directory. */
+  archiveBackupDir: string
   /** The Antigravity CLI (agy) executable. Empty finds the one installed. */
   agyPath: string
   /** Model id passed to agy --model (see `agy models`). Empty = agy's configured model. */
@@ -549,7 +553,7 @@ export interface Job {
   detail?: string
   /** True while the job can be stopped with cancelJob. */
   cancellable?: boolean
-  /** The file a finished job made (an exported archive). */
+  /** The file a finished job made (an exported archive) or moved (an archive put in the backup folder). */
   outputPath?: string
 }
 

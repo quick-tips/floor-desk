@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, MapPin, Pencil, RefreshCw, Save, Search, XCircle } from 'lucide-react'
+import {
+  Download,
+  FolderOpen,
+  MapPin,
+  Pencil,
+  RefreshCw,
+  Save,
+  Search,
+  XCircle
+} from 'lucide-react'
 import { agyModelChoices, isAgyOrchestrator, resolveAgyChoice } from '@dawnlit/agent-harness/models'
 import {
   AGENT_LABELS,
@@ -76,6 +85,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
       reportLanguage: normalizeReportLanguage(s.reportLanguage),
       extraInstructions: s.extraInstructions,
       copyOnImport: s.copyOnImport,
+      backupArchives: s.backupArchives,
+      archiveBackupDir: s.archiveBackupDir.trim(),
       agyPath: s.agyPath,
       agyModel: agySelection.model,
       agyEffort: agyEffortAdjustable ? agySelection.effort : '',
@@ -414,6 +425,54 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 onChange={(v) => set('copyOnImport', v)}
                 ariaLabel="Copy dump folders into library on import"
               />
+            </div>
+            <div className="space-y-3 p-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-medium text-gray-900">
+                    Move imported archives to a backup folder
+                  </div>
+                  <div className="mt-0.5 text-[11.5px] text-gray-500">
+                    Once a .tar.gz / .7z / .zip archive is extracted into a library, it is moved out
+                    of Downloads (or wherever it was added from) into this folder. When off,
+                    archives stay where they are.
+                  </div>
+                </div>
+                <Toggle
+                  checked={s.backupArchives}
+                  onChange={(v) => set('backupArchives', v)}
+                  ariaLabel="Move imported archives to a backup folder"
+                />
+              </div>
+              {s.backupArchives && (
+                <div className="flex gap-2">
+                  <input
+                    className={cx(inputCls, 'font-mono text-[12px]')}
+                    placeholder="archive-backups in the app data directory"
+                    value={s.archiveBackupDir}
+                    onChange={(e) => set('archiveBackupDir', e.target.value)}
+                    aria-label="Backup folder for imported archives"
+                  />
+                  <Button
+                    onClick={async () => {
+                      const p = await api.pickFolder(
+                        'Choose the backup folder for imported archives'
+                      )
+                      if (p) set('archiveBackupDir', p)
+                    }}
+                  >
+                    Browse
+                  </Button>
+                  {s.archiveBackupDir.trim() && (
+                    <Button
+                      variant="ghost"
+                      icon={<FolderOpen size={14} />}
+                      title="Open the backup folder"
+                      onClick={() => api.openPath(s.archiveBackupDir.trim())}
+                    />
+                  )}
+                </div>
+              )}
             </div>
           </SettingsCard>
 
