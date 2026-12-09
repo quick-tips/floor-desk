@@ -10,7 +10,7 @@ import { getMeta, listAnalyses, readReport } from '../agent'
 import { getSettings } from '../settings'
 import * as vos from '../vos'
 import { cameraFrame, closeCamera, listCameras, openCamera, showCamera } from './camera'
-import { listJobs, startAnalyze } from './jobs'
+import { listJobs, startAnalyze, startLogs } from './jobs'
 import * as robots from './robotLink'
 
 const sid = z.string().min(1).max(40)
@@ -26,6 +26,16 @@ const schemas = {
   hello: z.object({}),
   'vos.logins': z.object({}),
   robots: z.object({ locationId }),
+  'vos.fleet': z.object({ locationId }),
+  'vos.events': z.object({
+    locationId,
+    from: z.number().int().min(0),
+    to: z.number().int().min(0),
+    ips: z.array(ip).max(5000),
+    source: z.enum(['FAULT', 'OPERATION', 'HARDWARE']).optional(),
+    behavior: z.string().max(200).optional(),
+    page: z.number().int().min(1).max(1e6)
+  }),
   'robot.open': z.object({ locationId, ip }),
   'robot.state': z.object({ sid }),
   'robot.call': z.object({
@@ -62,6 +72,22 @@ const schemas = {
     question: z.string().max(4000),
     faultCodes: z.string().max(200),
     agent: z.enum(['claude', 'agy', '']).optional()
+  }),
+  'robot.logs': z.object({
+    locationId,
+    ip,
+    label: z.string().max(80),
+    at: z.number().int().min(0),
+    minutes: z.number().finite().min(1).max(15),
+    event: z.string().max(2000).optional(),
+    analyze: z
+      .object({
+        template: z.enum(['root', 'fault', 'health', 'custom']),
+        question: z.string().max(4000),
+        faultCodes: z.string().max(200),
+        agent: z.enum(['claude', 'agy', '']).optional()
+      })
+      .optional()
   }),
   jobs: z.object({}),
   analyses: z.object({
@@ -102,6 +128,8 @@ const handlers: Handlers = {
   },
   'vos.logins': async () => vos.loginsForPhone(),
   robots: async (p) => vos.listAllRobots(p.locationId),
+  'vos.fleet': async (p) => vos.listFleetRobots(p.locationId),
+  'vos.events': async (p) => vos.getEvents(p),
   'robot.open': async (p, device) => robots.openSession(device, p.locationId, p.ip),
   'robot.state': async (p, device) => robots.sessionState(device, p.sid),
   'robot.call': async (p, device) =>
@@ -122,6 +150,7 @@ const handlers: Handlers = {
     return null
   },
   analyze: async (p) => startAnalyze(p),
+  'robot.logs': async (p) => startLogs(p),
   jobs: async () => listJobs(),
   analyses: async (p) =>
     (await listAnalyses())

@@ -11,7 +11,15 @@
 // plaintext a PhoneResponse. A request older or newer than 5 minutes, or with an id already
 // seen, is refused, so a recorded request cannot be played again.
 
-import type { AgentKind, AnalysisFindings, AnalysisStatus, VosRobot } from './types'
+import type {
+  AgentKind,
+  AnalysisFindings,
+  AnalysisStatus,
+  VosEventPage,
+  VosEventQuery,
+  VosFleetRobot,
+  VosRobot
+} from './types'
 
 export const PHONE_PROTOCOL = 1
 
@@ -91,8 +99,33 @@ export interface PhoneAnalyzeInput extends PhoneRobotRef {
   agent?: AgentKind | ''
 }
 
+/**
+ * Robot logs around a moment (an event of FloorPilot's Errors tab), downloaded on this computer
+ * with every module, as Robot Logs → Download: saved into the Downloads folder, or with `analyze`
+ * extracted into the library and analyzed.
+ */
+export interface PhoneLogsInput extends PhoneRobotRef {
+  /** Robot code or IP, for the file and analysis names. */
+  label: string
+  /** The moment, epoch ms. */
+  at: number
+  /** Logs from this many minutes before to after it (1–15). */
+  minutes: number
+  /** What VOS recorded then (the event), told to the agent. */
+  event?: string
+  analyze?: {
+    template: PhoneAnalyzeInput['template']
+    /** The question; empty = the template's. */
+    question: string
+    faultCodes: string
+    /** Empty = Settings' default agent. */
+    agent?: AgentKind | ''
+  }
+}
+
+/** `saved`: downloaded into the Downloads folder (a job without analysis). */
 export type PhoneJobState =
-  'preparing' | 'downloading' | 'extracting' | 'analyzing' | 'started' | 'error'
+  'preparing' | 'downloading' | 'extracting' | 'analyzing' | 'started' | 'saved' | 'error'
 
 export interface PhoneJob {
   id: string
@@ -106,6 +139,10 @@ export interface PhoneJob {
   /** Bytes downloaded so far / in all (0 when VOS doesn't say). */
   got: number
   total: number
+  /** The logs are analyzed once downloaded (left out by older versions, whose jobs all are). */
+  analyze?: boolean
+  /** Where the download was saved (state `saved`). */
+  file?: string
   analysisId?: string
   error?: string
   createdAt: string
@@ -190,6 +227,10 @@ export interface PhoneMethods {
   /** Every location's VOS login, password included, so the phone can reach VOS without this app. */
   'vos.logins': [Record<string, never>, PhoneVosLogin[]]
   robots: [{ locationId: string }, VosRobot[]]
+  /** Every robot VOS knows (/faas/sys/allip), with bot kind and categories: the event trace filters. */
+  'vos.fleet': [{ locationId: string }, VosFleetRobot[]]
+  /** One page (50 events) of VOS's event trace, in VOS's order (oldest first); FloorPilot's Errors tab. */
+  'vos.events': [VosEventQuery & { locationId: string }, VosEventPage]
   'robot.open': [PhoneRobotRef, PhoneRobotState]
   'robot.state': [{ sid: string }, PhoneRobotState]
   /**
@@ -223,6 +264,8 @@ export interface PhoneMethods {
   'camera.show': [{ cid: string; camera: PhoneCamera }, PhoneCameraFrame]
   'camera.close': [{ cid: string }, null]
   analyze: [PhoneAnalyzeInput, PhoneJob]
+  /** The robot's logs around a moment: saved, or downloaded & analyzed (see PhoneLogsInput). */
+  'robot.logs': [PhoneLogsInput, PhoneJob]
   jobs: [Record<string, never>, PhoneJob[]]
   analyses: [{ locationId?: string; limit?: number }, PhoneAnalysisSummary[]]
   analysis: [{ id: string }, { summary: PhoneAnalysisSummary; report: string | null }]
