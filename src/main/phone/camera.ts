@@ -17,12 +17,12 @@
 // so frames reach it about as soon as they come. A stream the phone stops asking about for 10 s is
 // closed.
 
-import { randomBytes } from 'crypto'
-import { isIP } from 'net'
-import WebSocket from 'ws'
-import type { PhoneCamera, PhoneCameraFrame } from '../../shared/phone'
-import * as vos from '../vos'
-import { openVosSocket } from './robotLink'
+import { randomBytes } from "crypto";
+import { isIP } from "net";
+import WebSocket from "ws";
+import type { PhoneCamera, PhoneCameraFrame } from "../../shared/phone";
+import * as vos from "../vos";
+import { openVosSocket } from "./robotLink";
 
 /** As VOS's page asks: 10 frames a second, JPEG quality 90. */
 const DATA_HZ = 10

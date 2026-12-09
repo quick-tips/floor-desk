@@ -1,28 +1,79 @@
 // Robot logs downloaded from VOS and, on request, analyzed as soon as they arrive: the download,
 // then extraction into the library, the robot's VOS errors (given to the agent) and the analysis.
 
-import type { RobotLogStage, VosRobotLogRequest, VosRobotLogResult } from "../shared/types";
-import { createAnalysis } from "./agent";
-import { importArchive } from "./library";
-import { getSettings, resolveLocation } from "./settings";
-import { broadcast } from "./util";
-import * as vos from "./vos";
+import type {
+  AutoAnalysis,
+  Job,
+  RobotLogStage,
+  VosDownload,
+  VosRobotLogRequest,
+  VosRobotLogResult
+} from '../shared/types'
+import { createAnalysis } from './agent'
+import { importArchive, runJob, setJobProgress, setJobStep } from './library'
+import { getSettings, resolveLocation } from './settings'
+import { broadcast, formatBytes, mainEvents } from './util'
+import * as vos from './vos'
+
+const STAGE_TEXT: Record<RobotLogStage, string> = {
+  extracting: 'Extracting into the log library…',
+  analyzing: 'Starting the analysis…'
+}
 
 /**
  * Downloads the robot's logs around a time into the Downloads folder (see vos.downloadRobotLogs).
  * With `analyze`, then extracts them into the library and starts that analysis on the dump inside;
  * the stages are broadcast as 'vos:robotLogs' (key, stage). Problems after the download come back
  * in `analyzeError`, so the saved file is still reported.
+ *
+ * The whole run is a job, so the Log dumps page shows how far it is (VOS collecting, bytes, the
+ * stages after) whether or not the window that asked for it is still open.
  */
 export async function downloadRobotLogs(req: VosRobotLogRequest): Promise<VosRobotLogResult> {
   const settings = await getSettings()
   const loc = resolveLocation(settings, req.locationId)
-  const saved = await vos.downloadRobotLogs({ ...req, locationId: loc.id })
-  if (!req.analyze) return saved
-  const stage = (s: RobotLogStage): void => broadcast('vos:robotLogs', req.key, s)
+  const out: { result?: VosRobotLogResult; failure?: unknown } = {}
+  const label = `Robot logs · ${req.label} · ${req.at} ±${req.minutes} min`
+  await runJob('vos', label, async (job) => {
+    const onDownload = (key: unknown, got: unknown, total: unknown): void => {
+      if (key !== req.key) return
+      const g = Number(got) || 0
+      const t = Number(total) || 0
+      const text = t ? `${formatBytes(g)} of ${formatBytes(t)}` : formatBytes(g)
+      setJobProgress(job, t ? g / t : undefined, text)
+    }
+    mainEvents.on('vos:download', onDownload)
+    try {
+      setJobStep(job, 'VOS is collecting the logs from the robot…')
+      const saved = await vos.downloadRobotLogs({ ...req, locationId: loc.id })
+      job.outputPath = saved.file
+      out.result = req.analyze ? await analyze(req, req.analyze, loc.id, saved, job) : saved
+    } catch (e) {
+      out.failure = e
+      throw e
+    } finally {
+      mainEvents.off('vos:download', onDownload)
+    }
+  })
+  if (out.result) return out.result
+  throw out.failure ?? new Error('The download did not finish')
+}
+
+/** The steps after the download: extract it, fetch the robot's VOS errors, start the analysis. */
+async function analyze(
+  req: VosRobotLogRequest,
+  auto: AutoAnalysis,
+  locationId: string,
+  saved: VosDownload,
+  job: Job
+): Promise<VosRobotLogResult> {
+  const stage = (s: RobotLogStage): void => {
+    setJobStep(job, STAGE_TEXT[s])
+    broadcast('vos:robotLogs', req.key, s)
+  }
   try {
     stage('extracting')
-    const [dump] = await importArchive(saved.file, loc.id)
+    const [dump] = await importArchive(saved.file, locationId)
     if (!dump) {
       throw new Error(
         'The download holds no log dump the library recognizes (no params-v9.json or module folders)'
@@ -33,17 +84,20 @@ export async function downloadRobotLogs(req: VosRobotLogRequest): Promise<VosRob
     if ((await getSettings()).vosAutoFetch) await vos.fetchDumpErrors(dump.id)
     const meta = await createAnalysis({
       dumpId: dump.id,
-      title: req.analyze.title,
+      title: auto.title,
       titleAuto: true,
-      prompt: req.analyze.prompt,
-      agent: req.analyze.agent,
+      prompt: auto.prompt,
+      agent: auto.agent,
       // the model and effort Settings give that agent
       model: '',
       effort: '',
-      reportLanguage: req.analyze.reportLanguage
+      reportLanguage: auto.reportLanguage
     })
     return { ...saved, dumpId: dump.id, analysisId: meta.id }
   } catch (e) {
-    return { ...saved, analyzeError: e instanceof Error ? e.message : String(e) }
+    const analyzeError = e instanceof Error ? e.message : String(e)
+    // the download worked, so the job is done; it says what did not
+    job.error = `No analysis: ${analyzeError}`
+    return { ...saved, analyzeError }
   }
 }

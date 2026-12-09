@@ -78,6 +78,13 @@ export function nowIso(): string {
   return new Date().toISOString()
 }
 
+/** "812 KB", "12.3 MB", "1.20 GB". */
+export function formatBytes(n: number): string {
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`
+}
+
 export function shortId(): string {
   return randomBytes(3).toString('hex')
 }

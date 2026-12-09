@@ -3,7 +3,7 @@ import { promises as fsp } from "fs";
 import { basename, dirname, join, relative, sep } from "path";
 import type { Dump, Job } from "../shared/types";
 import { DUMP_NAME_RE, runJob, setJobProgress, tarBinary } from "./library";
-import { shortId } from "./util";
+import { formatBytes, shortId } from "./util";
 
 /**
  * The 7z settings that came out smallest for robot dumps with the bsdtar (libarchive) that Windows
@@ -38,12 +38,6 @@ async function fileSizes(root: string): Promise<Map<string, number>> {
     if (st) sizes.set(relative(top, p).split(sep).join('/'), st.size)
   }
   return sizes
-}
-
-function formatBytes(n: number): string {
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`
-  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`
-  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`
 }
 
 /** Runs bsdtar writing the 7z, reporting progress by the bytes of the files it has added. */

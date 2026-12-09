@@ -148,17 +148,30 @@ export async function runJob(
   progressSentAt.delete(job.id)
   delete job.cancellable
   delete job.progress
+  delete job.detail
   job.finishedAt = nowIso()
   broadcast('jobs:changed', jobs)
   return job
 }
 
-/** Sets a running job's progress (0–1); the windows hear of it at most twice a second. */
-export function setJobProgress(job: Job, progress: number): void {
-  job.progress = Math.min(1, Math.max(0, progress))
+/**
+ * Sets a running job's progress (0–1, if it knows how far it is) and what it is doing now; the
+ * windows hear of it at most twice a second.
+ */
+export function setJobProgress(job: Job, progress?: number, detail?: string): void {
+  if (progress !== undefined) job.progress = Math.min(1, Math.max(0, progress))
+  if (detail !== undefined) job.detail = detail
   const now = Date.now()
   if (now - (progressSentAt.get(job.id) ?? 0) < 500) return
   progressSentAt.set(job.id, now)
+  broadcast('jobs:changed', jobs)
+}
+
+/** Moves a running job on to another step ("Extracting…"): no more progress bar, told at once. */
+export function setJobStep(job: Job, detail: string): void {
+  delete job.progress
+  job.detail = detail
+  progressSentAt.set(job.id, Date.now())
   broadcast('jobs:changed', jobs)
 }
 

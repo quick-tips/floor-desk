@@ -310,6 +310,9 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                 {j.status === 'error' && <XCircle size={13} className="text-red-500" />}
                 {j.status === 'cancelled' && <Ban size={13} className="text-gray-400" />}
                 <span className="text-gray-800">{j.label}</span>
+                {j.status === 'running' && j.detail && (
+                  <span className="truncate text-gray-500 tabular-nums">— {j.detail}</span>
+                )}
                 {j.status === 'running' && j.progress !== undefined && (
                   <span className="text-gray-500 tabular-nums">
                     {Math.floor(j.progress * 100)}%

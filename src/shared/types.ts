@@ -543,8 +543,10 @@ export interface Job {
   error?: string
   startedAt: string
   finishedAt?: string
-  /** 0–1, for jobs that report how far they are (exports). */
+  /** 0–1, for jobs that report how far they are (exports, robot log downloads). */
   progress?: number
+  /** What a running job is doing now ("12.3 MB of 40.1 MB", "Extracting…"). */
+  detail?: string
   /** True while the job can be stopped with cancelJob. */
   cancellable?: boolean
   /** The file a finished job made (an exported archive). */
