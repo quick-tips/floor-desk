@@ -64,6 +64,8 @@ export interface PhoneRobotState {
   remote: boolean
   /** The joystick is moving the robot. */
   driving: boolean
+  /** Why the robot refused the last remoteControl (its answer), until it takes one again. */
+  driveError?: string
 }
 
 /** A robot's answer to a command sent through VOS (its `data`), with VOS's whole message. */

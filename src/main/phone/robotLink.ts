@@ -74,6 +74,14 @@ interface Session {
   remote: boolean
   drive: { params: Rec; until: number } | null
   driveTimer: NodeJS.Timeout | null
+  /** The robot's reason for refusing the last remoteControl, until it takes one again. */
+  driveError?: string
+  /**
+   * The robot's clock minus ours (ms), from the timestamp of its getRobotInfo pushes; 0 until the
+   * first. Commands carry the robot's time: it ignores a move stamped more than 8 s off its own
+   * clock (manual_ctrl_delay_threshold), without an error.
+   */
+  clockOffset: number
   heartbeat: NodeJS.Timeout | null
   opened: Promise<void>
 }
@@ -140,7 +148,8 @@ function stateOf(s: Session): PhoneRobotState {
     info: s.info,
     infoAt: s.infoAt,
     remote: s.remote,
-    driving: !!s.drive
+    driving: !!s.drive,
+    driveError: s.driveError
   }
 }
 
@@ -164,13 +173,23 @@ function send(s: Session, command: string, params: Rec, requestId: number): void
   )
 }
 
-/** A failed answer's reason, wherever VOS or the robot put it. */
+/** VOS's whole answer, shortened: something to go on when it gives no reason. */
+function answerText(d: Rec): string {
+  const t = JSON.stringify(d)
+  return t.length > 400 ? `${t.slice(0, 400)}…` : t
+}
+
+/** The robot's clock against ours, as "+2.4 s". */
+const offsetText = (ms: number): string =>
+  `${ms < 0 ? '−' : '+'}${(Math.abs(ms) / 1000).toFixed(1)} s`
+
+/** A failed answer's reason, wherever VOS or the robot put it; else VOS's whole answer. */
 function failureText(d: Rec): string {
   const inner = isRec(d.data) ? d.data : {}
   for (const v of [d.msg, d.message, d.error_msg, inner.error_msg, inner.msg, inner.message]) {
     if (typeof v === 'string' && v.trim()) return v.trim()
   }
-  return `The robot answered ${String(d.result ?? 'without success')}`
+  return `The robot answered ${String(d.result ?? 'without success')} · ${answerText(d)}`
 }
 
 function onMessage(s: Session, raw: WebSocket.RawData): void {
@@ -189,7 +208,16 @@ function onMessage(s: Session, raw: WebSocket.RawData): void {
     if (ok && isRec(d.data)) {
       s.info = d.data
       s.infoAt = Date.now()
+      const t = Number(d.data.timestamp)
+      if (Number.isFinite(t) && t > 0) s.clockOffset = t - s.infoAt
     }
+    return
+  }
+  if (command === 'remoteControl') {
+    // nothing waits for the joystick's answers, so a refusal is the only sign the robot won't move
+    s.driveError = ok
+      ? undefined
+      : `${failureText(d)} · robot clock ${offsetText(s.clockOffset)} from this computer`
     return
   }
   // the answer to the oldest request of that command (or the one whose id it carries)
@@ -210,7 +238,7 @@ function close(s: Session, error?: string): void {
   if (s.remote && s.ws?.readyState === WebSocket.OPEN) {
     // leave remote control as the Standalone Tool does when it lets go of a robot
     try {
-      send(s, 'request_operate_remote', robotParams({ operate_type: '0' }), nextRequestId())
+      send(s, 'request_operate_remote', robotParams(s, { operate_type: '0' }), nextRequestId())
     } catch {
       // closing anyway
     }
@@ -229,8 +257,9 @@ function close(s: Session, error?: string): void {
   if (ws) setTimeout(() => ws.terminate(), 300).unref()
 }
 
-function robotParams(params: Rec, language = 'en-us'): Rec {
-  return { ...params, timestamp: Date.now(), language }
+/** A command's request_params, stamped with the robot's time (see clockOffset). */
+function robotParams(s: Session, params: Rec, language = 'en-us'): Rec {
+  return { ...params, timestamp: Date.now() + s.clockOffset, language }
 }
 
 /**
@@ -314,6 +343,7 @@ export async function openSession(
     remote: false,
     drive: null,
     driveTimer: null,
+    clockOffset: 0,
     heartbeat: null,
     opened: Promise.resolve()
   }
@@ -364,7 +394,7 @@ export async function call(
     }, REPLY_TIMEOUT_MS)
     s.waiters.push({ command, requestId, resolve, reject, timer })
     try {
-      send(s, command, robotParams(params, language), requestId)
+      send(s, command, robotParams(s, params, language), requestId)
     } catch (e) {
       clearTimeout(timer)
       s.waiters.pop()
@@ -373,6 +403,7 @@ export async function call(
   })
   if (command === 'request_operate_remote') {
     s.remote = String(params.operate_type) === '1'
+    s.driveError = undefined
     if (!s.remote) stopDriving(s)
   }
   if (command === 'register_or_unregister' && params.type === 'register') {
@@ -387,7 +418,7 @@ export async function call(
 
 function sendDrive(s: Session, params: Rec): void {
   try {
-    send(s, 'remoteControl', robotParams(params), nextRequestId())
+    send(s, 'remoteControl', robotParams(s, params), nextRequestId())
   } catch {
     stopDriving(s)
   }
@@ -411,7 +442,7 @@ function stopDriving(s: Session): void {
   s.driveTimer = null
   if (was && s.ws?.readyState === WebSocket.OPEN) {
     try {
-      send(s, 'remoteControl', robotParams(stopParams()), nextRequestId())
+      send(s, 'remoteControl', robotParams(s, stopParams()), nextRequestId())
     } catch {
       // the robot stops on its own DRIVE_TIMEOUT_MS later
     }

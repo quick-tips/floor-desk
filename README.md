@@ -416,7 +416,10 @@ phone ──(Wi-Fi or Tailscale, sealed requests)──> this app ──(VOS log
 - **Remote control:** while a button is held, the phone calls every 100 ms; this app sends
   `remoteControl` every 100 ms and stops after 300 ms without a call; the robot stops itself 200 ms
   after the last command. Speeds as the Standalone Tool: 250 or 1000 mm/s, turning at 250 mrad/s.
-  Ending a session leaves remote control, as the Standalone Tool does.
+  Ending a session leaves remote control, as the Standalone Tool does. Commands carry the robot's
+  own time (from its `getRobotInfo` timestamp): a robot ignores a move stamped more than 8 s off its
+  clock (`manual_ctrl_delay_threshold`), without an error. When the robot refuses a
+  `remoteControl`, its answer goes to the phone (`driveError`), which shows it on the Drive tab.
 - **Download & analyze from the phone** is the window's (robotLogs.ts): every log module the robot
   offers, ±5–15 min around the incident (now or up to an hour ago, on this computer's clock), the
   question and message built by `src/shared/templates.ts` like the window's, the default agent or
