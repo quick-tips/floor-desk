@@ -4,9 +4,19 @@
 import { app } from 'electron'
 import { hostname } from 'os'
 import { z } from 'zod'
-import type { PhoneAnalysisSummary, PhoneMethod, PhoneResult } from '../../shared/phone'
-import { ALL_LOCATIONS, type AnalysisMeta } from '../../shared/types'
+import type { DumpMedia } from '../../shared/media'
+import type {
+  PhoneAnalysisSummary,
+  PhoneDump,
+  PhoneMedia,
+  PhoneMethod,
+  PhoneResult
+} from '../../shared/phone'
+import { ALL_LOCATIONS, type AnalysisMeta, type Dump, type RobotType } from '../../shared/types'
 import { getMeta, listAnalyses, readReport } from '../agent'
+import { getDump, getLibrary } from '../library'
+import * as media from '../media'
+import { effectiveTypeId, getRobotTypes } from '../robotTypes'
 import { getSettings } from '../settings'
 import * as vos from '../vos'
 import { cameraFrame, closeCamera, listCameras, openCamera, showCamera } from './camera'
@@ -17,6 +27,9 @@ const sid = z.string().min(1).max(40)
 const locationId = z.string().min(1).max(80)
 const ip = z.string().min(7).max(45)
 const cid = z.string().min(1).max(40)
+const dumpId = z.string().regex(/^[0-9a-f]{12}$/)
+const mediaName = z.string().min(1).max(200)
+const uploadId = z.string().regex(/^[0-9a-f]{16}$/)
 const camera = z.object({
   src: z.enum(['ipu', 'qrlocation']),
   type: z.number().int().min(1).max(3)
@@ -94,7 +107,36 @@ const schemas = {
     locationId: z.string().max(80).optional(),
     limit: z.number().int().min(1).max(200).optional()
   }),
-  analysis: z.object({ id: z.string().min(1).max(80) })
+  analysis: z.object({ id: z.string().min(1).max(80) }),
+  dumps: z.object({
+    locationId: z.string().max(80).optional(),
+    limit: z.number().int().min(1).max(1000).optional()
+  }),
+  dump: z.object({ id: dumpId }),
+  'media.thumbs': z.object({ dumpId, names: z.array(mediaName).max(12) }),
+  'media.view': z.object({ dumpId, name: mediaName }),
+  'media.begin': z.object({
+    dumpId,
+    name: mediaName,
+    size: z
+      .number()
+      .int()
+      .min(1)
+      .max(4 * 1024 ** 3),
+    takenAt: z.number().int().min(0).optional()
+  }),
+  'media.chunk': z.object({
+    uploadId,
+    offset: z.number().int().min(0),
+    // base64 of one piece (media.UPLOAD_CHUNK bytes)
+    data: z
+      .string()
+      .min(1)
+      .max(Math.ceil(media.UPLOAD_CHUNK / 3) * 4)
+  }),
+  'media.finish': z.object({ uploadId }),
+  'media.cancel': z.object({ uploadId }),
+  'media.remove': z.object({ dumpId, name: mediaName })
 } satisfies Record<PhoneMethod, z.ZodType>
 
 const summaryOf = (m: AnalysisMeta): PhoneAnalysisSummary => ({
@@ -109,6 +151,29 @@ const summaryOf = (m: AnalysisMeta): PhoneAnalysisSummary => ({
   hasReport: m.hasReport,
   error: m.error,
   findings: m.findings
+})
+
+const phoneDump = (d: Dump, types: RobotType[], analyses: AnalysisMeta[]): PhoneDump => ({
+  id: d.id,
+  name: d.name,
+  locationId: d.locationId,
+  ip: d.ip,
+  robotCode: d.robot.robotCode,
+  robotTypeName:
+    types.find((t) => t.id === effectiveTypeId(d))?.name ?? d.robot.robotTypeName ?? '',
+  collectedAt: d.collectedAt,
+  addedAt: d.addedAt,
+  notes: d.notes,
+  media: d.mediaCount ?? 0,
+  analyses: analyses.filter((a) => a.dumpId === d.id).length
+})
+
+/** Where it is on this computer stays here. */
+const phoneMedia = ({ name, kind, size, takenAt }: DumpMedia): PhoneMedia => ({
+  name,
+  kind,
+  size,
+  takenAt
 })
 
 type Handlers = {
@@ -162,6 +227,44 @@ const handlers: Handlers = {
     const m = getMeta(p.id)
     if (!m) throw new Error('No such analysis on this computer')
     return { summary: summaryOf(m), report: await readReport(p.id) }
+  },
+  dumps: async (p) => {
+    const [{ dumps }, types, analyses] = await Promise.all([
+      getLibrary(),
+      getRobotTypes(),
+      listAnalyses()
+    ])
+    return dumps
+      .filter((d) => !p.locationId || d.locationId === p.locationId)
+      .slice(0, p.limit ?? 200)
+      .map((d) => phoneDump(d, types, analyses))
+  },
+  dump: async (p) => {
+    const d = await getDump(p.id)
+    if (!d) throw new Error('This log dump is no longer in the library on this computer')
+    const [types, analyses, items] = await Promise.all([
+      getRobotTypes(),
+      listAnalyses(),
+      media.listMedia(d.id)
+    ])
+    return {
+      dump: phoneDump(d, types, analyses),
+      media: items.map(phoneMedia),
+      analyses: analyses.filter((a) => a.dumpId === d.id).map(summaryOf)
+    }
+  },
+  'media.thumbs': async (p) => media.thumbsForPhone(p.dumpId, p.names),
+  'media.view': async (p) => media.viewForPhone(p.dumpId, p.name),
+  'media.begin': async (p, device) => media.beginUpload(device, p),
+  'media.chunk': async (p, device) => media.uploadChunk(device, p.uploadId, p.offset, p.data),
+  'media.finish': async (p, device) => phoneMedia(await media.finishUpload(device, p.uploadId)),
+  'media.cancel': async (p, device) => {
+    await media.cancelUpload(device, p.uploadId)
+    return null
+  },
+  'media.remove': async (p) => {
+    await media.removeMedia(p.dumpId, p.name)
+    return null
   }
 }
 

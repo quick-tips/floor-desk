@@ -17,9 +17,11 @@ import { createPending, keyOf, listDevices, markSeen, removeDevice } from './dev
 import { open, seal } from './envelope'
 import { dispatch } from './methods'
 import { closeAllCameras } from './camera'
+import { dropUploads } from '../media'
 import { closeAll } from './robotLink'
 
-const MAX_BODY = 256 * 1024
+/** Requests are small, except media.chunk: a piece of a photo or video, about 0.93 MB sealed. */
+const MAX_BODY = 1.25 * 1024 * 1024
 /** Requests stamped further than this from this computer's clock are refused. */
 const MAX_SKEW_MS = 5 * 60e3
 
@@ -227,10 +229,11 @@ export async function pairPhone(): Promise<{ deviceId: string; code: string }> {
   return { deviceId: device.id, code: `rlaphone://pair?${q}` }
 }
 
-/** Forgets a phone (or a pairing code nobody used) and ends its robot sessions and cameras. */
+/** Forgets a phone (or a pairing code nobody used) and ends its robot sessions, cameras and uploads. */
 export async function forgetPhone(id: string): Promise<void> {
   closeAll(id)
   closeAllCameras(id)
+  dropUploads(id)
   await removeDevice(id)
 }
 

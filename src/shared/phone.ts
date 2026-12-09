@@ -20,6 +20,7 @@ import type {
   VosFleetRobot,
   VosRobot
 } from './types'
+import type { DumpMedia } from './media'
 
 export const PHONE_PROTOCOL = 1
 
@@ -221,6 +222,36 @@ export interface PhonePathMap {
   map: unknown | null
 }
 
+/** A log dump in this computer's library, as FloorPilot lists it. */
+export interface PhoneDump {
+  id: string
+  /** Folder name, e.g. 172.25.40.133_261122112400 */
+  name: string
+  locationId: string
+  ip?: string
+  robotCode?: string
+  /** Its robot type's name (set by hand, else detected); '' when none matches. */
+  robotTypeName: string
+  /** When the robot collected the logs, on the robot's clock (ISO without zone). */
+  collectedAt?: string
+  addedAt: string
+  notes: string
+  /** Photos and videos attached. */
+  media: number
+  analyses: number
+}
+
+/** A photo or video attached to a dump (DumpMedia without where it is on this computer). */
+export type PhoneMedia = Omit<DumpMedia, 'path'>
+
+export interface PhoneDumpDetail {
+  dump: PhoneDump
+  /** Oldest first. */
+  media: PhoneMedia[]
+  /** Newest first. */
+  analyses: PhoneAnalysisSummary[]
+}
+
 /** The methods the phone can call: name → [params, result]. */
 export interface PhoneMethods {
   hello: [Record<string, never>, PhoneHello]
@@ -269,6 +300,30 @@ export interface PhoneMethods {
   jobs: [Record<string, never>, PhoneJob[]]
   analyses: [{ locationId?: string; limit?: number }, PhoneAnalysisSummary[]]
   analysis: [{ id: string }, { summary: PhoneAnalysisSummary; report: string | null }]
+  /** The library's log dumps, newest collected first; every location's without locationId. */
+  dumps: [{ locationId?: string; limit?: number }, PhoneDump[]]
+  /** A log dump with its photos and videos and its analyses. */
+  dump: [{ id: string }, PhoneDumpDetail]
+  /** Small JPEGs (base64) of some of a dump's photos and videos (12 at most); null where none. */
+  'media.thumbs': [{ dumpId: string; names: string[] }, Record<string, string | null>]
+  /** A photo, or a video's frame, as a JPEG at most 1600 px on its longer side (base64). */
+  'media.view': [{ dumpId: string; name: string }, { jpeg: string }]
+  /**
+   * Starts adding a photo or video to a dump. The file follows in media.chunk calls of `chunk`
+   * bytes, in order, then media.finish. `takenAt` (epoch ms) dates it; else it is dated when it
+   * arrives. An upload the phone stops sending for 30 minutes is dropped.
+   */
+  'media.begin': [
+    { dumpId: string; name: string; size: number; takenAt?: number },
+    { uploadId: string; chunk: number }
+  ]
+  /** The upload's bytes from `offset` (base64). A piece sent again is written again, harmlessly. */
+  'media.chunk': [{ uploadId: string; offset: number; data: string }, { received: number }]
+  /** Ends an upload once every byte came: it joins the dump's photos and videos (named as free). */
+  'media.finish': [{ uploadId: string }, PhoneMedia]
+  'media.cancel': [{ uploadId: string }, null]
+  /** Moves one of a dump's photos or videos to this computer's Recycle Bin. */
+  'media.remove': [{ dumpId: string; name: string }, null]
 }
 
 export type PhoneMethod = keyof PhoneMethods

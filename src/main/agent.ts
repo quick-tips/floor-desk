@@ -41,6 +41,7 @@ import {
 } from './agy'
 import { agents } from './agents'
 import { getDump, getLibrary } from './library'
+import { mediaPromptLines } from './media'
 import { AGY_MCP_SERVER, MCP_SERVER } from './mcp/names'
 import { openMcpRun } from './mcp/server'
 import { effectiveTypeId, getRobotTypes } from './robotTypes'
@@ -300,6 +301,7 @@ export async function buildSystemPrompt(
   if (location?.notes.trim())
     lines.push('', `## Notes for location: ${location.name}`, location.notes.trim())
   if (dump.notes.trim()) lines.push('', "## The user's notes on this dump", dump.notes.trim())
+  lines.push(...(await mediaPromptLines(dump)))
   if (settings.extraInstructions.trim())
     lines.push('', '## Additional instructions', settings.extraInstructions.trim())
   return lines.join('\n') + '\n'

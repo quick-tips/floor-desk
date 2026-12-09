@@ -16,6 +16,16 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
   is extracted (out of Downloads, or wherever it was added from; `name-2.tar.gz` when the name is
   taken), and the dump's panel shows it there. Without a folder set, it is `archive-backups\` in the
   app data directory.
+- **Photos & videos:** each dump can carry photos and videos from the site (the robot, its screen
+  or lights, the floor, an obstacle). Add them in the dump's panel (**Add…**, or drop them on the
+  Log dumps page while the dump is open), or take them with FloorPilot on a paired phone (see
+  [Phone link](#phone-link-floorpilot)). They are kept in the dump's own `_media` folder, so Export
+  7z takes them along and deleting the dump from the library deletes them. The panel shows
+  thumbnails (Explorer's / Quick Look's, so videos get a frame); click one to view it full size or
+  play it (← → between them, Esc closes), open it in the system's viewer, or move it to the
+  Recycle Bin. Files are dated when they were taken. An analysis of the dump lists them for the
+  agent, which can look at the photos. A video whose codec the app can't play (HEVC without
+  Windows' HEVC extension, say) opens in the system's player.
 - **Export 7z:** a dump's panel saves the dump folder as a `.7z` (to Downloads by default, named
   after its `<ip>_<yymmddhhmmss>` folder), packed as small as the system's `tar` (bsdtar) makes it:
   LZMA2 at level 9 (64 MB dictionary) in one solid block. A 356 MB dump came to 81 MB (PPMd: 84 MB);
@@ -430,6 +440,14 @@ phone ──(Wi-Fi or Tailscale, sealed requests)──> this app ──(VOS log
   offers, ±5–15 min around the incident (now or up to an hour ago, on this computer's clock), the
   question and message built by `src/shared/templates.ts` like the window's, the default agent or
   the one chosen. The phone follows the download and opens the analysis, its findings and report.
+- **Log dumps and their photos & videos:** FloorPilot's Logs tab lists the library's dumps for
+  the site (`dumps`), opens one with its details, analyses and photos and videos (`dump`, with
+  thumbnails from `media.thumbs` and a 1600 px picture from `media.view`), and adds photos and
+  videos taken or picked on the phone: `media.begin`, then the file in 512 KB pieces
+  (`media.chunk`, sealed like every request), then `media.finish`, which names it as free in the
+  dump's `_media` folder and dates it when it was taken. A piece sent again (its answer lost) is
+  written again harmlessly; an upload the phone stops sending for 30 minutes is dropped with what
+  came of it (`src/main/media.ts`). `media.remove` moves one to the Recycle Bin.
 - **Robot cameras:** the robot's IPU camera picture for the phone's IPU and Drive tabs, as VOS's
   IPU debug page (and the Standalone Tool's IPU Image) gets it, for a phone that can't reach VOS
   itself (Expo Go, or off the site network): `camera.list` asks the robot's agent through VOS's
@@ -570,6 +588,7 @@ src/main/        Electron main process
   agents.ts      the agent CLIs through agent-harness: where each is, status, usage, models
   agy.ts         agy command line, permission settings, agy → Claude stream-json conversion
   library.ts     dump discovery, archive extraction, import/copy
+  media.ts       a dump's photos & videos: adding, phone uploads, thumbnails, the rla-media: protocol
   dumpExport.ts  a dump folder → .7z (bsdtar, LZMA2 level 9, solid), with progress and cancel
   robotTypes.ts  robot types + detection rules
   robotLogs.ts   robot logs from VOS → library → analysis (Download & analyze)

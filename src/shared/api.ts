@@ -47,6 +47,7 @@ import type {
   WesReportResult
 } from "./types";
 import type { PhoneLinkStatus } from "./phone";
+import type { DumpMedia } from './media'
 
 /** The API exposed to the renderer as `window.api` (see src/preload/index.ts). */
 export interface RlaApi {
@@ -134,6 +135,18 @@ export interface RlaApi {
    * the jobs list. Resolves with the chosen path once the export has started; null if cancelled.
    */
   exportDump(dumpId: string): Promise<string | null>
+
+  // a dump's photos and videos (src/shared/media.ts); 'media:changed' (dump id) when they change
+  listDumpMedia(dumpId: string): Promise<DumpMedia[]>
+
+  /** Copies photos and videos into the dump; without `paths`, asks which in a file dialog. */
+  addDumpMedia(dumpId: string, paths?: string[]): Promise<{ added: number; skipped: string[] }>
+
+  /** Moves one of the dump's photos or videos to the Recycle Bin (the Trash on macOS). */
+  removeDumpMedia(dumpId: string, name: string): Promise<void>
+
+  /** Opens the dump's media folder in Explorer / Finder. */
+  openDumpMediaFolder(dumpId: string): Promise<void>
 
   getJobs(): Promise<Job[]>
 
@@ -328,6 +341,7 @@ export interface RlaApi {
 export type RlaEventChannel =
   | 'settings:changed'
   | 'library:changed'
+  | 'media:changed'
   | 'jobs:changed'
   | 'robotTypes:changed'
   | 'skill:changed'

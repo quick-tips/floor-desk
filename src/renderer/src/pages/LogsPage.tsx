@@ -6,6 +6,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   Ban,
+  Camera,
   CheckCircle2,
   Download,
   FileArchive,
@@ -33,6 +34,9 @@ import {
 } from '../../../shared/types'
 import { Badge, Button, Empty } from '../components/ui'
 import VosErrorsPanel from '../components/VosErrorsPanel'
+import DumpMediaCard from '../components/DumpMedia'
+import { addMedia } from '../lib/mediaAdd'
+import { mediaKind } from '../../../shared/media'
 import RobotLogsDialog from '../components/RobotLogsDialog'
 import { cx, inputBase, inputCls, searchInputCls } from '../lib/cls'
 import {
@@ -128,6 +132,8 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
   const [typeFilter, setTypeFilter] = useState('all')
   const [sort, setSort] = useState(loadSort)
   const [dragging, setDragging] = useState(false)
+  // what is dragged is all photos and videos, and a dump is open to add them to
+  const [dragMedia, setDragMedia] = useState(false)
   const [fromVos, setFromVos] = useState(false)
   const [importLocId, setImportLocId] = useState('')
   const settings = useSettings()
@@ -185,11 +191,15 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
     return m
   }, [analyses])
 
+  /** Photos and videos go to the open dump; folders and archives are imported. */
   const onDrop = (e: React.DragEvent): void => {
     e.preventDefault()
     setDragging(false)
     const paths = [...e.dataTransfer.files].map((f) => api.pathForFile(f)).filter(Boolean)
-    if (paths.length) void api.importPaths(paths, targetLoc?.id)
+    const media = selected ? paths.filter((p) => mediaKind(p)) : []
+    const rest = paths.filter((p) => !media.includes(p))
+    if (selected && media.length) void addMedia(selected.id, media)
+    if (rest.length) void api.importPaths(rest, targetLoc?.id)
   }
 
   const visibleJobs = jobs.slice(0, 5)
@@ -199,6 +209,12 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
       className="relative flex h-full bg-white"
       onDragOver={(e) => {
         e.preventDefault()
+        const items = [...e.dataTransfer.items]
+        setDragMedia(
+          !!selected &&
+            items.length > 0 &&
+            items.every((i) => i.kind === 'file' && /^(image|video)\//.test(i.type))
+        )
         setDragging(true)
       }}
       onDragLeave={(e) => {
@@ -440,6 +456,15 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                           >
                             {d.name}
                           </span>
+                          {!!d.mediaCount && (
+                            <span
+                              className="inline-flex items-center gap-0.5 text-[11px] text-gray-400 tabular-nums"
+                              title={`${d.mediaCount} photo${d.mediaCount === 1 ? '' : 's'} and video${d.mediaCount === 1 ? '' : 's'} attached`}
+                            >
+                              <Camera size={11} />
+                              {d.mediaCount}
+                            </span>
+                          )}
                         </div>
                         {d.notes && (
                           <div className="truncate pl-5 text-[11.5px] text-gray-500">{d.notes}</div>
@@ -509,6 +534,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
             </>
           )}
           {' · drop folders or archives anywhere on this page to import'}
+          {selected && ', photos and videos to add them to the open dump'}
           {targetLoc && locations.length > 1 && ` into ${targetLoc.name}`}
         </footer>
       </section>
@@ -528,8 +554,17 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
               <Upload size={24} />
             </div>
             <div className="text-[14px] font-semibold tracking-[-0.01em] text-gray-900">
-              Drop dump folders or archives to import
-              {targetLoc && locations.length > 1 ? ` into ${targetLoc.name}` : ''}
+              {dragMedia && selected ? (
+                <>
+                  Drop photos and videos to add them to{' '}
+                  <span className="font-mono">{selected.name}</span>
+                </>
+              ) : (
+                <>
+                  Drop dump folders or archives to import
+                  {targetLoc && locations.length > 1 ? ` into ${targetLoc.name}` : ''}
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -905,6 +940,8 @@ function DumpDetail({
             </div>
           </section>
         )}
+
+        <DumpMediaCard dump={dump} />
 
         <section className="mac-card p-3.5">
           <h3 className="mb-2 text-[11.5px] font-semibold text-gray-500">Notes</h3>

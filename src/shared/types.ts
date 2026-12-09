@@ -452,6 +452,8 @@ export interface Dump {
   addedAt: string
   notes: string
   infoMtime: number
+  /** Photos and videos in its media folder (src/shared/media.ts), counted at each scan and change. */
+  mediaCount?: number
 }
 
 export type RuleField =

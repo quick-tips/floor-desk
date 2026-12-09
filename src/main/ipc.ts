@@ -23,6 +23,8 @@ import {
 import * as agent from './agent'
 import * as dumpExport from './dumpExport'
 import * as library from './library'
+import * as media from './media'
+import { PHOTO_EXTENSIONS, VIDEO_EXTENSIONS } from '../shared/media'
 import * as robotTypes from './robotTypes'
 import * as robotLogs from './robotLogs'
 import { locateAgent } from '@dawnlit/agent-harness'
@@ -160,6 +162,28 @@ export function registerIpc(): void {
     void dumpExport.exportDump(dump, r.filePath)
     return r.filePath
   })
+  // ---- a dump's photos and videos
+  h('media:list', (_e, dumpId: string) => media.listMedia(dumpId))
+  h('media:add', async (_e, dumpId: string, paths?: string[]) => {
+    let files = paths
+    if (!files) {
+      const w = win()
+      const opts = {
+        title: 'Add photos and videos to this log dump',
+        properties: ['openFile' as const, 'multiSelections' as const],
+        filters: [
+          { name: 'Photos and videos', extensions: [...PHOTO_EXTENSIONS, ...VIDEO_EXTENSIONS] }
+        ]
+      }
+      const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
+      if (r.canceled) return { added: 0, skipped: [] }
+      files = r.filePaths
+    }
+    return media.addMediaFiles(dumpId, files)
+  })
+  h('media:remove', (_e, dumpId: string, name: string) => media.removeMedia(dumpId, name))
+  h('media:openFolder', (_e, dumpId: string) => media.openMediaFolder(dumpId))
+
   h('jobs:get', () => library.getJobs())
   h('jobs:clear', () => library.clearFinishedJobs())
   h('jobs:cancel', (_e, id: string) => library.cancelJob(id))

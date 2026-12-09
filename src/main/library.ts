@@ -3,6 +3,7 @@ import { createHash } from 'crypto'
 import { constants as fsConstants, promises as fsp } from 'fs'
 import { basename, dirname, join, relative, sep } from 'path'
 import type { Dump, Job, LibraryState, Settings } from '../shared/types'
+import { DUMP_MEDIA_DIR, mediaKind } from '../shared/media'
 import { ptsTimeZone } from '../shared/timezone'
 import { detectType, getRobotTypes } from './robotTypes'
 import { getSettings, resolveLocation } from './settings'
@@ -450,6 +451,26 @@ async function readHead(file: string, bytes: number): Promise<string> {
   }
 }
 
+/** The photos and videos in a dump's media folder (0 without one). */
+export async function countMedia(dumpPath: string): Promise<number> {
+  const entries = await fsp
+    .readdir(join(dumpPath, DUMP_MEDIA_DIR), { withFileTypes: true })
+    .catch(() => [])
+  return entries.filter((e) => e.isFile() && !e.name.startsWith('.') && mediaKind(e.name)).length
+}
+
+/** Counts a dump's photos and videos again, after some were added or removed. */
+export async function recountMedia(id: string): Promise<void> {
+  const l = await load()
+  const d = l.dumps[id]
+  if (!d) return
+  const n = await countMedia(d.path)
+  if (n === d.mediaCount) return
+  d.mediaCount = n
+  await save()
+  broadcast('library:changed')
+}
+
 function dumpId(p: string): string {
   return createHash('sha1').update(p.toLowerCase()).digest('hex').slice(0, 12)
 }
@@ -568,7 +589,8 @@ async function doRescan(): Promise<void> {
         locationId: keptLoc,
         source,
         sourceRoot: root,
-        archivePath: archivePath ?? prev?.archivePath
+        archivePath: archivePath ?? prev?.archivePath,
+        mediaCount: await countMedia(dr)
       }
       d.detectedTypeId = detectType(d, types)
       l.dumps[id] = d

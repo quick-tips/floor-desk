@@ -5,6 +5,7 @@ import { stopAll } from './agent'
 import { watchWindowShortcuts } from './devtools'
 import { registerIpc } from './ipc'
 import { cancelAllJobs, rescan } from './library'
+import { registerMediaScheme, serveMedia } from './media'
 import { initPhoneLink } from './phone/server'
 import { getRobotTypes } from './robotTypes'
 import { getSettings } from './settings'
@@ -15,6 +16,9 @@ import { initUpdater } from './updater'
 
 // Optional separate profile (settings, skill, analyses) - handy for testing: RLA_USER_DATA=C:\tmp\rla npm run dev
 if (process.env.RLA_USER_DATA) app.setPath('userData', process.env.RLA_USER_DATA)
+
+// dumps' photos and videos (rla-media:), registered before the app is ready as Electron requires
+registerMediaScheme()
 
 function createWindow(): void {
   const isMac = process.platform === 'darwin'
@@ -80,6 +84,7 @@ app.whenReady().then(async () => {
   await getRobotTypes()
 
   registerIpc()
+  serveMedia()
   initVos()
   initPhoneLink()
   createWindow()
