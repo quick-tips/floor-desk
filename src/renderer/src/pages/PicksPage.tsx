@@ -1837,6 +1837,7 @@ function BigTvOverlay({
               )}
             </div>
           </div>
+          {fall && <FallLatte />}
           {fall && <FallGourds />}
           <PaceBuddy
             mood={mood}

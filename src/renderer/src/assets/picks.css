@@ -1674,6 +1674,15 @@
   transform: none;
 }
 
+/* Big TV: the latte sits in the empty top corner of the total picks panel, above the robot. */
+.qp-root .tv-total .fl-latte {
+  top: clamp(8px, 1.4vh, 28px);
+  right: clamp(10px, 1.2vw, 28px);
+  height: 20%;
+  max-width: 14%;
+  transform: none;
+}
+
 /* Big TV: the numbers and the robot stay in front of the decorations. */
 .qp-root .tv.fall .tv-total-main,
 .qp-root .tv.fall .tv-pb,
