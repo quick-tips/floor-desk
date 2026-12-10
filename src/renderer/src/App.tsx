@@ -1,14 +1,5 @@
 import { useMemo, useState } from "react";
-import {
-  Bot,
-  Clock3,
-  FolderTree,
-  History,
-  MapPin,
-  ScrollText,
-  Settings as SettingsIcon,
-  Sparkles
-} from "lucide-react";
+import { Bot, Clock3, FolderTree, History, MapPin, ScrollText, Settings as SettingsIcon, Sparkles } from "lucide-react";
 import { PromptProvider } from "./components/ui";
 import LocationSwitcher from "./components/LocationSwitcher";
 import { cx } from "./lib/cls";

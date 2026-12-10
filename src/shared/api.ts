@@ -39,7 +39,7 @@ import type {
   VosTestResult
 } from "./types";
 import type { PhoneLinkStatus } from "./phone";
-import type { DumpMedia } from './media'
+import type { DumpMedia } from "./media";
 
 /** The API exposed to the renderer as `window.api` (see src/preload/index.ts). */
 export interface RlaApi {

@@ -22,7 +22,7 @@ import { isIP } from "net";
 import WebSocket from "ws";
 import type { PhoneCamera, PhoneCameraFrame } from "../../shared/phone";
 import * as vos from "../vos";
-import { errMsg, isRec } from '../util'
+import { errMsg, isRec } from "../util";
 import { openVosSocket } from "./robotLink";
 
 /** As VOS's page asks: 10 frames a second, JPEG quality 90. */

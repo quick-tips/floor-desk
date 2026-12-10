@@ -66,7 +66,7 @@ computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the pho
   - **Stop / Continue:** **Stop** ends the agent's run (with its python/bash children). An analysis
     that stopped, was running when the app closed, or ended with an error has a **Continue** button
     that resumes the same session and tells the agent to carry on from where it was cut off rather
-    than start over; the transcript marks the point with a *Continued* divider. An analysis that
+    than start over; the transcript marks the point with a _Continued_ divider. An analysis that
     ended before the agent started its session, or before it took a step on the last question (a
     refused request, say), asks that question again instead.
   - **Continue with…** picks what it goes on with, for that analysis only (Settings stay as they
@@ -79,14 +79,14 @@ computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the pho
     conversation so far with each tool call and its result shortened, which the agent reads first.
     What the earlier agent kept only in its session (agy's plan, say) does not carry over.
     Follow-ups and Report translations then use the new agent. The transcript's divider says what
-    it went on with (*Continued with …*, *Handed over to …*).
+    it went on with (_Continued with …_, _Handed over to …_).
   - **Usage limits:** when the agent stops on a usage limit or quota, the conversation says so and
     when it resets. agy keeps a quota for its Claude and GPT models apart from Gemini's: when that
     one runs out, **Continue on Gemini** goes on at once with Gemini models in place of the Claude
     or GPT ones (the Orchestrator's planner or executor, or the model), for that analysis only;
     the header shows the roles it changed, and Settings stay as they are. **Continue with…** is
     there too, to go on with another model or with Claude Code.
-  - **Prompt cache:** with Claude Code, each *Turn finished* line shows the share of the turn's
+  - **Prompt cache:** with Claude Code, each _Turn finished_ line shows the share of the turn's
     input read from the prompt cache (`cache hit 97%`). Hover it for the token counts and the
     turn's first request: a high share there means a follow-up or Continue found the conversation
     still cached (Claude Code's runs here write 1-hour entries, renewed by every request); a low
@@ -243,6 +243,7 @@ published at once. A draft left by a run that failed while uploading is replaced
    the dump as read-only untrusted data, to write `report.md` and record its findings, which of
    [the app's tools](#the-apps-tools-mcp) to reach for, and to file skill improvements with them
    instead of editing the skill copy. Your notes on the dump are added too.
+
 4. Events are stored in `analyses\<id>\events.jsonl`. Follow-ups and Continue reuse the session with `--resume`, except after Continue with… moved the analysis to the other agent (see Analyses).
 
 ### With agy (Antigravity CLI)
@@ -266,6 +267,7 @@ The same steps, with agy's conventions:
   → Allow / Deny rules (default: allow `command(*)`; deny `read_url(*)`, `execute_url(*)`,
   `download_url(*)`) plus a `write_file(<dump>\)` deny rule that the app always adds, so agy refuses
   to write into the dump, and an `mcp(rla_rla/*)` allow rule for the app's tools.
+
 - Orchestrator models plan with one model and hand the plan to another. `agy models` lists
   `Orchestrator (Neon)`, `(Carbon)` and `(Argon)`, but the planner set decides what runs, whichever
   is started, so the model pickers show them as one "Orchestrator", as agy's own `/model` does.
@@ -294,17 +296,17 @@ on a port the system picks. Each agent run is given its own address (`/mcp/<secr
 the analysis: the tools answer about that analysis' dump, robot and location only, and the address
 stops working when the run ends. Requests from web pages (with an `Origin` header) are refused.
 
-| Tool                   | What the agent gets                                                                 |
-|------------------------|-------------------------------------------------------------------------------------|
-| `vos_errors`           | this robot's VOS Error History for any window, not only the one in the system prompt: did it happen before, did it come back (to "now")? |
-| `vos_events`           | the VOS event trace for this robot or all: faults, VOS operations (offline/online, reset, by whom), hardware events (e-stop, bumper, buttons). VOS 1.4.0+ |
+| Tool                   | What the agent gets                                                                                                                                                                                               |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vos_errors`           | this robot's VOS Error History for any window, not only the one in the system prompt: did it happen before, did it come back (to "now")?                                                                          |
+| `vos_events`           | the VOS event trace for this robot or all: faults, VOS operations (offline/online, reset, by whom), hardware events (e-stop, bumper, buttons). VOS 1.4.0+                                                         |
 | `fleet_faults`         | one fault code on every robot, by robot and by position (2 m squares, or around a point): this robot, or a spot, rack or the site? From the event trace, or on older VOS servers from every robot's Error History |
-| `robot_history`        | this robot's other dumps in the library (same IP, same location) and their analyses with findings |
-| `search_analyses`      | earlier analyses by fault code, category or text in their title, findings or report |
-| `read_report`          | another analysis' report and findings                                               |
-| `record_findings`      | saves this analysis' conclusion in fields (see Findings above)                      |
-| `skill_suggestions`    | the skill changes already proposed and not dismissed                                |
-| `suggest_skill_update` | files a proposed skill change for the Skill page's Ideas, or adds this analysis to one already filed |
+| `robot_history`        | this robot's other dumps in the library (same IP, same location) and their analyses with findings                                                                                                                 |
+| `search_analyses`      | earlier analyses by fault code, category or text in their title, findings or report                                                                                                                               |
+| `read_report`          | another analysis' report and findings                                                                                                                                                                             |
+| `record_findings`      | saves this analysis' conclusion in fields (see Findings above)                                                                                                                                                    |
+| `skill_suggestions`    | the skill changes already proposed and not dismissed                                                                                                                                                              |
+| `suggest_skill_update` | files a proposed skill change for the Skill page's Ideas, or adds this analysis to one already filed                                                                                                              |
 
 Times go in and come out on the robot's clock, like its log timestamps. The robot is matched by
 IP: `robot_code` in `params-v9.json` names the model (every M100 at a site can share one), and VOS
@@ -317,17 +319,17 @@ The app reads the same server the VOS desktop app uses (**Locations** → VOS; *
 and user from the installed VOS app, never its password). It never changes anything in VOS; it
 calls:
 
-| Call                          | Used for                                                       |
-|-------------------------------|----------------------------------------------------------------|
-| `POST /ops/login`             | log in with your VOS user; the token is kept in memory         |
-| `POST /faas/sys/getRobotsInfo`| find the dump's robot by IP (then by robot code) → its VIN     |
-| `POST /faas/faultReport/page` | the robot's Error History, newest first, paged                 |
-| `POST /faas/logback/download` | an error's captured error log (zip), when you click **Error log** |
-| `POST /faas/sys/allip`        | all robots with IP and categories (event trace filters)        |
-| `POST /faas/nreport/event-trace` | the event trace: faults, VOS operations, hardware events, 50 a page |
-| `POST /faas/event-timeline/export` | the event trace as xlsx, when you click **Export**         |
-| `GET /faas/log/getLogModules` | the log modules a robot offers (**Download logs**)             |
-| `POST /faas/log/downLog`      | the robot's logs around a time (zip), when you click **Download** |
+| Call                                  | Used for                                                                                           |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `POST /ops/login`                     | log in with your VOS user; the token is kept in memory                                             |
+| `POST /faas/sys/getRobotsInfo`        | find the dump's robot by IP (then by robot code) → its VIN                                         |
+| `POST /faas/faultReport/page`         | the robot's Error History, newest first, paged                                                     |
+| `POST /faas/logback/download`         | an error's captured error log (zip), when you click **Error log**                                  |
+| `POST /faas/sys/allip`                | all robots with IP and categories (event trace filters)                                            |
+| `POST /faas/nreport/event-trace`      | the event trace: faults, VOS operations, hardware events, 50 a page                                |
+| `POST /faas/event-timeline/export`    | the event trace as xlsx, when you click **Export**                                                 |
+| `GET /faas/log/getLogModules`         | the log modules a robot offers (**Download logs**)                                                 |
+| `POST /faas/log/downLog`              | the robot's logs around a time (zip), when you click **Download**                                  |
 | `WSS /ws/interface?source=qs&no=<ip>` | a robot session for the phone link: status pushes and the robot's commands, as Standalone Tool 9.0 |
 
 - The robot is matched by the dump's IP, then by `robot_code`. If neither matches, enter the VIN in
@@ -394,7 +396,7 @@ calls:
   Settings → VOS → **Fetch VOS errors automatically** is on), so the agent gets them too. You can
   close the dialog meanwhile: the analysis still starts, and opens by itself if the dialog is still
   open.
-- Errors from *hours before collection* (setting, default 2 h) until 10 min after are "around the
+- Errors from _hours before collection_ (setting, default 2 h) until 10 min after are "around the
   collection": listed first and added to the agent's system prompt. The app caches ±24 h more
   around that, in case the VOS clock is in another time zone.
 - VOS servers refuse sign-ins from VOS clients older than the server. The app signs in with the
@@ -520,10 +522,11 @@ committed and packaged with the app:
   `robot-log-diagnosis` directly:
 
   ```json
-  { "entries": [ { "path": "C:/Users/<you>/Documents/GitHub/floor-desk/skills" } ] }
+  { "entries": [{ "path": "C:/Users/<you>/Documents/GitHub/floor-desk/skills" }] }
   ```
 
   Use an absolute path: agy 1.5.15 on Windows logs `must be an absolute path` for `~/...`.
+
 - Analyses are unaffected: each still runs on its own snapshot copied into its workspace, which
   takes precedence over the global skill in both tools.
 - Import and export recognise links: importing a linked copy back, or exporting onto the link or
@@ -534,25 +537,25 @@ committed and packaged with the app:
 The folder keeps the app's former name, as `package.json`'s `name` and the `appId` do
 (`electron-builder.yml`), so renaming the app moved nothing.
 
-| Path                    | Contents                                                                           |
-|-------------------------|------------------------------------------------------------------------------------|
-| `data\settings.json`    | Settings and configured locations (`locations[]`, `activeLocationId`)              |
-| `data\robot-types.json` | Robot types, rules, notes                                                          |
-| `data\library.json`     | Dump index (location, overrides, notes, extracted archives)                        |
-| `data\vos-errors\`      | Cached VOS Error History per dump (`<dump id>.json`, `.raw.json` = VOS's answer)   |
-| `data\vos-credentials.json` | VOS passwords per location, encrypted                                          |
-| `data\skill-suggestions.json` | Skill changes agents proposed (Skill → Ideas), with the analyses that ran into each |
-| `data\phone-devices.json` | Phones paired with the phone link, each with its key encrypted |
-| `skills\robot-log-diagnosis\` | Packaged app's writable skill copy (dev mode edits the repo's `skills\robot-log-diagnosis\` directly) |
-| `library\`              | Default location's copied / extracted dumps (configurable per location)            |
-| `libraries\<location>\` | Default library folder for additional locations (configurable per location)        |
-| `archive-backups\`      | Imported archives moved out of the way, when that setting is on and no folder is set |
-| `analyses\<id>\`        | `meta.json` (with the findings), `events.jsonl`, `system-prompt.md`, `mcp.json` (Claude Code) or `agy-settings.json` (agy), `translations\`, `workspace\` (report.md, scratch) |
+| Path                          | Contents                                                                                                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `data\settings.json`          | Settings and configured locations (`locations[]`, `activeLocationId`)                                                                                                          |
+| `data\robot-types.json`       | Robot types, rules, notes                                                                                                                                                      |
+| `data\library.json`           | Dump index (location, overrides, notes, extracted archives)                                                                                                                    |
+| `data\vos-errors\`            | Cached VOS Error History per dump (`<dump id>.json`, `.raw.json` = VOS's answer)                                                                                               |
+| `data\vos-credentials.json`   | VOS passwords per location, encrypted                                                                                                                                          |
+| `data\skill-suggestions.json` | Skill changes agents proposed (Skill → Ideas), with the analyses that ran into each                                                                                            |
+| `data\phone-devices.json`     | Phones paired with the phone link, each with its key encrypted                                                                                                                 |
+| `skills\robot-log-diagnosis\` | Packaged app's writable skill copy (dev mode edits the repo's `skills\robot-log-diagnosis\` directly)                                                                          |
+| `library\`                    | Default location's copied / extracted dumps (configurable per location)                                                                                                        |
+| `libraries\<location>\`       | Default library folder for additional locations (configurable per location)                                                                                                    |
+| `archive-backups\`            | Imported archives moved out of the way, when that setting is on and no folder is set                                                                                           |
+| `analyses\<id>\`              | `meta.json` (with the findings), `events.jsonl`, `system-prompt.md`, `mcp.json` (Claude Code) or `agy-settings.json` (agy), `translations\`, `workspace\` (report.md, scratch) |
 
 The bundled `robot-log-diagnosis` skill ships with the app, along with three built-in robot types:
 
 | Type           | Detection                                                           | Notes for the agent                               |
-|----------------|---------------------------------------------------------------------|---------------------------------------------------|
+| -------------- | ------------------------------------------------------------------- | ------------------------------------------------- |
 | Quicktron M5   | `robot_type_name` = `M5`                                            | Reference model the skill was written from        |
 | Quicktron M100 | `robot_type_name` = `M100`, or `robot_type_code` starts with `M100` | Skill not yet checked on M100: report differences |
 | Quicktron C56  | `robot_type_name` = `C56`, or `robot_type_code` starts with `C56`   | Skill not yet checked on C56: report differences  |

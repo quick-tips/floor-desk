@@ -3,16 +3,16 @@
 // offers, and the question and message the window would give the agent. Photos and videos the phone
 // sends for logs going into the library wait for their dump, staged under the job's id (media.ts).
 
-import { randomBytes } from 'crypto'
-import type { PhoneAnalyzeInput, PhoneJob, PhoneLogsInput } from '../../shared/phone'
-import { robotLogsAnalysis, TEMPLATES } from '../../shared/templates'
-import { type AutoAnalysis, normalizeReportLanguage } from '../../shared/types'
-import { msToWall, wallMsOf } from '../../shared/vos'
-import * as media from '../media'
-import { downloadRobotLogs } from '../robotLogs'
-import { getSettings } from '../settings'
-import { errMsg, mainEvents, nowIso } from '../util'
-import * as vos from '../vos'
+import { randomBytes } from "crypto";
+import type { PhoneAnalyzeInput, PhoneJob, PhoneLogsInput } from "../../shared/phone";
+import { robotLogsAnalysis, TEMPLATES } from "../../shared/templates";
+import { type AutoAnalysis, normalizeReportLanguage } from "../../shared/types";
+import { msToWall, wallMsOf } from "../../shared/vos";
+import * as media from "../media";
+import { downloadRobotLogs } from "../robotLogs";
+import { getSettings } from "../settings";
+import { errMsg, mainEvents, nowIso } from "../util";
+import * as vos from "../vos";
 
 /** Jobs kept for the phone to list, newest first. */
 const KEEP = 30

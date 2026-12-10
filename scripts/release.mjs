@@ -12,12 +12,12 @@
 // (.github/workflows/release.yml) runs it on GitHub Actions.
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- plain JavaScript: no types to write */
-import { execFileSync, spawn } from 'node:child_process'
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
-import { request } from 'node:https'
-import { basename, join } from 'node:path'
-import { loadEnv } from 'electron-vite'
-import { parse as parseYaml } from 'yaml'
+import { execFileSync, spawn } from "node:child_process";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { request } from "node:https";
+import { basename, join } from "node:path";
+import { loadEnv } from "electron-vite";
+import { parse as parseYaml } from "yaml";
 
 const OWNER = 'yudonglin'
 const REPO = 'floor-desk'

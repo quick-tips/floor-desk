@@ -33,7 +33,7 @@ import { connect as tlsConnect, type PeerCertificate } from "tls";
 import WebSocket from "ws";
 import type { PhoneRobotReply, PhoneRobotState } from "../../shared/phone";
 import * as vos from "../vos";
-import { errMsg, isRec, type Rec } from '../util'
+import { errMsg, isRec, type Rec } from "../util";
 
 /** A session nobody asked about for this long is closed (the phone polls about once a second). */
 const IDLE_MS = 45e3

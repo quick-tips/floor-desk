@@ -17,7 +17,7 @@ import { parseUtcOffset, ptsTimeZone } from "../shared/timezone";
 import { collectedEpoch, wallHere, wallToMs } from "../shared/vos";
 import { getLibrary, tarBinary } from "./library";
 import { getSettings, resolveLocation } from "./settings";
-import { broadcast, errMsg, paths, readJson, writeJson } from './util'
+import { broadcast, errMsg, paths, readJson, writeJson } from "./util";
 import * as vos from "./vos";
 
 /** Robots asked at once. */
