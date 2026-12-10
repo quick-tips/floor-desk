@@ -11,7 +11,7 @@ import { broadcast, nowIso } from "./util";
  * took from MAIN_VITE_UPDATE_TOKEN in .env.
  */
 const OWNER = 'yudonglin'
-const REPO = 'robot-log-analyzer'
+const REPO = 'floor-desk'
 const CHECK_EVERY_MS = 4 * 60 * 60 * 1000
 
 let status: UpdateStatus = { version: app.getVersion(), state: 'idle' }
@@ -84,7 +84,7 @@ async function offerRestart(version: string): Promise<void> {
     buttons: ['Restart now', 'Later'],
     defaultId: stops.length ? 1 : 0,
     cancelId: 1,
-    message: `Robot Log Analyzer ${version} is ready to install`,
+    message: `FloorDesk ${version} is ready to install`,
     detail: [
       ...stops.map((s) => `Restarting now: ${s}`),
       'Later installs it when you close the app.'

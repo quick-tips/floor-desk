@@ -20,7 +20,7 @@ who sees where it falls short. Whenever a script crashed, gave a wrong, confusin
 result, was slow, or lacked something you needed; whenever you had to grep or write your own
 parser; whenever a playbook, fact or assumption here was wrong or missing: end your reply with
 a **Suggested skill updates** section (see the end of this file for what goes where). Small and
-partial suggestions are useful too. In an analysis run by the Robot Log Analyzer app the skill is
+partial suggestions are useful too. In an analysis run by the FloorDesk app the skill is
 a read-only snapshot: suggest, do not edit it.
 
 ```bash

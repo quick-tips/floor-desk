@@ -642,9 +642,7 @@ function UpdatesCard(): React.JSX.Element | null {
     <SettingsCard title="Updates">
       <div className="flex items-center justify-between gap-4 p-4">
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-medium text-gray-900">
-            Robot Log Analyzer {u.version}
-          </div>
+          <div className="text-[13px] font-medium text-gray-900">FloorDesk {u.version}</div>
           <div
             className={cx(
               'mt-0.5 text-[11.5px]',

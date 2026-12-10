@@ -55,7 +55,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     req.headers.origin !== undefined ||
     !hosts.includes((req.headers.host ?? '').toLowerCase())
   ) {
-    deny(res, 403, 'Robot Log Analyzer answers its own agent runs only.')
+    deny(res, 403, 'FloorDesk answers its own agent runs only.')
     return
   }
   const m = /^\/mcp\/([0-9a-f]{48})$/.exec((req.url ?? '').split('?')[0])

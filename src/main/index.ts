@@ -28,7 +28,7 @@ function createWindow(): void {
     minWidth: 1000,
     minHeight: 640,
     show: false,
-    title: 'Robot Log Analyzer',
+    title: 'FloorDesk',
     autoHideMenuBar: true,
     ...(isMac
       ? {
@@ -71,6 +71,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
+  // electron-builder.yml's appId, which keeps the app's former name (see there)
   electronApp.setAppUserModelId('com.robotloganalyzer.app')
 
   app.on('browser-window-created', (_, window) => {

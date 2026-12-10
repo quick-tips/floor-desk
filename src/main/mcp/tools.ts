@@ -37,7 +37,7 @@ import {
 } from '../skillSuggestions'
 import { fetchDumpErrors, getDumpErrors, getErrorRange, getEvents, getFleetErrors } from '../vos'
 
-export const INSTRUCTIONS = `Robot Log Analyzer's own tools, for the analysis this agent run belongs to.
+export const INSTRUCTIONS = `FloorDesk's own tools, for the analysis this agent run belongs to.
 
 Reading: vos_errors and vos_events ask the site's VOS server about this robot (its error history, and
 the event trace of faults, VOS operations and hardware events such as e-stop, bumper and buttons);

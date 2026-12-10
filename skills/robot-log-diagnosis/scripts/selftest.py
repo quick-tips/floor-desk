@@ -5,7 +5,7 @@
 
 Runs the scripts on the dumps of those incidents (named in DUMPS below) and checks that each
 output contains the expected facts (regexes), that the script exits 0 and prints no traceback.
-The dumps are looked up by folder name in --library (default: the Robot Log Analyzer library,
+The dumps are looked up by folder name in --library (default: the FloorDesk library,
 %APPDATA%/robot-log-analyzer/library); missing dumps are skipped, not failed. Exit code 1 when a
 check fails. Run it after changing a script, and add a check for each new finding a script
 should keep producing. About 30-60 s.

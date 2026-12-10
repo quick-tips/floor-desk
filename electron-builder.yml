@@ -1,5 +1,8 @@
+# The app's former name (Robot Log Analyzer) stays in appId and package.json's name: Windows knows an
+# installed copy by its appId, so a new one would install beside it instead of updating it, and the
+# name is where the app keeps its data (%APPDATA%\robot-log-analyzer) and its saved passwords.
 appId: com.robotloganalyzer.app
-productName: Robot Log Analyzer
+productName: FloorDesk
 directories:
   buildResources: build
 files:
@@ -25,9 +28,9 @@ extraResources:
       - '!**/__pycache__/**'
       - '!**/*.pyc'
 win:
-  executableName: robot-log-analyzer
+  executableName: floor-desk
 nsis:
-  artifactName: ${name}-${version}-setup.${ext}
+  artifactName: floor-desk-${version}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
@@ -38,7 +41,7 @@ mac:
     - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
   notarize: false
 dmg:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: floor-desk-${version}.${ext}
 npmRebuild: false
 # The installed app updates itself from this repository's GitHub releases (src/main/updater.ts, with
 # its own read-only token); `npm run release` publishes one. Published at once, not as a draft:
@@ -46,5 +49,5 @@ npmRebuild: false
 publish:
   provider: github
   owner: yudonglin
-  repo: robot-log-analyzer
+  repo: floor-desk
   releaseType: release

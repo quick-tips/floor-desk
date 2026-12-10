@@ -1,7 +1,9 @@
-# Robot Log Analyzer
+# FloorDesk
 
-Desktop app (Electron + React + TypeScript) for organizing robot log dumps and analyzing them with an
-agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diagnosis`** skill you can view and edit in the app.
+FloorDesk (formerly Robot Log Analyzer) is a desktop app (Electron + React + TypeScript) for
+organizing robot log dumps and analyzing them with an agent (Claude Code or the Antigravity CLI
+`agy`) that uses the **`robot-log-diagnosis`** skill you can view and edit in the app. It is the
+computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the phone app.
 
 - **Locations:** manage multiple warehouses/sites from the **Locations** page (or the switcher at
   the top of the left sidebar). Each location has its own library folder, VOS connection
@@ -182,7 +184,7 @@ failed. The repository is private, so the app reads the releases with a token bu
 the app can read the code with it, and nothing more. Make it once:
 
 1. GitHub → Settings → Developer settings → Fine-grained tokens → **Generate new token**.
-2. Repository access: **Only select repositories** → `robot-log-analyzer`. Permissions: **Contents:
+2. Repository access: **Only select repositories** → `floor-desk`. Permissions: **Contents:
    Read-only** (Metadata: Read-only comes with it). Expiration: the longest you are allowed.
 3. Store it where releases are built: for GitHub Actions, as the repository secret
    `MAIN_VITE_UPDATE_TOKEN` (repository Settings → Secrets and variables → Actions); on your own
@@ -547,7 +549,7 @@ committed and packaged with the app:
   `robot-log-diagnosis` directly:
 
   ```json
-  { "entries": [ { "path": "C:/Users/<you>/Documents/GitHub/robot-log-analyzer/skills" } ] }
+  { "entries": [ { "path": "C:/Users/<you>/Documents/GitHub/floor-desk/skills" } ] }
   ```
 
   Use an absolute path: agy 1.5.15 on Windows logs `must be an absolute path` for `~/...`.
@@ -557,6 +559,9 @@ committed and packaged with the app:
   into the skill folder itself, does nothing instead of deleting the real copy.
 
 ## Data locations (`%APPDATA%\robot-log-analyzer` on Windows, `~/Library/Application Support/robot-log-analyzer` on macOS)
+
+The folder keeps the app's former name, as `package.json`'s `name` and the `appId` do
+(`electron-builder.yml`), so renaming the app moved nothing.
 
 | Path                    | Contents                                                                           |
 |-------------------------|------------------------------------------------------------------------------------|

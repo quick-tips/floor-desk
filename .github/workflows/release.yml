@@ -35,7 +35,7 @@ jobs:
       # agent-harness's main on GitHub
       - uses: actions/checkout@v7
         with:
-          path: robot-log-analyzer
+          path: floor-desk
       - uses: actions/checkout@v7
         with:
           repository: dawnlit-ai/agent-harness
@@ -53,14 +53,14 @@ jobs:
           npm run build
 
       - name: Install
-        working-directory: robot-log-analyzer
+        working-directory: floor-desk
         run: npm install
 
       # After the install, so a failed install leaves master as it was. The push fails if master
       # moved since this run started: run it again then.
       - name: Raise the version
         if: inputs.bump != 'keep'
-        working-directory: robot-log-analyzer
+        working-directory: floor-desk
         shell: bash
         env:
           BUMP: ${{ inputs.bump }}
@@ -76,7 +76,7 @@ jobs:
           git push origin HEAD:master
 
       - name: Release
-        working-directory: robot-log-analyzer
+        working-directory: floor-desk
         env:
           # the read-only token built into the app (Settings → Secrets and variables → Actions)
           MAIN_VITE_UPDATE_TOKEN: ${{ secrets.MAIN_VITE_UPDATE_TOKEN }}
@@ -86,7 +86,7 @@ jobs:
 
       - name: Release notes
         if: inputs.notes != ''
-        working-directory: robot-log-analyzer
+        working-directory: floor-desk
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -248,8 +248,8 @@ export async function buildSystemPrompt(
   const skillPath = join(skillsDir, SKILL_ID)
 
   const lines = [
-    '# Robot Log Analyzer',
-    'You are running inside "Robot Log Analyzer", a desktop app robot support engineers use to investigate robot log dumps.',
+    '# FloorDesk',
+    'You are running inside "FloorDesk", a desktop app robot support engineers use to investigate robot log dumps.',
     'The user reads your messages in a chat view, the final report (report.md) in a separate Report tab, and the skill changes you suggest in a Skill suggestions tab of their own.',
     '',
     '## This analysis',

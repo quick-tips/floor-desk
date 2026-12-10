@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { loadEnv } from "electron-vite";
 
 const OWNER = 'yudonglin'
-const REPO = 'robot-log-analyzer'
+const REPO = 'floor-desk'
 /** Fewer days left on the update token than this: make a new one before releasing. */
 const MIN_TOKEN_DAYS = 30
 
