@@ -12,7 +12,7 @@
 // (.github/workflows/release.yml) runs it on GitHub Actions.
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- plain JavaScript: no types to write */
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import { request } from 'node:https'
 import { basename, join } from 'node:path'
@@ -38,11 +38,35 @@ const headers = (token) => ({
   'x-github-api-version': '2022-11-28'
 })
 
-function github(path, token, { method = 'GET', body } = {}) {
-  return fetch(`https://api.github.com/repos/${OWNER}/${REPO}${path}`, {
-    method,
-    headers: { ...headers(token), ...(body ? { 'content-type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined
+/** A request to the repository's API. A dropped connection is tried again, up to 3 times, except
+ *  for POST: creating something twice is worse than stopping. */
+async function github(path, token, { method = 'GET', body } = {}) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetch(`https://api.github.com/repos/${OWNER}/${REPO}${path}`, {
+        method,
+        headers: { ...headers(token), ...(body ? { 'content-type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined
+      })
+    } catch (e) {
+      const why = e.cause?.code ?? e.cause?.message ?? e.message
+      if (method === 'POST' || attempt === 3)
+        fail(`Could not reach GitHub (${method} ${path}): ${why}`)
+      console.log(`GitHub connection dropped (${why}): trying ${method} ${path} again…`)
+      await new Promise((resolve) => setTimeout(resolve, 2000 * attempt))
+    }
+  }
+}
+
+/** Runs a command, without blocking this process meanwhile (spawnSync would: then fetch cannot
+ *  notice that GitHub closed its idle connection during a build of minutes, and the first request
+ *  after it fails with write ECONNABORTED). */
+function run(command) {
+  console.log(`\n> ${command}`)
+  return new Promise((resolve) => {
+    spawn(command, { stdio: 'inherit', shell: true })
+      .on('error', (e) => fail(`${command} could not start: ${e.message}`))
+      .on('exit', (code) => (code === 0 ? resolve() : fail(`${command} failed.`)))
   })
 }
 
@@ -185,11 +209,8 @@ if (remoteTag && remoteTag !== head) {
 }
 
 // ---- build: the installer, its block map, and latest.yml, which installed copies check for updates
-for (const command of ['npm run build', 'npx electron-builder --win --publish never']) {
-  console.log(`\n> ${command}`)
-  const r = spawnSync(command, { stdio: 'inherit', shell: true })
-  if (r.status !== 0) fail(`${command} failed.`)
-}
+await run('npm run build')
+await run('npx electron-builder --win --publish never')
 const latestYml = join('dist', 'latest.yml')
 const update = existsSync(latestYml) ? parseYaml(readFileSync(latestYml, 'utf8')) : null
 if (update?.version !== version || !update.path) {
