@@ -218,7 +218,9 @@ publish a release: the copies that update to it get the new token.
 It first refuses what would publish a broken release: no update token, a classic or wrong token, one
 with under 30 days left, a version not above the latest release's, uncommitted changes, or `master`
 not pushed (GitHub tags the release on its `master`). Then it builds the installer and publishes it
-as release `v<version>`.
+as release `v<version>`: a draft first, which installed copies do not see, then the installer, its
+`.blockmap` and `latest.yml` (what installed copies check for updates) uploaded to it, then
+published at once. A draft left by a run that failed while uploading is replaced on the next run.
 
 ## How an analysis runs
 

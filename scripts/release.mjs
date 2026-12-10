@@ -4,13 +4,20 @@
 //   - MAIN_VITE_UPDATE_TOKEN in .env: a fine-grained token that can read the releases, with time left
 //   - package.json's version is above the latest release's
 //   - the working tree is committed and master is pushed (GitHub tags the release on its master)
+// Then it builds the installer and publishes it itself, not with electron-builder's --publish (which
+// can start two publishers that both create the release, the second failing with HTTP 422): a
+// draft release first, which installed copies do not see, then its files, then published at once,
+// so no copy ever finds the release without its latest.yml. Notes from RELEASE_NOTES, if set.
 // It publishes with GH_TOKEN, else the GitHub CLI's sign-in (gh auth token). The Release workflow
 // (.github/workflows/release.yml) runs it on GitHub Actions.
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- plain JavaScript: no types to write */
-import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { loadEnv } from "electron-vite";
+import { execFileSync, spawnSync } from 'node:child_process'
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
+import { request } from 'node:https'
+import { basename, join } from 'node:path'
+import { loadEnv } from 'electron-vite'
+import { parse as parseYaml } from 'yaml'
 
 const OWNER = 'yudonglin'
 const REPO = 'floor-desk'
@@ -24,14 +31,46 @@ function fail(message) {
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
 
-function github(path, token) {
+const headers = (token) => ({
+  accept: 'application/vnd.github+json',
+  authorization: `Bearer ${token}`,
+  'user-agent': `${REPO}-release`,
+  'x-github-api-version': '2022-11-28'
+})
+
+function github(path, token, { method = 'GET', body } = {}) {
   return fetch(`https://api.github.com/repos/${OWNER}/${REPO}${path}`, {
-    headers: {
-      accept: 'application/vnd.github+json',
-      authorization: `Bearer ${token}`,
-      'user-agent': `${REPO}-release`,
-      'x-github-api-version': '2022-11-28'
-    }
+    method,
+    headers: { ...headers(token), ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined
+  })
+}
+
+/** Streams a file to a release (node:https, so a slow connection does not time out). */
+function upload(releaseId, file, token) {
+  const url = `https://uploads.github.com/repos/${OWNER}/${REPO}/releases/${releaseId}/assets?name=${encodeURIComponent(basename(file))}`
+  return new Promise((resolve, reject) => {
+    const req = request(
+      url,
+      {
+        method: 'POST',
+        headers: {
+          ...headers(token),
+          'content-type': 'application/octet-stream',
+          'content-length': statSync(file).size
+        }
+      },
+      (res) => {
+        let text = ''
+        res.setEncoding('utf8')
+        res.on('data', (chunk) => (text += chunk))
+        res.on('end', () =>
+          res.statusCode < 300 ? resolve() : reject(new Error(`HTTP ${res.statusCode}: ${text}`))
+        )
+      }
+    )
+    req.on('error', reject)
+    createReadStream(file).on('error', reject).pipe(req)
   })
 }
 
@@ -129,21 +168,65 @@ if (latest.ok) {
 // ---- the code: the installer is built from the working tree, the tag goes on GitHub's master
 if (git('status', '--porcelain'))
   fail('Commit or stash your changes first: the installer is built from the working tree.')
+const head = git('rev-parse', 'HEAD')
 const remoteMaster = git('ls-remote', 'origin', 'refs/heads/master').split(/\s/)[0]
-if (remoteMaster !== git('rev-parse', 'HEAD')) {
+if (remoteMaster !== head) {
   fail(
     'Check out master and push it first: GitHub tags the release on its master, which must be this commit.'
   )
 }
+const tag = `v${version}`
+const remoteTag = git('ls-remote', 'origin', `refs/tags/${tag}`).split(/\s/)[0]
+if (remoteTag && remoteTag !== head) {
+  fail(
+    `The tag ${tag} is already on GitHub, on another commit: delete it there first\n` +
+      `  (git push origin :refs/tags/${tag}), or raise the version.`
+  )
+}
 
-// ---- build and publish
-const env = { ...process.env, GITHUB_RELEASE_TOKEN: releaseToken }
-for (const command of ['npm run build', 'npx electron-builder --win --publish always']) {
+// ---- build: the installer, its block map, and latest.yml, which installed copies check for updates
+for (const command of ['npm run build', 'npx electron-builder --win --publish never']) {
   console.log(`\n> ${command}`)
-  const r = spawnSync(command, { stdio: 'inherit', shell: true, env })
+  const r = spawnSync(command, { stdio: 'inherit', shell: true })
   if (r.status !== 0) fail(`${command} failed.`)
 }
+const latestYml = join('dist', 'latest.yml')
+const update = existsSync(latestYml) ? parseYaml(readFileSync(latestYml, 'utf8')) : null
+if (update?.version !== version || !update.path) {
+  fail(`electron-builder did not write ${latestYml} for ${version}.`)
+}
+const files = ['latest.yml', update.path, `${update.path}.blockmap`].map((f) => join('dist', f))
+for (const file of files) if (!existsSync(file)) fail(`electron-builder did not make ${file}.`)
+
+// ---- publish: a draft, its files, then published at once
+async function api(method, path, body) {
+  const r = await github(path, releaseToken, { method, body })
+  if (!r.ok) fail(`GitHub refused ${method} ${path} (HTTP ${r.status}): ${await r.text()}`)
+  return r.status === 204 ? null : r.json()
+}
+// a draft left by an earlier run that failed while uploading
+for (const old of await api('GET', '/releases?per_page=100')) {
+  if (old.draft && old.tag_name === tag) await api('DELETE', `/releases/${old.id}`)
+}
+const draft = await api('POST', '/releases', {
+  tag_name: tag,
+  target_commitish: head,
+  name: version,
+  body: process.env.RELEASE_NOTES?.trim() ?? '',
+  draft: true
+})
+for (const file of files) {
+  const mb = (statSync(file).size / 1_048_576).toFixed(1)
+  console.log(`Uploading ${basename(file)} (${mb} MB)…`)
+  await upload(draft.id, file, releaseToken).catch((e) =>
+    fail(
+      `Uploading ${basename(file)} failed: ${e.message}\n` +
+        '  The release is still a draft, which installed copies do not see: run the release again.'
+    )
+  )
+}
+const release = await api('PATCH', `/releases/${draft.id}`, { draft: false })
 console.log(
-  `\n✓ Published ${version}: https://github.com/${OWNER}/${REPO}/releases/tag/v${version}\n` +
+  `\n✓ Published ${version}: ${release.html_url}\n` +
     '  Installed copies download it the next time they start, or within 4 hours if they are open.'
 )

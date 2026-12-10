@@ -122,15 +122,5 @@ jobs:
           MAIN_VITE_UPDATE_TOKEN: ${{ secrets.MAIN_VITE_UPDATE_TOKEN }}
           # publishes the release: this workflow's own token, with contents: write
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_NOTES: ${{ inputs.notes }}
         run: npm run release
-
-      - name: Release notes
-        if: inputs.notes != ''
-        working-directory: floor-desk
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NOTES: ${{ inputs.notes }}
-        run: |
-          version=$(node -p "require('./package.json').version")
-          gh release edit "v$version" --notes "$NOTES"
