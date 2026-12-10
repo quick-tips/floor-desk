@@ -7,7 +7,6 @@ import {
   ALL_LOCATIONS,
   DEFAULT_PHONE_PORT,
   DEFAULT_PICKS_DAYS_OFF,
-  DEFAULT_PICKS_SERVER,
   type Location,
   normalizeReportLanguage,
   type Settings
@@ -61,7 +60,6 @@ interface LegacySettings extends Partial<Settings> {
   vosProtocol?: 'https' | 'http'
   vosUser?: string
   vosCertFingerprint?: string
-  picksServer?: string
 }
 
 function normalizeLocation(raw: Partial<Location>, fallbackId: string): Location {
@@ -74,8 +72,6 @@ function normalizeLocation(raw: Partial<Location>, fallbackId: string): Location
     vosProtocol: raw.vosProtocol === 'http' ? 'http' : 'https',
     vosUser: raw.vosUser ?? '',
     vosCertFingerprint: raw.vosCertFingerprint ?? '',
-    picksSource: raw.picksSource === 'central' ? 'central' : 'dashboard',
-    picksServer: raw.picksServer ?? '',
     centralServer: raw.centralServer ?? '',
     wesDbServer: raw.wesDbServer?.trim() ?? '',
     wesDbUser: raw.wesDbUser?.trim() ?? '',
@@ -101,10 +97,7 @@ function defaults(): Settings {
     reportLanguage: '',
     extraInstructions: '',
     locations: [
-      normalizeLocation(
-        { id: DEFAULT_LOCATION_ID, name: 'Default', picksServer: DEFAULT_PICKS_SERVER },
-        DEFAULT_LOCATION_ID
-      )
+      normalizeLocation({ id: DEFAULT_LOCATION_ID, name: 'Default' }, DEFAULT_LOCATION_ID)
     ],
     activeLocationId: DEFAULT_LOCATION_ID,
     copyOnImport: true,
@@ -164,7 +157,6 @@ export async function getSettings(): Promise<Settings> {
           vosProtocol: stored.vosProtocol === 'http' ? 'http' : 'https',
           vosUser: stored.vosUser ?? '',
           vosCertFingerprint: stored.vosCertFingerprint ?? '',
-          picksServer: stored.picksServer ?? DEFAULT_PICKS_SERVER,
           notes: ''
         },
         DEFAULT_LOCATION_ID

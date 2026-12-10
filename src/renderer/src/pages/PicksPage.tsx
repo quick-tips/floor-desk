@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BarChart3, Loader2, MapPin, RefreshCw, Settings as SettingsIcon } from 'lucide-react'
 import {
   ALL_LOCATIONS,
@@ -6,7 +6,6 @@ import {
   type PicksData,
   type PicksResult,
   type PicksSeasonSetting,
-  picksServerOf,
   type Settings
 } from '../../../shared/types'
 import { Button, Empty } from '../components/ui'
@@ -39,7 +38,6 @@ import {
   hourLabel,
   HOURS,
   inPeriod,
-  liveHours,
   MILESTONE_STEP,
   MILESTONES,
   monthName,
@@ -50,7 +48,6 @@ import {
   reloadText,
   resolveSeason,
   shortDay,
-  srcText,
   sum,
   workName
 } from '../lib/picks'
@@ -148,7 +145,7 @@ export default function PicksPage(): React.JSX.Element {
             >
               <span>{loc.name}</span>
               <span className="font-mono text-[11.5px] text-gray-400">
-                {picksServerOf(loc) || 'not set up'}
+                {loc.centralServer.trim() || 'not set up'}
               </span>
             </Button>
           ))}
@@ -158,7 +155,7 @@ export default function PicksPage(): React.JSX.Element {
   }
 
   const activeLoc = activeLocationOf(settings)
-  if (!activeLoc || !picksServerOf(activeLoc)) {
+  if (!activeLoc || !activeLoc.centralServer.trim()) {
     return (
       <Empty
         icon={<BarChart3 size={30} strokeWidth={1.6} />}
@@ -168,10 +165,9 @@ export default function PicksPage(): React.JSX.Element {
             : 'Quicktron Picks is disabled'
         }
       >
-        In Locations, set this location&apos;s Quicktron Picks dashboard server (for example{' '}
-        <span className="font-mono">http://192.168.54.148:7001</span>) or its Central Control (for
-        example <span className="font-mono">http://10.0.2.253</span>) to view live picks, Floor
-        screen, and Big TV views.
+        In Locations, set this location&apos;s Central Control (for example{' '}
+        <span className="font-mono">http://10.0.2.253</span>) to view live picks, Floor screen, and
+        Big TV views.
         <div className="mt-3">
           <Button
             variant="primary"
@@ -187,7 +183,7 @@ export default function PicksPage(): React.JSX.Element {
 
   return (
     <PicksView
-      key={`${activeLoc.id}|${activeLoc.picksSource}|${picksServerOf(activeLoc)}|${activeLoc.picksDaysOff.join()}`}
+      key={`${activeLoc.id}|${activeLoc.centralServer.trim()}|${activeLoc.picksDaysOff.join()}`}
       location={activeLoc}
       settings={settings}
     />
@@ -220,10 +216,6 @@ function PicksView({
   const [hourMonth, setHourMonth] = useState('')
   const [hourDay, setHourDay] = useState('')
   const [cmpDay, setCmpDay] = useState('')
-  const [qtExpanded, setQtExpanded] = useState(false)
-  const [qtPeriod, setQtPeriod] = useState('last')
-  const [qtOpenDay, setQtOpenDay] = useState<string | null>(null)
-  const [sbStacked, setSbStacked] = useState(false)
 
   // Celebrations
   const [party, setParty] = useState<PartyState | null>(null)
@@ -361,9 +353,8 @@ function PicksView({
   if (loading && !data) {
     return (
       <Empty icon={<Loader2 size={28} className="animate-spin" />} title="Loading Quicktron Picks…">
-        {location.picksSource === 'central'
-          ? 'Counting completed orders in Central Control… The first time, this reads the order history and takes a few seconds.'
-          : 'Fetching live inventory and pick counts…'}
+        Counting completed orders in Central Control… The first time, this reads the order history
+        and takes a few seconds.
       </Empty>
     )
   }
@@ -371,7 +362,7 @@ function PicksView({
   if (!data || !model) {
     return (
       <Empty icon={<BarChart3 size={30} strokeWidth={1.6} />} title="Can't reach Quicktron Picks">
-        <span className="selectable">{res?.error ?? 'No response from the Picks server.'}</span>
+        <span className="selectable">{res?.error ?? 'No response from Central Control.'}</span>
         <div className="mt-3 flex justify-center gap-2">
           <Button icon={<RefreshCw size={13} />} onClick={() => void fetchPicks(true)}>
             Retry
@@ -416,14 +407,6 @@ function PicksView({
         setHourDay={setHourDay}
         cmpDay={cmpDay}
         setCmpDay={setCmpDay}
-        qtExpanded={qtExpanded}
-        setQtExpanded={setQtExpanded}
-        qtPeriod={qtPeriod}
-        setQtPeriod={setQtPeriod}
-        qtOpenDay={qtOpenDay}
-        setQtOpenDay={setQtOpenDay}
-        sbStacked={sbStacked}
-        setSbStacked={setSbStacked}
         onRefresh={() => void fetchPicks(false)}
         onOpenSettings={() => go({ page: 'locations', locationId })}
         onOpenFloor={() => openOverlay('floor')}
@@ -510,14 +493,6 @@ function OfficeDashboard({
   setHourDay,
   cmpDay,
   setCmpDay,
-  qtExpanded,
-  setQtExpanded,
-  qtPeriod,
-  setQtPeriod,
-  qtOpenDay,
-  setQtOpenDay,
-  sbStacked,
-  setSbStacked,
   onRefresh,
   onOpenSettings,
   onOpenFloor,
@@ -540,14 +515,6 @@ function OfficeDashboard({
   setHourDay: (v: string) => void
   cmpDay: string
   setCmpDay: (v: string) => void
-  qtExpanded: boolean
-  setQtExpanded: (v: boolean) => void
-  qtPeriod: string
-  setQtPeriod: (v: string) => void
-  qtOpenDay: string | null
-  setQtOpenDay: (v: string | null) => void
-  sbStacked: boolean
-  setSbStacked: (v: boolean) => void
   onRefresh: () => void
   onOpenSettings: () => void
   onOpenFloor: () => void
@@ -569,9 +536,6 @@ function OfficeDashboard({
     offDaysText
   } = model
   const workDays = cap(workDaysText)
-  const inv = data.inv
-  const invOk = inv.ok !== false
-  const central = res.source === 'central'
 
   // ---- Daily chart & table
   const dailyPeriods = useMemo(
@@ -667,33 +631,6 @@ function OfficeDashboard({
   const wTot = useMemo(() => getWorkTotals(wRows), [wRows])
   const workOk = !!data.work?.ok
 
-  // ---- Quicktron shelf & bin table
-  const allQtDays = useMemo(
-    () =>
-      Object.keys(data.qt ?? {})
-        .filter((d) => d <= today)
-        .sort(),
-    [data.qt, today]
-  )
-  const qtPeriods = useMemo(() => periodOptions(allQtDays, true, avgDays), [allQtDays, avgDays])
-  const effQtPer = qtPeriods.some(([v]) => v === qtPeriod) ? qtPeriod : 'last'
-  const qtRows = useMemo(() => {
-    return allQtDays
-      .filter((d) => inPeriod(d, effQtPer, today, avgDays))
-      .map((d): [string, number, number] => {
-        const q = data.qt[d]
-        const s = d === today ? sum(liveHours(q.shelf, t)) : sum(q.shelf)
-        const b = d === today ? sum(liveHours(q.bin, t)) : sum(q.bin)
-        return [d, s, b]
-      })
-      .filter(([, s, b]) => s + b > 0)
-  }, [allQtDays, effQtPer, today, avgDays, data.qt, t])
-
-  const qtMax = Math.max(1, ...qtRows.map(([, s, b]) => s + b))
-  const qtWorkRows = qtRows.filter(([d]) => d !== today && !isOff(d))
-  const qtWorkShelf = sum(qtWorkRows.map((r) => r[1]))
-  const qtWorkBin = sum(qtWorkRows.map((r) => r[2]))
-
   const sInfo = data.shift ?? { ended: false }
 
   return (
@@ -717,24 +654,18 @@ function OfficeDashboard({
       {stale && !res.cached && (
         <div className="qp-stale">
           <span>
-            ⚠ Data last updated {clockText(t)} ({ageMin} min ago). Check the scheduled task on the
-            server.
+            ⚠ Data last updated {clockText(t)} ({ageMin} min ago).
           </span>
         </div>
       )}
 
       <header className="qp-header">
         <div>
-          <h1>{central ? 'Quicktron Picks' : 'Quicktron Inventory & Picks'}</h1>
-          <p className="qp-sub">
-            {central
-              ? `Completed orders from Quicktron Central Control (${res.server})`
-              : 'Completed Quicktron picks from R4, and SKUs on shelves (ZoneArea_926) and in bins (ZoneArea_285)'}
-          </p>
+          <h1>Quicktron Picks</h1>
+          <p className="qp-sub">Completed orders from Quicktron Central Control ({res.server})</p>
           <p className="qp-note" style={{ margin: '4px 0 0' }}>
             Data as of <b>{data.generated}</b> · updates itself every{' '}
             <span>{reloadText(data.reload_minutes)}</span>
-            <span>{srcText(data.count_src)}</span>
           </p>
         </div>
         <div className="qp-head-actions">
@@ -789,34 +720,8 @@ function OfficeDashboard({
         </div>
       )}
 
-      {/* 5 Summary Tiles */}
+      {/* Summary tiles */}
       <section className="qp-tiles">
-        {!central && (
-          <>
-            <div className="qp-tile">
-              <span className="k">
-                <i className="qp-sw" style={{ background: 'var(--shelf)' }} />
-                SKUs on shelves
-              </span>
-              <span className="v">{invOk ? fmt(inv.shelf) : '–'}</span>
-              <span className="d">
-                {invOk
-                  ? `${fmt(inv.shelf_only)} only on shelves · ${fmt(inv.both)} also in bins`
-                  : 'Inventory still loading (database slow) — retrying'}
-              </span>
-            </div>
-            <div className="qp-tile">
-              <span className="k">
-                <i className="qp-sw" style={{ background: 'var(--bin)' }} />
-                SKUs in bins
-              </span>
-              <span className="v">{invOk ? fmt(inv.bin) : '–'}</span>
-              <span className="d">
-                {invOk ? `${fmt(inv.bin_only)} only in bins` : 'Inventory still loading'}
-              </span>
-            </div>
-          </>
-        )}
         <div className="qp-tile">
           <span className="k">
             <i className="qp-sw" style={{ background: 'var(--picks)' }} />
@@ -858,9 +763,7 @@ function OfficeDashboard({
           <div>
             <h2>Picks completed per day</h2>
             <p className="qp-note">
-              {central
-                ? 'Completed orders in Central Control.'
-                : 'Completed Quicktron pick tasks in R4.'}{' '}
+              Completed orders in Central Control.{' '}
               {offDaysText &&
                 (withOff ? `${offDaysText} shown lighter. ` : `${workDays} picking days only. `)}
               Dashed line: {workDays} average of the last {avgDays} days ({fmt(Math.round(avg.avg))}
@@ -962,10 +865,8 @@ function OfficeDashboard({
           <div>
             <h2>Picks by hour</h2>
             <p className="qp-note">
-              {central
-                ? 'Completed orders per hour, from Central Control.'
-                : 'Completed pick tasks per hour, from R4. Today: R4 is checked every hour and new Quicktron picks are added in between.'}{' '}
-              Pick a second day in &ldquo;Compare with&rdquo; to see two days side by side.
+              Completed orders per hour, from Central Control. Pick a second day in &ldquo;Compare
+              with&rdquo; to see two days side by side.
             </p>
           </div>
           <div className="qp-controls">
@@ -1164,15 +1065,14 @@ function OfficeDashboard({
       <article className="qp-card">
         <h2>Work in the system</h2>
         <p className="qp-note">
-          {central
-            ? 'Right now, from Central Control: orders waiting to be picked or being picked, and orders picked but not delivered yet (Finished). Updates every minute.'
-            : 'Right now, from Quicktron: pick lines in orders that are still WORKING, by order type (mix / bin / shelf). Updates every 2 minutes.'}
+          Right now, from Central Control: orders waiting to be picked or being picked, and orders
+          picked but not delivered yet (Finished). Updates every {reloadText(data.reload_minutes)}.
         </p>
         <div className="qp-day-sum">
           {!workOk ? (
             <span>
-              Not available right now ({central ? 'Central Control' : 'the Quicktron query'} did not
-              answer). It tries again every {central ? 'minute' : '2 minutes'}.
+              Not available right now (Central Control did not answer). It tries again every{' '}
+              {reloadText(data.reload_minutes)}.
             </span>
           ) : (
             <>
@@ -1227,246 +1127,7 @@ function OfficeDashboard({
           </div>
         )}
       </article>
-
-      {/* Expandable Shelf & Bin picks per day (the dashboard server only) */}
-      {allQtDays.length > 0 && (
-        <button
-          type="button"
-          className="qp-qt-btn"
-          aria-expanded={qtExpanded}
-          onClick={() => setQtExpanded(!qtExpanded)}
-        >
-          <span aria-hidden="true">{qtExpanded ? '▾' : '▸'}</span>
-          <span>{qtExpanded ? 'Hide shelf & bin picks' : 'Show shelf & bin picks'}</span>
-        </button>
-      )}
-
-      {qtExpanded && allQtDays.length > 0 && (
-        <article className="qp-card">
-          <div className="qp-head-row">
-            <h2>Shelf &amp; bin picks per day</h2>
-            <label className="qp-ctl">
-              Show
-              <select
-                value={effQtPer}
-                onChange={(e) => {
-                  setQtPeriod(e.target.value)
-                  setQtOpenDay(null)
-                }}
-              >
-                {qtPeriods.map(([v, lbl]) => (
-                  <option key={v} value={v}>
-                    {lbl}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <p className="qp-note">
-            From Quicktron (picking_work_detail by zone). Quicktron counts pick lines, so its daily
-            total can differ slightly from R4&apos;s task count.
-          </p>
-          <p className="qp-qt-hint">👆 Click a day to see its hourly shelf &amp; bin picks</p>
-          <div className="qp-tbl full">
-            <table>
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Day</th>
-                  <th>Shelf picks</th>
-                  <th>Bin picks</th>
-                  <th>Total</th>
-                  <th>Shelf %</th>
-                  <th style={{ textAlign: 'left' }}>Shelf / bin</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...qtRows].reverse().map(([d, s, b]) => {
-                  const tot = s + b
-                  const w = (140 * tot) / qtMax
-                  const isOpen = qtOpenDay === d
-                  return (
-                    <Fragment key={d}>
-                      <tr
-                        className={`qt-row ${d === today ? 'live' : isOff(d) ? 'off' : ''}${isOpen ? ' open' : ''}`}
-                        tabIndex={0}
-                        role="button"
-                        aria-expanded={isOpen}
-                        title="Click to see hourly shelf / bin picks"
-                        onClick={() => setQtOpenDay(isOpen ? null : d)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            setQtOpenDay(isOpen ? null : d)
-                          }
-                        }}
-                      >
-                        <td>
-                          <span className="qp-chev" aria-hidden="true">
-                            {isOpen ? '▾' : '▸'}
-                          </span>
-                          {d}
-                        </td>
-                        <td>
-                          {DOW[dayOf(d)]}
-                          {d === today ? ' (today, so far)' : ''}
-                        </td>
-                        <td>{fmt(s)}</td>
-                        <td>{fmt(b)}</td>
-                        <td>{fmt(tot)}</td>
-                        <td>{pct(s, tot, 0)}</td>
-                        <td style={{ textAlign: 'left' }}>
-                          <span
-                            className="qp-bar"
-                            style={{
-                              width: `${((w * s) / tot).toFixed(1)}px`,
-                              background: 'var(--shelf)'
-                            }}
-                          />
-                          <span
-                            className="qp-bar"
-                            style={{
-                              width: `${((w * b) / tot).toFixed(1)}px`,
-                              background: 'var(--bin)',
-                              marginLeft: 1
-                            }}
-                          />
-                        </td>
-                      </tr>
-                      {isOpen && (
-                        <ShelfBinDetailRow
-                          day={d}
-                          data={data}
-                          model={model}
-                          stacked={sbStacked}
-                          onStacked={setSbStacked}
-                        />
-                      )}
-                    </Fragment>
-                  )
-                })}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td>{workDays} total</td>
-                  <td>{qtWorkRows.length} days</td>
-                  <td>{fmt(qtWorkShelf)}</td>
-                  <td>{fmt(qtWorkBin)}</td>
-                  <td>{fmt(qtWorkShelf + qtWorkBin)}</td>
-                  <td>{pct(qtWorkShelf, qtWorkShelf + qtWorkBin, 0)}</td>
-                  <td />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        </article>
-      )}
     </div>
-  )
-}
-
-function ShelfBinDetailRow({
-  day,
-  data,
-  model,
-  stacked,
-  onStacked
-}: {
-  day: string
-  data: PicksData
-  model: ReturnType<typeof computePicksModel>
-  stacked: boolean
-  onStacked: (v: boolean) => void
-}): React.JSX.Element {
-  const { today, t, shiftStart, shiftEnd } = model
-  const live = day === today
-  const empty24 = Array<number>(24).fill(0)
-  const q = data.qt[day] ?? { shelf: empty24, bin: empty24 }
-  const sh = live ? liveHours(q.shelf, t) : [...q.shelf]
-  const bn = live ? liveHours(q.bin, t) : [...q.bin]
-  const totRaw = q.shelf.map((v, i) => (v || 0) + (q.bin[i] || 0))
-  const nz = totRaw.map((v, i) => (v > 0 ? i : -1)).filter((i) => i >= 0)
-  const a = Math.max(0, Math.min(nz[0] ?? 7, shiftStart) - 1)
-  const b = Math.min(23, Math.max(nz[nz.length - 1] ?? 21, shiftEnd) + 1)
-
-  const sSum = sum(sh)
-  const bSum = sum(bn)
-  const all = sSum + bSum
-  const both = sh.map((v, i) => (v || 0) + (bn[i] || 0))
-  const peak = both.indexOf(Math.max(...both))
-
-  return (
-    <tr className="qt-detail">
-      <td colSpan={7}>
-        <div className="qp-detail-in">
-          <div className="qp-head-row">
-            <div className="qp-day-sum" style={{ margin: 0 }}>
-              <span>
-                <b>
-                  {DOW[dayOf(day)]} {shortDay(day)}
-                </b>
-                {live ? ' (today, so far)' : ''} by hour
-              </span>
-              <span>
-                <i className="qp-sw" style={{ background: 'var(--shelf)' }} /> Shelves{' '}
-                <b>{fmt(sSum)}</b>
-              </span>
-              <span>
-                <i className="qp-sw" style={{ background: 'var(--bin)' }} /> Bins <b>{fmt(bSum)}</b>
-              </span>
-              {all > 0 && (
-                <span>
-                  Busiest hour <b>{HOURS[peak]}</b> ({fmt(both[peak])})
-                </span>
-              )}
-            </div>
-            <div className="qp-seg" role="group" aria-label="Bar layout">
-              <button type="button" aria-pressed={!stacked} onClick={() => onStacked(false)}>
-                Side by side
-              </button>
-              <button type="button" aria-pressed={stacked} onClick={() => onStacked(true)}>
-                Stacked
-              </button>
-            </div>
-          </div>
-          <div className="qp-chart">
-            <PicksChart
-              labels={HOURS.slice(a, b + 1)}
-              series={[
-                {
-                  label: 'Shelves',
-                  values: sh.slice(a, b + 1),
-                  color: '#f56c00',
-                  maxBarThickness: stacked ? 28 : 16,
-                  topRadius: stacked ? 0 : 4
-                },
-                {
-                  label: 'Bins',
-                  values: bn.slice(a, b + 1),
-                  color: '#007aff',
-                  maxBarThickness: stacked ? 28 : 16,
-                  topRadius: stacked ? 0 : 4
-                }
-              ]}
-              stacked={stacked}
-              legend
-              theme={CHART_LIGHT_THEME}
-              ariaLabel={`Shelf and bin picks per hour on ${day}`}
-              tooltipLines={(i) => [
-                { color: '#f56c00', text: `Shelves: ${fmt(sh[a + i] || 0)}` },
-                { color: '#007aff', text: `Bins: ${fmt(bn[a + i] || 0)}` }
-              ]}
-              tooltipFooter={(i) => {
-                const sv = sh[a + i] || 0
-                const bv = bn[a + i] || 0
-                const tt = sv + bv
-                return tt ? `Total: ${fmt(tt)} · shelves ${pct(sv, tt, 0)}` : ''
-              }}
-            />
-          </div>
-        </div>
-      </td>
-    </tr>
   )
 }
 
@@ -1833,7 +1494,8 @@ function FloorOverlay({
           <div className="fw-body">
             {!workOk ? (
               <div className="fw-na">
-                Open work not available right now — trying again in 2 minutes
+                Open work not available right now — trying again every{' '}
+                {reloadText(data.reload_minutes)}
               </div>
             ) : (
               <>

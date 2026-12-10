@@ -10,7 +10,6 @@ import type {
   Location,
   NewAnalysisInput,
   PicksResult,
-  PicksSource,
   PicksTestResult,
   ReportLanguage,
   ReportTranslations,
@@ -217,8 +216,8 @@ export interface RlaApi {
   // Quicktron Picks
   picksGet(locationId?: string): Promise<PicksResult>
 
-  /** Checks an address for a Picks source without saving it. */
-  picksTest(source: PicksSource, server: string): Promise<PicksTestResult>
+  /** Checks a Central Control address for Quicktron Picks without saving it. */
+  picksTest(server: string): Promise<PicksTestResult>
 
   // WES reports (the location's WES MySQL database)
   wesDbStatus(locationId?: string): Promise<WesDbStatus>

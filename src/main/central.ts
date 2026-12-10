@@ -153,7 +153,7 @@ function parseStamp(s: string): number | null {
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-/** "Sat 28 Nov 2026, 3:33 PM", as the Picks dashboard server writes it. */
+/** "Sat 28 Nov 2026, 3:33 PM". */
 function generatedText(d: Date): string {
   const h = d.getHours()
   return `${DOW[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}, ${h % 12 || 12}:${p2(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`
@@ -439,14 +439,11 @@ export async function fetchCentralPicks(
     stale_minutes: 7,
     season: '',
     avg_days: 30,
-    inv: { ok: false, rows: 0, shelf: 0, bin: 0, shelf_only: 0, bin_only: 0, both: 0 },
     daily: days.map((d): [string, number] => [d, cache.days[d]?.total ?? 0]),
     hourly: Object.fromEntries(
       days.flatMap((d) => (cache.days[d]?.h ? [[d, cache.days[d].h as number[]]] : []))
     ),
-    qt: {},
-    work,
-    count_src: { src: 'central' }
+    work
   }
 }
 

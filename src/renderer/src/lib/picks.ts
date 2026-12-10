@@ -1,6 +1,5 @@
 import {
   DEFAULT_PICKS_DAYS_OFF,
-  type PicksCountSrc,
   type PicksData,
   type PicksSeasonSetting,
   type PicksWorkRow
@@ -196,35 +195,13 @@ export function computePicksModel(data: PicksData): PicksModel {
   }
 }
 
-const W_TYPES = ['mix', 'bin', 'shelf'] as const
-
 export function workName(cat: string): string {
-  if (cat === 'mix') return 'Mix'
-  if (cat === 'bin') return 'Bin'
-  if (cat === 'shelf') return 'Shelf'
   if (cat === 'orders') return 'Orders'
   return cat
 }
 
 export function getWorkRows(data: PicksData): PicksWorkRow[] {
-  const rows = data.work?.rows ?? []
-  const by = Object.fromEntries(rows.map((r) => [r.cat, r]))
-  const zero = (cat: string): PicksWorkRow => ({
-    cat,
-    orders: 0,
-    open_orders: 0,
-    waiting: 0,
-    working: 0,
-    complete: 0,
-    short: 0,
-    rollback: 0
-  })
-  // Central Control has its own rows (no mix / bin / shelf order types).
-  if (rows.length && !rows.some((r) => (W_TYPES as readonly string[]).includes(r.cat))) return rows
-  return [
-    ...W_TYPES.map((c) => by[c] ?? zero(c)),
-    ...rows.filter((r) => !(W_TYPES as readonly string[]).includes(r.cat))
-  ]
+  return data.work?.rows ?? []
 }
 
 export interface WorkTotals extends PicksWorkRow {
@@ -254,15 +231,6 @@ export function getWorkTotals(rows: readonly PicksWorkRow[]): WorkTotals {
   }
   tot.todo = tot.waiting + tot.working
   return tot
-}
-
-export function srcText(s?: PicksCountSrc): string {
-  if (!s || s.src === 'central') return ''
-  if (s.src === 'quicktron') return " · today's count from Quicktron (R4 check pending)"
-  const since = s.since
-    ? `, ${s.since > 0 ? '+' : '−'}${fmt(Math.abs(s.since))} from Quicktron since`
-    : ''
-  return ` · today: R4 ${fmt(s.r4 ?? 0)} at ${s.checked ?? ''}${since}`
 }
 
 export function reloadText(reloadMinutes: number): string {

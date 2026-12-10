@@ -15,20 +15,12 @@ export const AGENT_LABELS: Record<AgentKind, string> = {
 
 export type PicksSeasonSetting = 'server' | 'none' | 'fall' | 'christmas'
 
-export const DEFAULT_PICKS_SERVER = 'http://192.168.54.148:7001'
-
-/**
- * Where a location's Quicktron Picks numbers come from: the Quicktron Picks dashboard server, or
- * Quicktron Central Control (the RCS/WES web app), counting completed orders.
- */
-export type PicksSource = 'dashboard' | 'central'
-
 /** Weekdays with little or no picking unless a location says otherwise (0 = Sunday): Fri & Sat. */
 export const DEFAULT_PICKS_DAYS_OFF = [5, 6]
 
 /**
- * A site the robots and their logs come from. Each has its own VOS server, Quicktron Picks
- * dashboard, library folder and notes for the agent; dumps and analyses belong to one.
+ * A site the robots and their logs come from. Each has its own VOS server, Quicktron Central
+ * Control, library folder and notes for the agent; dumps and analyses belong to one.
  */
 export interface Location {
   /** File-name safe: letters, digits and dashes. */
@@ -42,11 +34,10 @@ export interface Location {
   vosUser: string
   /** Fingerprint ("sha256/…") of a self-signed VOS server certificate the user chose to trust. */
   vosCertFingerprint: string
-  /** Which of `picksServer` / `centralServer` Quicktron Picks reads. */
-  picksSource: PicksSource
-  /** Quicktron Picks dashboard server URL, e.g. http://192.168.54.148:7001. Empty = not used. */
-  picksServer: string
-  /** Quicktron Central Control URL, e.g. http://10.0.2.253. Empty = not used. */
+  /**
+   * Quicktron Central Control URL, e.g. http://10.0.2.253, which Quicktron Picks reads. Empty =
+   * not used.
+   */
   centralServer: string
   /**
    * The WES MySQL database (host or host:port, 3306 when left out) the WES reports read, e.g.
@@ -63,13 +54,6 @@ export interface Location {
   timeZone: string
   /** Site knowledge added to the agent's system prompt for this location's dumps. */
   notes: string
-}
-
-/** The address Quicktron Picks reads for a location, by its source; '' = Picks is off there. */
-export function picksServerOf(
-  loc: Pick<Location, 'picksSource' | 'picksServer' | 'centralServer'>
-): string {
-  return (loc.picksSource === 'central' ? loc.centralServer : loc.picksServer).trim()
 }
 
 /** `Settings.activeLocationId` while every location's dumps and analyses are listed. */
@@ -894,16 +878,6 @@ export interface LibraryState {
 
 // ---------------------------------------------------------------- Quicktron Picks
 
-export interface PicksInventory {
-  ok?: boolean
-  rows: number
-  shelf: number
-  bin: number
-  shelf_only: number
-  bin_only: number
-  both: number
-}
-
 export interface PicksWorkRow {
   cat: string
   orders: number
@@ -920,15 +894,6 @@ export interface PicksWork {
   rows: PicksWorkRow[]
 }
 
-export interface PicksCountSrc {
-  /** 'r4' or 'quicktron' from the dashboard server; 'central' when counted from Central Control. */
-  src: string
-  r4?: number
-  since?: number
-  checked?: string
-  qt?: number
-}
-
 export interface PicksShift {
   ended: boolean
   auto?: boolean
@@ -938,15 +903,7 @@ export interface PicksShift {
   check_from?: string
 }
 
-export interface PicksQtDay {
-  shelf: number[]
-  bin: number[]
-}
-
-/**
- * Payload served by the Quicktron Picks server (/data.json), or built from Central Control in the
- * same shape (see src/main/central.ts).
- */
+/** Quicktron Picks numbers, counted from Central Control (see src/main/central.ts). */
 export interface PicksData {
   today: string
   now_hour: number
@@ -956,23 +913,18 @@ export interface PicksData {
   stale_minutes: number
   season: string
   avg_days: number
-  inv: PicksInventory
   daily: [string, number][]
   hourly: Record<string, number[]>
-  qt: Record<string, PicksQtDay>
   work?: PicksWork
   sleep_fx?: string
-  count_src?: PicksCountSrc
   shift?: PicksShift
-  page_version?: string
-  build_id?: string
   /** The location's days off (0 = Sunday), added by the app; DEFAULT_PICKS_DAYS_OFF when missing. */
   off_days?: number[]
 }
 
 export interface PicksResult {
   configured: boolean
-  source: PicksSource
+  /** The Central Control address read, normalized. */
   server: string
   data: PicksData | null
   fetchedAt: string | null

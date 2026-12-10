@@ -66,7 +66,7 @@ const api: RlaApi = {
   stopTimeZoneCheck: (locationId) => inv('timeZones:stop', locationId),
 
   picksGet: (locationId) => inv('picks:get', locationId),
-  picksTest: (source, server) => inv('picks:test', source, server),
+  picksTest: (server) => inv('picks:test', server),
 
   wesDbStatus: (locationId) => inv('wesDb:status', locationId),
   wesDbSetPassword: (locationId, password) => inv('wesDb:setPassword', locationId, password),

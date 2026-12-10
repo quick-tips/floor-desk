@@ -5,8 +5,8 @@ agent (Claude Code or the Antigravity CLI `agy`) that uses the **`robot-log-diag
 
 - **Locations:** manage multiple warehouses/sites from the **Locations** page (or the switcher at
   the top of the left sidebar). Each location has its own library folder, VOS connection
-  (server, user, encrypted password, trusted certificate), Quicktron Picks source (dashboard
-  server or Central Control) and site notes for the agent. Switch locations to filter **Log dumps**, **Analyses**, **VOS errors** and
+  (server, user, encrypted password, trusted certificate), Quicktron Central Control (for
+  Quicktron Picks) and site notes for the agent. Switch locations to filter **Log dumps**, **Analyses**, **VOS errors** and
   **Quicktron picks**, or choose **All locations** to browse dumps and analyses across every site.
   New dumps join the active location and can be reassigned in their detail panel.
 - **Log dumps:** a library of dump folders (one folder per location). It accepts drag & drop or browse, copies dumps into the
@@ -465,21 +465,18 @@ phone ──(Wi-Fi or Tailscale, sealed requests)──> this app ──(VOS log
 
 ## Quicktron Picks
 
-Each location's **Quicktron Picks** card in **Locations** picks where the numbers come from:
+Quicktron Picks reads each location's **Central Control** (e.g. `http://10.0.2.253`, the Quicktron
+RCS/WES web app), set in the location's **Quicktron Picks** card in **Locations**. The app counts
+**completed orders** itself, by their delivery time (`actualDeliverDate`) in Central Control's WES
+picking orders, and reads the open orders by state. No login is needed on the sites seen so far.
 
-- **Picks dashboard server** (e.g. `http://192.168.54.148:7001`): R4 & Quicktron pick counts,
-  inventory, open work by order type and shelf/bin picks, from its `/data.json`.
-- **Central Control** (e.g. `http://10.0.2.253`, the Quicktron RCS/WES web app): the app counts
-  **completed orders** itself, by their delivery time (`actualDeliverDate`) in Central Control's WES
-  picking orders, and reads the open orders by state. No login is needed on the sites seen so far.
-  There are no R4 counts, inventory or shelf/bin split from this source.
-  - Days and hours are cut in this computer's time zone, which should match the site's.
-  - The first load reads each day's total and today's hours (about 150 requests, a few seconds).
-    Past days get their hourly counts a few days per refresh (about 5 s each, for ~20 minutes with
-    4 months of history). Hours that are over are cached in `data\picks-cache\<location>.central.json`
-    and never asked again, so a settled refresh asks for only the current hour.
-  - Central Control's 2026-10 build adds 24 h to the end of a date range; the app checks how the
-    server reads it, so the counts stay right if a later build fixes that.
+- Days and hours are cut in this computer's time zone, which should match the site's.
+- The first load reads each day's total and today's hours (about 150 requests, a few seconds).
+  Past days get their hourly counts a few days per refresh (about 5 s each, for ~20 minutes with
+  4 months of history). Hours that are over are cached in `data\picks-cache\<location>.central.json`
+  and never asked again, so a settled refresh asks for only the current hour.
+- Central Control's 2026-10 build adds 24 h to the end of a date range; the app checks how the
+  server reads it, so the counts stay right if a later build fixes that.
 
 **Days off** (Fri & Sat unless set) are the weekdays with little or no picking: they are left out of
 the averages and the expected shift shape and shown lighter.
@@ -601,7 +598,7 @@ src/main/        Electron main process
   translate.ts   one-shot report translation with the analysis' agent, cached per language
   updater.ts     the app's own updates, from this repository's GitHub releases (electron-updater)
   vos.ts         VOS client: login, pinned certificate, robot matching, Error History cache
-  picks.ts       Quicktron Picks: dashboard server client, snapshot cache, source switch
+  picks.ts       Quicktron Picks: reads Central Control per location, snapshot cache
   central.ts     Quicktron Central Control: completed orders per day/hour as Picks data
   wesDb.ts       WES reports: the location's WES MySQL database, two fixed read-only queries
   ipc.ts         IPC handlers

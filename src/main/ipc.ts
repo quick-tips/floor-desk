@@ -6,7 +6,6 @@ import {
   analysisSkillSuggestionsMarkdown,
   type ContinueChoice,
   type Location,
-  type PicksSource,
   type ReportLanguage,
   type RobotType,
   type Settings,
@@ -219,7 +218,7 @@ export function registerIpc(): void {
 
   // ---- Quicktron Picks
   h('picks:get', (_e, locationId?: string) => picks.getPicks(locationId))
-  h('picks:test', (_e, source: PicksSource, server: string) => picks.testPicks(source, server))
+  h('picks:test', (_e, server: string) => picks.testPicks(server))
 
   // ---- WES reports (MySQL)
   h('wesDb:status', (_e, locationId?: string) => wesDb.getWesDbStatus(locationId))

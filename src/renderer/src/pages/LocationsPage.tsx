@@ -18,8 +18,6 @@ import {
   DEFAULT_PICKS_DAYS_OFF,
   type Dump,
   type Location,
-  picksServerOf,
-  type PicksSource,
   type PicksTestResult,
   type Settings,
   type VosStatus,
@@ -27,7 +25,7 @@ import {
   type WesDbStatus,
   type WesDbTestResult
 } from '../../../shared/types'
-import { Badge, Button, Empty, Field, SegmentedControl, SettingsCard } from '../components/ui'
+import { Badge, Button, Empty, Field, SettingsCard } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useAnalyses, useLibrary, useSettings } from '../lib/hooks'
 import { useNav } from '../lib/nav'
@@ -58,8 +56,6 @@ function blankLocation(): Location {
     vosProtocol: 'https',
     vosUser: '',
     vosCertFingerprint: '',
-    picksSource: 'dashboard',
-    picksServer: '',
     centralServer: '',
     wesDbServer: '',
     wesDbUser: '',
@@ -181,7 +177,7 @@ export default function LocationsPage({ locationId }: { locationId?: string }): 
           />
         ) : (
           <Empty icon={<MapPin size={30} strokeWidth={1.6} />} title="No locations">
-            Create a location for each warehouse or site with its own VOS server, Picks dashboard,
+            Create a location for each warehouse or site with its own VOS server, Central Control,
             library folder and agent notes.
           </Empty>
         )}
@@ -617,64 +613,23 @@ function LocationEditor({
 
         <SettingsCard
           title="Quicktron Picks"
-          description="Live pick counts, open work, Floor screen and Big TV views for this location, from its Quicktron Picks dashboard server or straight from Quicktron Central Control."
+          description="Live pick counts, open work, Floor screen and Big TV views for this location, counted from its Quicktron Central Control: completed orders by their delivery time."
         >
           <div className="space-y-3.5 p-4">
             <Field
-              label="Source"
-              group
-              hint={
-                loc.picksSource === 'central'
-                  ? 'Counts completed orders (by delivery time) in Central Control. No R4 counts, inventory or shelf/bin split.'
-                  : 'R4 & Quicktron pick counts, inventory and open work by order type from the dashboard server.'
-              }
+              label="Central Control"
+              hint="The address you open Central Control at in the browser (e.g. http://10.0.2.253). Leave empty if this location has none."
             >
-              <div>
-                <SegmentedControl<PicksSource>
-                  ariaLabel="Quicktron Picks source"
-                  options={[
-                    { value: 'dashboard', label: 'Picks dashboard server' },
-                    { value: 'central', label: 'Central Control' }
-                  ]}
-                  value={loc.picksSource}
-                  onChange={(v) => {
-                    set('picksSource', v)
-                    setPicksTest(null)
-                  }}
-                />
-              </div>
+              <input
+                className={cx(inputCls, 'font-mono')}
+                placeholder="http://10.0.2.253"
+                value={loc.centralServer}
+                onChange={(e) => {
+                  set('centralServer', e.target.value)
+                  setPicksTest(null)
+                }}
+              />
             </Field>
-            {loc.picksSource === 'central' ? (
-              <Field
-                label="Central Control"
-                hint="The address you open Central Control at in the browser (e.g. http://10.0.2.253). Leave empty if this location has none."
-              >
-                <input
-                  className={cx(inputCls, 'font-mono')}
-                  placeholder="http://10.0.2.253"
-                  value={loc.centralServer}
-                  onChange={(e) => {
-                    set('centralServer', e.target.value)
-                    setPicksTest(null)
-                  }}
-                />
-              </Field>
-            ) : (
-              <Field
-                label="Server URL"
-                hint="The HTTP address of this location's Quicktron Picks server (e.g. http://192.168.54.148:7001). Leave empty if this location has none."
-              >
-                <input
-                  className={cx(inputCls, 'font-mono')}
-                  placeholder="http://192.168.54.148:7001"
-                  value={loc.picksServer}
-                  onChange={(e) => {
-                    set('picksServer', e.target.value)
-                    setPicksTest(null)
-                  }}
-                />
-              </Field>
-            )}
             <Field
               label="Days off"
               group
@@ -712,13 +667,13 @@ function LocationEditor({
             <div className="flex items-center gap-3">
               <Button
                 size="sm"
-                disabled={picksTesting || !picksServerOf(loc)}
+                disabled={picksTesting || !loc.centralServer.trim()}
                 icon={picksTesting ? <Loader2 size={13} className="animate-spin" /> : undefined}
                 onClick={async () => {
                   setPicksTesting(true)
                   setPicksTest(null)
                   try {
-                    setPicksTest(await api.picksTest(loc.picksSource, picksServerOf(loc)))
+                    setPicksTest(await api.picksTest(loc.centralServer))
                   } catch (e) {
                     setPicksTest({
                       ok: false,
