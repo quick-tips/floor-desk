@@ -118,7 +118,8 @@ const schemas = {
   analysis: z.object({ id: z.string().min(1).max(80) }),
   dumps: z.object({
     locationId: z.string().max(80).optional(),
-    limit: z.number().int().min(1).max(1000).optional()
+    limit: z.number().int().min(1).max(1000).optional(),
+    sort: z.enum(['collected', 'added']).optional()
   }),
   dump: z.object({ id: dumpId }),
   'media.thumbs': z.object({ dumpId, names: z.array(mediaName).max(12) }),
@@ -268,6 +269,8 @@ const handlers: Handlers = {
       getRobotTypes(),
       listAnalyses()
     ])
+    // newest collected first, as the library gives them
+    if (p.sort === 'added') dumps.sort((a, b) => b.addedAt.localeCompare(a.addedAt))
     return dumps
       .filter((d) => !p.locationId || d.locationId === p.locationId)
       .slice(0, p.limit ?? 200)

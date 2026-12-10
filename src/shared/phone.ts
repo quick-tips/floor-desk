@@ -326,8 +326,11 @@ export interface PhoneMethods {
   'library.jobs': [Record<string, never>, PhoneLibraryJob[]]
   analyses: [{ locationId?: string; limit?: number }, PhoneAnalysisSummary[]]
   analysis: [{ id: string }, { summary: PhoneAnalysisSummary; report: string | null }]
-  /** The library's log dumps, newest collected first; every location's without locationId. */
-  dumps: [{ locationId?: string; limit?: number }, PhoneDump[]]
+  /**
+   * The library's log dumps, newest collected first, or newest added to the library with sort
+   * 'added'; every location's without locationId.
+   */
+  dumps: [{ locationId?: string; limit?: number; sort?: 'collected' | 'added' }, PhoneDump[]]
   /** A log dump with its photos and videos and its analyses. */
   dump: [{ id: string }, PhoneDumpDetail]
   /** Small JPEGs (base64) of some of a dump's photos and videos (12 at most); null where none. */

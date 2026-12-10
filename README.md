@@ -440,14 +440,14 @@ phone ──(Wi-Fi or Tailscale, sealed requests)──> this app ──(VOS log
   offers, ±5–15 min around the incident (now or up to an hour ago, on this computer's clock), the
   question and message built by `src/shared/templates.ts` like the window's, the default agent or
   the one chosen. The phone follows the download and opens the analysis, its findings and report.
-- **Log dumps and their photos & videos:** FloorPilot's Logs tab lists the library's dumps for
-  the site (`dumps`), opens one with its details, analyses and photos and videos (`dump`, with
-  thumbnails from `media.thumbs` and a 1600 px picture from `media.view`), and adds photos and
-  videos taken or picked on the phone: `media.begin`, then the file in 512 KB pieces
-  (`media.chunk`, sealed like every request), then `media.finish`, which names it as free in the
-  dump's `_media` folder and dates it when it was taken. A piece sent again (its answer lost) is
-  written again harmlessly; an upload the phone stops sending for 30 minutes is dropped with what
-  came of it (`src/main/media.ts`). `media.remove` moves one to the Recycle Bin.
+- **Log dumps and their photos & videos:** FloorPilot's Logs tab lists the library's dumps for the
+  site (`dumps`, newest collected or newest added first), opens one with its details, analyses and
+  photos and videos (`dump`, with thumbnails from `media.thumbs` and a 1600 px picture from
+  `media.view`), and adds photos and videos taken or picked on the phone: `media.begin`, then the
+  file in 512 KB pieces (`media.chunk`, sealed like every request), then `media.finish`, which names
+  it as free in the dump's `_media` folder and dates it when it was taken. A piece sent again (its
+  answer lost) is written again harmlessly; an upload the phone stops sending for 30 minutes is
+  dropped with what came of it (`src/main/media.ts`). `media.remove` moves one to the Recycle Bin.
 - **Downloads on this computer:** FloorPilot's Logs tab shows what this computer is downloading or
   adding to its library, from the jobs list (`library.jobs`): robot logs from VOS, whether started
   here or from a phone, archives being extracted and folders being copied in, with how far each
