@@ -1757,16 +1757,18 @@ function BigTvOverlay({
   }
   const tvTop = Math.max(1, ...planHour, ...tvBars.map((v) => v || 0)) * 1.24
   const fs = Math.round(Math.max(13, Math.min(40, window.innerHeight / 46)))
+  const fall = season === 'fall'
   const xmas = season === 'christmas'
 
   return (
     <section
-      className={`tv${clean ? ' clean' : ''}${xmas ? ' xmas' : ''}`}
+      className={`tv${clean ? ' clean' : ''}${fall ? ' fall' : ''}${xmas ? ' xmas' : ''}`}
       style={{ cursor: cursorHidden ? 'none' : undefined }}
       aria-label="Big TV screen"
       onMouseMove={onMouseMove}
     >
       <ChristmasLights active={xmas} />
+      <FallLeaves active={fall} />
 
       <div className="tv-top">
         <div className="tv-title">
@@ -1774,6 +1776,11 @@ function BigTvOverlay({
           <span>
             · {DOW[dayOf(today)]} {shortDay(today)}
           </span>
+          {fall && (
+            <b className="fl-tag" aria-hidden="true">
+              🍂 Happy Fall
+            </b>
+          )}
           {xmas && (
             <b className="xm-tag" aria-hidden="true">
               🎄 Merry Christmas
@@ -1791,6 +1798,7 @@ function BigTvOverlay({
             onChange={(e) => onSeasonChange(e.target.value as PicksSeasonSetting)}
           >
             <option value="none">Theme: Classic</option>
+            <option value="fall">Theme: Fall 🍂</option>
             <option value="christmas">Theme: Christmas 🎄</option>
           </select>
           <button

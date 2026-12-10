@@ -1509,7 +1509,8 @@
    Fall & Christmas themes
    ===================================================================== */
 
-.qp-root .floor.fall {
+.qp-root .floor.fall,
+.qp-root .tv.fall {
   background: radial-gradient(120% 70% at 50% 115%, rgba(230, 120, 40, 0.16), transparent 60%),
   radial-gradient(70% 50% at 100% 0%, rgba(190, 70, 40, 0.1), transparent 60%),
   var(--f-bg);
@@ -1528,13 +1529,15 @@
   vertical-align: middle;
 }
 
-.qp-root .floor.fall .f-panel {
+.qp-root .floor.fall .f-panel,
+.qp-root .tv.fall .f-panel {
   position: relative;
   z-index: 1;
   background: rgba(20, 24, 33, 0.88);
 }
 
-.qp-root .floor.fall .f-top {
+.qp-root .floor.fall .f-top,
+.qp-root .tv.fall .tv-top {
   position: relative;
   z-index: 2;
 }
