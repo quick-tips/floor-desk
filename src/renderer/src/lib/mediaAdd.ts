@@ -3,12 +3,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { api } from './hooks'
-
-export const ipcError = (e: unknown): string =>
-  (e instanceof Error ? e.message : String(e)).replace(
-    /^Error invoking remote method '[^']+': (Error: )?/,
-    ''
-  )
+import { ipcError } from './format'
 
 export interface AddState {
   busy: boolean

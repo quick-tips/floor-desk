@@ -46,7 +46,14 @@ import {
   useSettings,
   useSkillSuggestions
 } from '../lib/hooks'
-import { formatCost, formatDuration, formatTokens, resetLabel, timeAgo } from '../lib/format'
+import {
+  formatCost,
+  formatDuration,
+  formatTokens,
+  ipcError,
+  resetLabel,
+  timeAgo
+} from '../lib/format'
 import {
   buildTranscript,
   cacheHitPercent,
@@ -293,7 +300,7 @@ function AnalysisView({
       await api.continueAnalysis(meta.id, { gemini })
       stickToBottom.current = true
     } catch (e) {
-      setSendError(e instanceof Error ? e.message : String(e))
+      setSendError(ipcError(e))
     } finally {
       setContinuing(false)
     }
@@ -308,7 +315,7 @@ function AnalysisView({
       setDraft('')
       stickToBottom.current = true
     } catch (e) {
-      setSendError(e instanceof Error ? e.message : String(e))
+      setSendError(ipcError(e))
     }
   }
 

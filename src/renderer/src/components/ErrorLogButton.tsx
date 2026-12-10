@@ -3,7 +3,7 @@ import { AlertTriangle, Check, Download, FolderInput, FolderOpen, Loader2 } from
 import type { VosFault, VosRobot } from '../../../shared/types'
 import { errorLogKey } from '../../../shared/vos'
 import { api } from '../lib/hooks'
-import { formatBytes } from '../lib/format'
+import { formatBytes, ipcError } from '../lib/format'
 import { cx } from '../lib/cls'
 
 // Error-log downloads, shared by the VOS errors page and the dump panel. Kept at module level so a
@@ -32,12 +32,6 @@ function subscribe(l: () => void): () => void {
   listeners.add(l)
   return () => listeners.delete(l)
 }
-
-const ipcError = (e: unknown): string =>
-  (e instanceof Error ? e.message : String(e)).replace(
-    /^Error invoking remote method '[^']+': (Error: )?/,
-    ''
-  )
 
 async function start(robot: VosRobot, fault: VosFault, locationId?: string): Promise<void> {
   const key = errorLogKey(robot.vin, fault)

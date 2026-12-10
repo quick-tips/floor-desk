@@ -17,7 +17,7 @@ import { Button } from './ui'
 import RobotLogsDialog from './RobotLogsDialog'
 import { cx, inputBase, searchInputCls, tagStyle } from '../lib/cls'
 import { api } from '../lib/hooks'
-import { formatBytes } from '../lib/format'
+import { formatBytes, ipcError } from '../lib/format'
 
 // The VOS event trace (Statistical Report → Event Trace): faults on the left, VOS operations and
 // hardware events (e-stop, safety bumper, buttons...) on the right, times in the middle, newest
@@ -58,12 +58,6 @@ const SOURCES: [Source, string, string][] = [
   ['OPERATION', 'VOS operations', 'Operation'],
   ['HARDWARE', 'Hardware events', 'Hardware action']
 ]
-
-const ipcError = (e: unknown): string =>
-  (e instanceof Error ? e.message : String(e)).replace(
-    /^Error invoking remote method '[^']+': (Error: )?/,
-    ''
-  )
 
 const pad = (n: number, w = 2): string => String(n).padStart(w, '0')
 /** Epoch ms -> this machine's local "YYYY-MM-DD HH:mm:ss". */

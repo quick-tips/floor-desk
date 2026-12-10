@@ -15,6 +15,7 @@ import {
   type SkillSuggestion,
   type UpdateStatus
 } from '../../../shared/types'
+import { ipcError } from './format'
 
 export const api = window.api
 
@@ -180,7 +181,7 @@ export function useAgentModels(agent: AgentKind, enabled: boolean): AgentModels 
             agent,
             request,
             models: [],
-            error: e instanceof Error ? e.message : String(e)
+            error: ipcError(e)
           })
       )
     return () => {

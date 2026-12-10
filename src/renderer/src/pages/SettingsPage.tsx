@@ -27,6 +27,7 @@ import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useAgentModels, useSettings, useUpdateStatus } from '../lib/hooks'
 import { claudeChoices, effortRequired, effortsFor } from '../lib/constants'
 import { useNav } from '../lib/nav'
+import { ipcError } from '../lib/format'
 
 export default function SettingsPage(): React.JSX.Element {
   const loaded = useSettings()
@@ -575,8 +576,6 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   )
 }
 
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-
 /** The app's version and its own update: where it stands, Check now, Restart to update. */
 function UpdatesCard(): React.JSX.Element | null {
   const u = useUpdateStatus()
@@ -709,7 +708,7 @@ function AgentPathField({
       },
       (e) => {
         if (checks.current !== mine) return
-        setNote(errorText(e))
+        setNote(ipcError(e))
         setChecked((c) => ({ value: forValue, status: c?.status ?? null }))
       }
     )
@@ -740,7 +739,7 @@ function AgentPathField({
       onSaved(kind === 'claude' ? saved.claudePath : saved.agyPath)
       stopEditing()
     } catch (e) {
-      setNote(`Not saved: ${errorText(e)}`)
+      setNote(`Not saved: ${ipcError(e)}`)
     }
   }
   const edit = (): void => {
@@ -775,7 +774,7 @@ function AgentPathField({
     try {
       setTested({ path, status: await api.agentTest(kind, path) })
     } catch (e) {
-      setNote(errorText(e))
+      setNote(ipcError(e))
     } finally {
       setTesting(false)
     }

@@ -1,13 +1,24 @@
 import { spawn } from 'child_process'
 import { createHash } from 'crypto'
-import { constants as fsConstants, promises as fsp } from 'fs'
+import { promises as fsp } from 'fs'
 import { basename, dirname, join, relative, sep } from 'path'
 import type { Dump, Job, LibraryState, Settings } from '../shared/types'
 import { DUMP_MEDIA_DIR, mediaKind } from '../shared/media'
 import { ptsTimeZone } from '../shared/timezone'
 import { detectType, getRobotTypes } from './robotTypes'
 import { getSettings, resolveLocation } from './settings'
-import { broadcast, exists, isInside, nowIso, paths, readJson, shortId, writeJson } from './util'
+import {
+  broadcast,
+  errMsg,
+  exists,
+  isInside,
+  moveFile,
+  nowIso,
+  paths,
+  readJson,
+  shortId,
+  writeJson
+} from './util'
 
 /** Files that mark the root folder of a robot log dump. */
 const MARKER_FILES = ['params-v9.json', 'versions-v9.csv', 'uptime.log']
@@ -142,7 +153,7 @@ export async function runJob(
     if (abort.signal.aborted) job.status = 'cancelled'
     else {
       job.status = 'error'
-      job.error = e instanceof Error ? e.message : String(e)
+      job.error = errMsg(e)
     }
   }
   cancellers.delete(job.id)
@@ -716,30 +727,12 @@ function backUpArchive(archive: string, dest: string, job: Job): Promise<string>
       job.outputPath = to
       return to
     } catch (e) {
-      job.error = `Not moved to the backup folder: ${e instanceof Error ? e.message : String(e)}`
+      job.error = `Not moved to the backup folder: ${errMsg(e)}`
       return archive
     }
   })
   backupQueue = run.catch(() => undefined)
   return run
-}
-
-/** Moves a file; to another drive, where it can't be renamed, by copying it and deleting the original. */
-async function moveFile(from: string, to: string): Promise<void> {
-  try {
-    await fsp.rename(from, to)
-    return
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e
-  }
-  await fsp.copyFile(from, to, fsConstants.COPYFILE_EXCL)
-  try {
-    await fsp.unlink(from)
-  } catch (e) {
-    // the original can't go (open elsewhere?): it stays where it was, and the copy goes
-    await fsp.rm(to, { force: true })
-    throw e
-  }
 }
 
 export async function importPaths(items: string[], locationId?: string): Promise<void> {

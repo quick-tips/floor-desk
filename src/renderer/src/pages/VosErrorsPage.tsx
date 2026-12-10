@@ -44,12 +44,7 @@ import { cx, inputBase, searchInputCls } from '../lib/cls'
 import { activeLocationOf, api, useAutoRefresh, useSettings } from '../lib/hooks'
 import { useNav } from '../lib/nav'
 import { logsRobotOf } from '../lib/robot'
-
-const ipcError = (e: unknown): string =>
-  (e instanceof Error ? e.message : String(e)).replace(
-    /^Error invoking remote method '[^']+': (Error: )?/,
-    ''
-  )
+import { ipcError } from '../lib/format'
 
 const STATUS: Record<number, [string, string]> = {
   0: ['offline', 'bg-gray-300'],

@@ -22,6 +22,7 @@ import { isIP } from "net";
 import WebSocket from "ws";
 import type { PhoneCamera, PhoneCameraFrame } from "../../shared/phone";
 import * as vos from "../vos";
+import { errMsg, isRec } from '../util'
 import { openVosSocket } from "./robotLink";
 
 /** As VOS's page asks: 10 frames a second, JPEG quality 90. */
@@ -32,10 +33,6 @@ const RETRY_MS = 1500
 const IDLE_MS = 10e3
 /** camera.frame waits this long for a new frame before answering without one. */
 const WAIT_MS = 1000
-
-type Rec = Record<string, unknown>
-const isRec = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v)
-const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 interface Stream {
   id: string

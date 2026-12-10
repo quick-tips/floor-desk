@@ -34,7 +34,10 @@ export function mediaKind(name: string): DumpMediaKind | null {
   return PHOTO.has(ext) ? 'photo' : VIDEO.has(ext) ? 'video' : null
 }
 
+/** The URL scheme src/main/media.ts serves dumps' photos and videos on. */
+export const MEDIA_SCHEME = 'rla-media'
+
 /** The app's own URL of a dump's photo or video (src/main/media.ts serves it), or of its thumbnail. */
 export function mediaUrl(dumpId: string, name: string, thumb?: boolean): string {
-  return `rla-media://${dumpId}/${encodeURIComponent(name)}${thumb ? '?thumb=1' : ''}`
+  return `${MEDIA_SCHEME}://${dumpId}/${encodeURIComponent(name)}${thumb ? '?thumb=1' : ''}`
 }

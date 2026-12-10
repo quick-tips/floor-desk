@@ -34,7 +34,7 @@ import { utcOffsetLabel } from '../../../shared/vos'
 import { Button, Empty } from '../components/ui'
 import { cx, inputBase } from '../lib/cls'
 import { api, useSettings } from '../lib/hooks'
-import { timeAgo } from '../lib/format'
+import { ipcError, timeAgo } from '../lib/format'
 import { useNav } from '../lib/nav'
 
 const VOS_STATUS: Record<number, string> = { 0: 'Offline', 1: 'Online', 2: 'Repair' }
@@ -159,7 +159,7 @@ export default function TimeZonesPage(): React.JSX.Element {
         setReport(r)
         setLoaded(true)
       })
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+      .catch((e) => setError(ipcError(e)))
   }, [locId])
   useEffect(() => {
     reload()
@@ -174,7 +174,7 @@ export default function TimeZonesPage(): React.JSX.Element {
     try {
       setReport(await api.checkTimeZones(loc.id, ips))
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(ipcError(e))
     }
   }
 

@@ -1,6 +1,6 @@
 import { app, BrowserWindow } from 'electron'
 import { EventEmitter } from 'events'
-import { promises as fsp } from 'fs'
+import { constants as fsConstants, promises as fsp } from 'fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'path'
 import { randomBytes } from 'crypto'
 
@@ -35,6 +35,29 @@ export async function exists(p: string): Promise<boolean> {
     return true
   } catch {
     return false
+  }
+}
+
+/**
+ * Moves a file, keeping its modified time. To another drive, where it can't be renamed, it is
+ * copied and the original deleted; when the original can't go (open elsewhere?), it stays where it
+ * was and the copy goes.
+ */
+export async function moveFile(from: string, to: string): Promise<void> {
+  try {
+    await fsp.rename(from, to)
+    return
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e
+  }
+  const st = await fsp.stat(from)
+  await fsp.copyFile(from, to, fsConstants.COPYFILE_EXCL)
+  await fsp.utimes(to, st.atime, st.mtime).catch(() => undefined)
+  try {
+    await fsp.rm(from, { force: true })
+  } catch (e) {
+    await fsp.rm(to, { force: true })
+    throw e
   }
 }
 
@@ -77,6 +100,12 @@ export function broadcast(channel: string, ...args: unknown[]): void {
   }
   mainEvents.emit(channel, ...args)
 }
+
+/** A JSON object read loosely: not null, not an array. */
+export type Rec = Record<string, unknown>
+export const isRec = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v)
+
+export const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 export function nowIso(): string {
   return new Date().toISOString()

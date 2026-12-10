@@ -14,17 +14,11 @@ import { Button, Empty } from "./ui";
 import { cx, inputBase } from "../lib/cls";
 import { api } from "../lib/hooks";
 import { usePrompt } from "../lib/prompt";
-import { timeAgo } from "../lib/format";
+import { ipcError, timeAgo } from "../lib/format";
 
 /** The language last picked for reading reports; opened first when an analysis has it. */
 const PREF_KEY = 'rla.reportLanguage'
 const OTHER = '__other'
-
-/** Electron prefixes errors thrown in the main process; the user needs only the message. */
-function errText(e: unknown): string {
-  const m = e instanceof Error ? e.message : String(e)
-  return m.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-}
 
 export function ReportPane({
   meta,
@@ -123,7 +117,7 @@ export function ReportPane({
       await api.translateReport(meta.id, lang)
       choose(lang.code)
     } catch (e) {
-      setError(errText(e))
+      setError(ipcError(e))
     }
   }
 

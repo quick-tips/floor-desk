@@ -25,7 +25,7 @@ import { Button, SegmentedControl } from './ui'
 import ErrorLogButton from './ErrorLogButton'
 import { cx, inputCls } from '../lib/cls'
 import { api, locationById, useSettings } from '../lib/hooks'
-import { timeAgo } from '../lib/format'
+import { ipcError, timeAgo } from '../lib/format'
 import { useNav } from '../lib/nav'
 
 const MAX_SHOWN = 300
@@ -79,7 +79,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
           fetchedAt: new Date().toISOString(),
           robot: d?.robot ?? null,
           faults: d?.faults ?? [],
-          error: e instanceof Error ? e.message : String(e)
+          error: ipcError(e)
         }))
       } finally {
         setBusy(false)

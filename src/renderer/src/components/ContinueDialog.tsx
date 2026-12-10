@@ -12,7 +12,7 @@ import {
 import { inputCls } from "../lib/cls";
 import { claudeChoices, effortRequired, effortsFor, THIRD_PARTY_PROVIDERS } from "../lib/constants";
 import { api, useAgentModels, useSettings } from "../lib/hooks";
-import { resetLabel } from "../lib/format";
+import { ipcError, resetLabel } from "../lib/format";
 import { AgentStatusLine } from "./AgentStatusLine";
 import { AgyRoleFields } from "./AgyRoleFields";
 import { ModelOptions } from "./ModelOptions";
@@ -122,7 +122,7 @@ export function ContinueDialog({
       })
       onContinued()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(ipcError(e))
       setBusy(false)
     }
   }

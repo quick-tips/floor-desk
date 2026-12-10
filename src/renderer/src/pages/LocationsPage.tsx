@@ -35,6 +35,7 @@ import {
   zoneSeasons
 } from '../../../shared/timezone'
 import { utcOffsetLabel } from '../../../shared/vos'
+import { ipcError } from '../lib/format'
 
 /** IANA time zone names, suggested in the site time zone field. */
 const TIME_ZONES = Intl.supportedValuesOf('timeZone')
@@ -236,7 +237,7 @@ function LocationEditor({
         })
       )
     } catch (e) {
-      setVosTest({ ok: false, message: e instanceof Error ? e.message : String(e) })
+      setVosTest({ ok: false, message: ipcError(e) })
     } finally {
       setVosTesting(false)
     }
@@ -259,14 +260,14 @@ function LocationEditor({
           setVosPassword('')
           setVosStatus(await api.vosStatus(saved.id))
         } catch (e) {
-          note = `Saved, but not the VOS password: ${e instanceof Error ? e.message : String(e)}`
+          note = `Saved, but not the VOS password: ${ipcError(e)}`
         }
       }
       setMsg(note)
       setTimeout(() => setMsg(''), 4000)
       if (!initial.id) onSaved(saved.id)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(ipcError(e))
     }
   }
 

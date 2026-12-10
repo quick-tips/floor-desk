@@ -26,16 +26,10 @@ import { ReportLanguageSelect } from './ReportLanguageSelect'
 import { Button, Field, Modal } from './ui'
 import { cx, inputBase, inputCls, searchInputCls } from '../lib/cls'
 import { api, locationById, useSettings } from '../lib/hooks'
-import { formatBytes } from '../lib/format'
+import { formatBytes, ipcError } from '../lib/format'
 import { useNav } from '../lib/nav'
 import { type LogsRobot, logsRobotOf } from '../lib/robot'
 import { robotLogsAnalysis, type TemplateId, TEMPLATES } from '../lib/templates'
-
-const ipcError = (e: unknown): string =>
-  (e instanceof Error ? e.message : String(e)).replace(
-    /^Error invoking remote method '[^']+': (Error: )?/,
-    ''
-  )
 
 // Runs are kept at module level, so a download (and the analysis after it) goes on, and shows its
 // state again, after the dialog is closed and reopened for the same robot and time.

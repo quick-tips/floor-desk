@@ -6,12 +6,7 @@ import { DEFAULT_PHONE_PORT } from '../../../shared/types'
 import { cx, inputBase } from '../lib/cls'
 import { api, usePhoneLinkStatus } from '../lib/hooks'
 import { Button, Modal, SettingsCard, Toggle } from './ui'
-
-const errorText = (e: unknown): string =>
-  (e instanceof Error ? e.message : String(e)).replace(
-    /^Error invoking remote method '[^']+': (Error: )?/,
-    ''
-  )
+import { ipcError } from '../lib/format'
 
 const when = (iso?: string): string =>
   iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''
@@ -32,7 +27,7 @@ export function PhoneLinkCard(): React.JSX.Element | null {
     try {
       await fn()
     } catch (e) {
-      setError(errorText(e))
+      setError(ipcError(e))
     }
   }
   const portText = port ?? String(st.port)

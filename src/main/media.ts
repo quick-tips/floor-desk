@@ -11,14 +11,12 @@ import { randomBytes } from 'crypto'
 import { constants as fsConstants, createReadStream, promises as fsp } from 'fs'
 import { basename, extname, join } from 'path'
 import { Readable } from 'stream'
-import { DUMP_MEDIA_DIR, type DumpMedia, mediaKind } from '../shared/media'
+import { DUMP_MEDIA_DIR, type DumpMedia, MEDIA_SCHEME, mediaKind } from '../shared/media'
 import type { PhoneMedia } from '../shared/phone'
 import type { Dump } from '../shared/types'
 import { utcOffsetLabel } from '../shared/vos'
 import { getDump, recountMedia } from './library'
-import { broadcast, exists, isInside } from './util'
-
-export const MEDIA_SCHEME = 'rla-media'
+import { broadcast, exists, isInside, moveFile } from './util'
 
 const dirOf = (dump: Dump): string => join(dump.path, DUMP_MEDIA_DIR)
 
@@ -124,19 +122,6 @@ function place(dir: string, name: string, put: (to: string) => Promise<void>): P
     await put(join(dir, free))
     return free
   })
-}
-
-/** Moves a file, to another drive too (copied, then removed), keeping its modified time. */
-async function moveFile(from: string, to: string): Promise<void> {
-  try {
-    await fsp.rename(from, to)
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e
-    const st = await fsp.stat(from)
-    await fsp.copyFile(from, to, fsConstants.COPYFILE_EXCL)
-    await fsp.utimes(to, st.atime, st.mtime)
-    await fsp.rm(from, { force: true })
-  }
 }
 
 async function changed(dumpId: string): Promise<void> {

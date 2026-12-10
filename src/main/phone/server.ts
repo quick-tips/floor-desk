@@ -12,7 +12,7 @@ import { hostname, networkInterfaces } from 'os'
 import type { PhoneLinkStatus, PhoneRequest } from '../../shared/phone'
 import { PHONE_PROTOCOL } from '../../shared/phone'
 import { getSettings } from '../settings'
-import { broadcast, mainEvents } from '../util'
+import { broadcast, errMsg, mainEvents } from '../util'
 import { createPending, keyOf, listDevices, markSeen, removeDevice } from './devices'
 import { open, seal } from './envelope'
 import { dispatch } from './methods'
@@ -112,7 +112,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   try {
     answer = { id: msg.id, ok: true, r: (await dispatch(msg.m, msg.p, d)) ?? null }
   } catch (e) {
-    answer = { id: msg.id, ok: false, e: e instanceof Error ? e.message : String(e) }
+    answer = { id: msg.id, ok: false, e: errMsg(e) }
   }
   reply(res, 200, seal(key!, d, 'res', answer))
 }

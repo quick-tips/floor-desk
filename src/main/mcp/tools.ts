@@ -36,6 +36,7 @@ import {
   listSkillSuggestions
 } from '../skillSuggestions'
 import { fetchDumpErrors, getDumpErrors, getErrorRange, getEvents, getFleetErrors } from '../vos'
+import { errMsg } from '../util'
 
 export const INSTRUCTIONS = `FloorDesk's own tools, for the analysis this agent run belongs to.
 
@@ -65,7 +66,7 @@ async function answer(fn: () => Promise<string>): Promise<ToolResult> {
     return { content: [{ type: 'text', text: await fn() }] }
   } catch (e) {
     return {
-      content: [{ type: 'text', text: e instanceof Error ? e.message : String(e) }],
+      content: [{ type: 'text', text: errMsg(e) }],
       isError: true
     }
   }

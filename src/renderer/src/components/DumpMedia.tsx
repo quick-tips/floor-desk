@@ -18,9 +18,9 @@ import {
 import { type DumpMedia, mediaUrl } from '../../../shared/media'
 import type { Dump } from '../../../shared/types'
 import { cx } from '../lib/cls'
-import { formatBytes } from '../lib/format'
+import { formatBytes, ipcError } from '../lib/format'
 import { api } from '../lib/hooks'
-import { addMedia, ipcError, useAddState } from '../lib/mediaAdd'
+import { addMedia, useAddState } from '../lib/mediaAdd'
 
 const trash = (): string => (api.platform === 'darwin' ? 'the Trash' : 'the Recycle Bin')
 

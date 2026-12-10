@@ -12,7 +12,7 @@ import type {
 import { createAnalysis } from './agent'
 import { importArchive, runJob, setJobProgress, setJobStep } from './library'
 import { getSettings, resolveLocation } from './settings'
-import { broadcast, formatBytes, mainEvents } from './util'
+import { broadcast, errMsg, formatBytes, mainEvents } from './util'
 import * as vos from './vos'
 
 const STAGE_TEXT: Record<RobotLogStage, string> = {
@@ -108,7 +108,7 @@ async function analyze(
     })
     return { ...saved, file, dumpId: dump.id, analysisId: meta.id }
   } catch (e) {
-    const analyzeError = e instanceof Error ? e.message : String(e)
+    const analyzeError = errMsg(e)
     // the download worked, so the job is done; it says what did not
     job.error = `No analysis: ${analyzeError}`
     return { ...saved, file, analyzeError }

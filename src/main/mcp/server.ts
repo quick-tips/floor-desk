@@ -17,6 +17,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { MCP_SERVER } from './names'
 import { INSTRUCTIONS, registerTools } from './tools'
+import { errMsg } from '../util'
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 
@@ -82,7 +83,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     await server.connect(transport)
     await transport.handleRequest(req, res)
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e)
+    const message = errMsg(e)
     if (!res.headersSent) deny(res, 500, message)
     else res.end()
   }

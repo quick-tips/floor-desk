@@ -13,7 +13,7 @@ import {
   useSettings,
   useSkill
 } from '../lib/hooks'
-import { formatCollected } from '../lib/format'
+import { formatCollected, ipcError } from '../lib/format'
 import { typeOf } from '../lib/robot'
 import { claudeChoices, effortsFor } from '../lib/constants'
 import type { AnalysisPrefill } from '../lib/nav'
@@ -159,7 +159,7 @@ export default function NewAnalysisModal({
       })
       onCreated(meta.id)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(ipcError(e))
       setBusy(false)
     }
   }

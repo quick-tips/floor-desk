@@ -4,6 +4,7 @@ import type { SkillScript, SkillScriptRun } from '../../../shared/types'
 import { api } from '../lib/hooks'
 import { cx } from '../lib/cls'
 import { Badge, Button, Empty } from './ui'
+import { ipcError } from '../lib/format'
 
 const AMBER = '#ff9f0a'
 
@@ -43,7 +44,7 @@ export function SkillScripts({
     try {
       setRun({ title, result: await api.runSkillScript(rel, args) })
     } catch (e) {
-      setRun({ title, error: e instanceof Error ? e.message : String(e) })
+      setRun({ title, error: ipcError(e) })
     } finally {
       setRunning(false)
     }

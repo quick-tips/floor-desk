@@ -40,6 +40,7 @@ import * as vos from './vos'
 import * as phone from './phone/server'
 import * as timeZoneCheck from './timeZoneCheck'
 import * as updater from './updater'
+import { errMsg } from './util'
 
 function win(): BrowserWindow | undefined {
   return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -74,7 +75,7 @@ export function registerIpc(): void {
     try {
       return { models: await (await agents()).models(kind, { refresh }) }
     } catch (e) {
-      return { models: [], error: e instanceof Error ? e.message : String(e) }
+      return { models: [], error: errMsg(e) }
     }
   })
   h('dialog:folder', async (_e, title?: string) => {

@@ -50,7 +50,17 @@ import {
 import type { PhoneVosLogin } from '../shared/phone'
 import { getDump, onNewDumps, runJob } from './library'
 import { DEFAULT_LOCATION_ID, getSettings, resolveLocation } from './settings'
-import { broadcast, exists, nowIso, paths, readJson, writeJson } from './util'
+import {
+  broadcast,
+  errMsg,
+  exists,
+  isRec,
+  nowIso,
+  paths,
+  readJson,
+  type Rec,
+  writeJson
+} from './util'
 
 const PAGE_SIZE = 100
 /** Stop paging after this many rows (newest first) even if the range start wasn't reached. */
@@ -63,8 +73,6 @@ const TIMEOUT_MS = 20000
 /** An error-log download fails after this long without receiving anything (VOS may zip first). */
 const DOWNLOAD_STALL_MS = 120000
 
-type Rec = Record<string, unknown>
-
 class VosAuthError extends Error {}
 /** HTTP 404: this VOS server doesn't have the endpoint (e.g. it predates the feature). */
 class VosNotFoundError extends Error {}
@@ -75,8 +83,6 @@ class VosCertError extends Error {
 }
 
 const str = (v: unknown): string => (v === null || v === undefined ? '' : String(v).trim())
-const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-const isRec = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v)
 
 // ---------------------------------------------------------------- connection
 

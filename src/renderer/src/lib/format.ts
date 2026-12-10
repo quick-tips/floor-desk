@@ -1,3 +1,10 @@
+/** Electron prefixes errors thrown in the main process; the user needs only the message. */
+export const ipcError = (e: unknown): string =>
+  (e instanceof Error ? e.message : String(e)).replace(
+    /^Error invoking remote method '[^']+': (Error: )?/,
+    ''
+  )
+
 export function formatCollected(iso?: string): string {
   return iso ? iso.replace('T', ' ') : '—'
 }

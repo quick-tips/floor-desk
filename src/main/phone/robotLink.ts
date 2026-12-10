@@ -33,6 +33,7 @@ import { connect as tlsConnect, type PeerCertificate } from "tls";
 import WebSocket from "ws";
 import type { PhoneRobotReply, PhoneRobotState } from "../../shared/phone";
 import * as vos from "../vos";
+import { errMsg, isRec, type Rec } from '../util'
 
 /** A session nobody asked about for this long is closed (the phone polls about once a second). */
 const IDLE_MS = 45e3
@@ -47,9 +48,6 @@ const DRIVE_TIMEOUT_MS = 200
 /** Joystick limits: mm/s and mrad/s, as VOS's Standalone Tool's slow (250) and fast (1000) speeds. */
 const MAX_VEL = 1000
 const MAX_OMEGA = 500
-
-type Rec = Record<string, unknown>
-const isRec = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v)
 
 interface Waiter {
   command: string
@@ -357,7 +355,7 @@ export async function openSession(
       ws.on('close', (code) => close(s, `VOS closed the robot connection (${code})`))
       ws.on('error', (e) => close(s, e.message))
     },
-    (e: unknown) => close(s, e instanceof Error ? e.message : String(e))
+    (e: unknown) => close(s, errMsg(e))
   )
   return stateOf(s)
 }

@@ -32,7 +32,7 @@ import { Button, Empty, SegmentedControl } from '../components/ui'
 import { cx } from '../lib/cls'
 import { usePrompt } from '../lib/prompt'
 import { api, useSkill, useSkillSuggestions } from '../lib/hooks'
-import { formatBytes } from '../lib/format'
+import { formatBytes, ipcError } from '../lib/format'
 
 const SCRIPT_RE = /(?:^|\/)scripts\/.+\.py$/
 
@@ -349,7 +349,7 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
                   await api.createSkillPath(rel, false)
                   await switchTo(rel)
                 } catch (e) {
-                  setStatus(e instanceof Error ? e.message : String(e))
+                  setStatus(ipcError(e))
                 }
               }}
             >
@@ -388,7 +388,7 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
                   await api.renameSkillPath(openPath, to)
                   await openFile(to)
                 } catch (e) {
-                  setStatus(e instanceof Error ? e.message : String(e))
+                  setStatus(ipcError(e))
                 }
               }}
             >

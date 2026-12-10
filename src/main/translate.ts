@@ -30,7 +30,7 @@ import { analysisDir, getMeta, listAnalyses, readReport } from './agent'
 import { agyInput } from './agy'
 import { agents } from './agents'
 import { DEFAULT_AGY_DENY, getSettings } from './settings'
-import { broadcast, nowIso, readJson, writeJson } from './util'
+import { broadcast, errMsg, nowIso, readJson, writeJson } from './util'
 
 interface SavedTranslation extends ReportLanguage {
   translatedAt: string
@@ -157,9 +157,7 @@ export async function startTranslation(id: string, lang: ReportLanguage): Promis
     },
     (e) => {
       runs.delete(id)
-      const error = run.cancelled
-        ? 'Translation cancelled.'
-        : `Translation failed: ${e instanceof Error ? e.message : String(e)}`
+      const error = run.cancelled ? 'Translation cancelled.' : `Translation failed: ${errMsg(e)}`
       emit(id, { lang: target.code, error })
     }
   )

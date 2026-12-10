@@ -11,7 +11,7 @@ import { msToWall, wallMsOf } from '../../shared/vos'
 import * as media from '../media'
 import { downloadRobotLogs } from '../robotLogs'
 import { getSettings } from '../settings'
-import { mainEvents, nowIso } from '../util'
+import { errMsg, mainEvents, nowIso } from '../util'
 import * as vos from '../vos'
 
 /** Jobs kept for the phone to list, newest first. */
@@ -62,7 +62,7 @@ async function intoDump(job: PhoneJob, dumpId: string): Promise<void> {
     await media.settleStaged(job.id, { dumpId })
   } catch (e) {
     update(job, {
-      error: `Photos and videos from the phone could not be moved into the log dump: ${e instanceof Error ? e.message : String(e)}`
+      error: `Photos and videos from the phone could not be moved into the log dump: ${errMsg(e)}`
     })
   }
 }
@@ -76,7 +76,7 @@ async function setMediaAside(job: PhoneJob): Promise<void> {
   } catch (e) {
     update(job, {
       error:
-        `${job.error ?? ''} Photos and videos from the phone are still in ${dir}: ${e instanceof Error ? e.message : String(e)}`.trim()
+        `${job.error ?? ''} Photos and videos from the phone are still in ${dir}: ${errMsg(e)}`.trim()
     })
   }
 }
@@ -183,7 +183,7 @@ export async function startLogs(input: PhoneLogsInput): Promise<PhoneJob> {
       else if (r.analysisId) update(job, { state: 'started', analysisId: r.analysisId })
       else update(job, { state: 'error', error: r.analyzeError ?? 'No analysis was started' })
     } catch (e) {
-      update(job, { state: 'error', error: e instanceof Error ? e.message : String(e) })
+      update(job, { state: 'error', error: errMsg(e) })
     } finally {
       mainEvents.off('vos:download', onDownload)
       mainEvents.off('vos:robotLogs', onStage)
