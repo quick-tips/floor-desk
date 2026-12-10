@@ -9,7 +9,8 @@
 // requests to nav_client (vos_interface.py, ZeroMQ tcp://127.0.0.1:7776; robot logs: "Received qs
 // data"). Answers come back as {data: {command, result: "success", data}}; the server also pushes
 // {data: {command: "getRobotInfo", data: {nav_robot_info: {...}}}} with the robot's live state.
-// Heartbeat: {type: "ping", ts} every 30 s, answered {type: "pong"}.
+// No heartbeat: VOS closes the socket when the app sends one ({type: "ping", ts}, which VOS's own
+// WsClient has but never sends), and the getRobotInfo pushes keep the socket busy anyway.
 //
 // Commands seen in robot logs: query_robot_basic_info, query_robot_capability (the robot's own
 // list of actions and their parameters), request_control_permission, execute_nav_command
@@ -37,7 +38,6 @@ import * as vos from "../vos";
 const IDLE_MS = 45e3
 const REPLY_TIMEOUT_MS = 12e3
 const CONNECT_TIMEOUT_MS = 12e3
-const HEARTBEAT_MS = 30e3
 /** The joystick: remoteControl is sent this often while held… */
 const DRIVE_EVERY_MS = 100
 /** …and held this long after the phone's last call: the phone calls every 100 ms while pressed. */
@@ -82,7 +82,6 @@ interface Session {
    * clock (manual_ctrl_delay_threshold), without an error.
    */
   clockOffset: number
-  heartbeat: NodeJS.Timeout | null
   opened: Promise<void>
 }
 
@@ -199,7 +198,7 @@ function onMessage(s: Session, raw: WebSocket.RawData): void {
   } catch {
     return
   }
-  if (!isRec(m) || m.type === 'pong') return
+  if (!isRec(m)) return
   const d = isRec(m.data) ? m.data : null
   if (!d) return
   const command = typeof d.command === 'string' ? d.command : ''
@@ -246,7 +245,6 @@ function close(s: Session, error?: string): void {
   s.state = 'closed'
   s.error = error ?? s.error
   s.remote = false
-  if (s.heartbeat) clearInterval(s.heartbeat)
   for (const w of s.waiters.splice(0)) {
     clearTimeout(w.timer)
     w.reject(new Error(s.error ?? 'The robot session closed'))
@@ -344,7 +342,6 @@ export async function openSession(
     drive: null,
     driveTimer: null,
     clockOffset: 0,
-    heartbeat: null,
     opened: Promise.resolve()
   }
   sessions.set(s.id, s)
@@ -359,10 +356,6 @@ export async function openSession(
       ws.on('message', (raw) => onMessage(s, raw))
       ws.on('close', (code) => close(s, `VOS closed the robot connection (${code})`))
       ws.on('error', (e) => close(s, e.message))
-      s.heartbeat = setInterval(() => {
-        if (ws.readyState === WebSocket.OPEN)
-          ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }))
-      }, HEARTBEAT_MS)
     },
     (e: unknown) => close(s, e instanceof Error ? e.message : String(e))
   )
