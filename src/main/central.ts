@@ -437,7 +437,6 @@ export async function fetchCentralPicks(
     generated_iso: `${today}T${p2(h)}:${p2(nowDate.getMinutes())}:${p2(nowDate.getSeconds())}`,
     reload_minutes: 1,
     stale_minutes: 7,
-    season: '',
     avg_days: 30,
     daily: days.map((d): [string, number] => [d, cache.days[d]?.total ?? 0]),
     hourly: Object.fromEntries(

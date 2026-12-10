@@ -1,17 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { PicksData } from '../../../shared/types'
 import {
   type ActiveSeason,
   type BuddyInfo,
   buddyLines,
   type BuddyMood,
-  dayOf,
-  DOW,
   fmt,
   M5_LED,
   MILESTONE_STEP,
-  PB_GLOW,
-  shortDay
+  PB_GLOW
 } from '../lib/picks'
 
 // =====================================================================
@@ -717,13 +713,7 @@ function ReindeerM5({ x }: { x: number }): React.JSX.Element {
   )
 }
 
-export function ChristmasSnowAndSleigh({
-  active,
-  shiftEnded
-}: {
-  active: boolean
-  shiftEnded: boolean
-}): React.JSX.Element | null {
+export function ChristmasSnowAndSleigh({ active }: { active: boolean }): React.JSX.Element | null {
   const snowRef = useRef<HTMLCanvasElement>(null)
   const sleighRef = useRef<HTMLDivElement>(null)
   const [flying, setFlying] = useState(false)
@@ -792,7 +782,7 @@ export function ChristmasSnowAndSleigh({
   }, [active])
 
   useEffect(() => {
-    if (!active || shiftEnded) return
+    if (!active) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     let t: ReturnType<typeof setTimeout> | undefined
     const fly = (): void => {
@@ -812,7 +802,7 @@ export function ChristmasSnowAndSleigh({
     }
     t = setTimeout(fly, 25000)
     return () => clearTimeout(t)
-  }, [active, shiftEnded])
+  }, [active])
 
   if (!active) return null
   return (
@@ -1143,359 +1133,6 @@ export function PickBotParty({
           </div>
         </div>
       </div>
-    </>
-  )
-}
-
-// =====================================================================
-// Shift-Over Sleep Screen + Transitions (blinds, drive, blink, dim)
-// =====================================================================
-
-function XmasTree({
-  x,
-  base,
-  hgt,
-  seed
-}: {
-  x: number
-  base: number
-  hgt: number
-  seed: number
-}): React.JSX.Element {
-  const w = hgt * 0.62
-  const sr = hgt * 0.05
-  const sy = base - hgt - sr * 0.4
-  return (
-    <g>
-      <rect
-        x={x - hgt * 0.04}
-        y={base - hgt * 0.08}
-        width={hgt * 0.08}
-        height={hgt * 0.1}
-        fill="#4a2f1f"
-      />
-      <path
-        d={`M${x} ${base - hgt * 0.62} L${x + w / 2} ${base - hgt * 0.06} L${x - w / 2} ${base - hgt * 0.06} Z`}
-        fill="#17462d"
-      />
-      <path
-        d={`M${x} ${base - hgt * 0.84} L${x + (w * 0.78) / 2} ${base - hgt * 0.34} L${x - (w * 0.78) / 2} ${base - hgt * 0.34} Z`}
-        fill="#1d5a38"
-      />
-      <path
-        d={`M${x} ${base - hgt} L${x + (w * 0.55) / 2} ${base - hgt * 0.58} L${x - (w * 0.55) / 2} ${base - hgt * 0.58} Z`}
-        fill="#236b43"
-      />
-      {Array.from({ length: 16 }, (_, i) => {
-        const f = ((seed * 7 + i * 13) % 97) / 97
-        const g = ((seed * 3 + i * 29) % 89) / 89
-        const y = base - hgt * (0.1 + 0.8 * f)
-        const span = (1 - f * 0.85) * w * 0.42
-        return (
-          <circle
-            key={i}
-            className="xt"
-            cx={x + (g - 0.5) * 2 * span}
-            cy={y}
-            r={hgt * 0.018}
-            fill={XM_COLORS[i % 5]}
-            style={{ animationDelay: `${((i * 0.31) % 2).toFixed(2)}s` }}
-          />
-        )
-      })}
-      <path
-        d={`M${x} ${sy - sr} L${x + sr * 0.3} ${sy - sr * 0.3} L${x + sr} ${sy - sr * 0.3} L${x + sr * 0.45} ${sy + sr * 0.15} L${x + sr * 0.65} ${sy + sr} L${x} ${sy + sr * 0.5} L${x - sr * 0.65} ${sy + sr} L${x - sr * 0.45} ${sy + sr * 0.15} L${x - sr} ${sy - sr * 0.3} L${x - sr * 0.3} ${sy - sr * 0.3} Z`}
-        fill="#ffd54a"
-        className="xs"
-      />
-    </g>
-  )
-}
-
-export function SleepOverlay({
-  wantSleep,
-  data,
-  todayTotal,
-  goal,
-  season,
-  clock,
-  onExit
-}: {
-  wantSleep: boolean
-  data: PicksData
-  todayTotal: number
-  goal: number
-  season: ActiveSeason
-  clock: string
-  onExit: () => void
-}): React.JSX.Element | null {
-  const [shown, setShown] = useState(wantSleep)
-  const [botMood, setBotMood] = useState<BuddyMood>('over')
-  const [fxActive, setFxActive] = useState(false)
-  const [driveDir, setDriveDir] = useState<'sleep' | 'wake' | null>(null)
-  const sleepRef = useRef<HTMLElement>(null)
-  const botWrapRef = useRef<HTMLDivElement>(null)
-  const infoRef = useRef<HTMLDivElement>(null)
-  const edgeRef = useRef<HTMLDivElement>(null)
-  const fxBotRef = useRef<HTMLDivElement>(null)
-  const lidTRef = useRef<HTMLDivElement>(null)
-  const lidBRef = useRef<HTMLDivElement>(null)
-  const glowRef = useRef<HTMLDivElement>(null)
-  const runRef = useRef(0)
-  const prevWant = useRef(wantSleep)
-
-  useEffect(() => {
-    if (prevWant.current === wantSleep) return
-    prevWant.current = wantSleep
-    const run = ++runRef.current
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const fxName = data.sleep_fx ?? 'blinds'
-
-    const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
-    const ok = (): boolean => runRef.current === run
-
-    const runTransition = async (): Promise<void> => {
-      await wait(0)
-      if (!ok()) return
-      if (reduce || fxName === 'none') {
-        setFxActive(false)
-        setDriveDir(null)
-        setBotMood('over')
-        setShown(wantSleep)
-        return
-      }
-      setFxActive(true)
-      if (wantSleep) {
-        setBotMood('over')
-        setShown(true)
-        await wait(20)
-        if (!ok()) return
-        const sl = sleepRef.current
-        if (fxName === 'blinds' && sl && edgeRef.current) {
-          const D = 2800
-          const ease = 'cubic-bezier(.45,0,.25,1)'
-          edgeRef.current.hidden = false
-          sl.animate([{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0% 0)' }], {
-            duration: D,
-            easing: ease
-          })
-          edgeRef.current.animate([{ top: '0%' }, { top: '100%' }], {
-            duration: D,
-            easing: ease,
-            fill: 'forwards'
-          })
-          botWrapRef.current?.animate(
-            [
-              { opacity: 0, transform: 'translateY(-70%)' },
-              { opacity: 1, transform: 'translateY(5%)', offset: 0.75 },
-              { opacity: 1, transform: 'none' }
-            ],
-            { duration: 1200, delay: D - 500, easing: 'ease-out', fill: 'backwards' }
-          )
-          infoRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], {
-            duration: 900,
-            delay: D - 200,
-            fill: 'backwards'
-          })
-          await wait(D + 800)
-        } else if (fxName === 'drive' && sl && fxBotRef.current) {
-          const D = 3200
-          const ease = 'cubic-bezier(.55,0,.35,1)'
-          setDriveDir('sleep')
-          fxBotRef.current.hidden = false
-          sl.animate([{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0 0 0 0%)' }], {
-            duration: D,
-            easing: ease
-          })
-          fxBotRef.current.animate(
-            [
-              { left: '100%', transform: 'translateX(5%)' },
-              { left: '0%', transform: 'translateX(-100%)' }
-            ],
-            { duration: D, easing: ease, fill: 'forwards' }
-          )
-          await wait(D + 400)
-        } else if (fxName === 'blink' && sl && lidTRef.current && lidBRef.current) {
-          const steps = [0, 55, 20, 78, 40, 100]
-          const D = 2800
-          sl.style.opacity = '0'
-          lidTRef.current.hidden = false
-          lidBRef.current.hidden = false
-          const kf = (dir: number): Keyframe[] =>
-            steps.map((v, i) => ({
-              transform: `translateY(${dir * (100 - v)}%)`,
-              offset: i / (steps.length - 1)
-            }))
-          lidTRef.current.animate(kf(-1), { duration: D, easing: 'ease-in-out', fill: 'forwards' })
-          lidBRef.current.animate(kf(1), { duration: D, easing: 'ease-in-out', fill: 'forwards' })
-          await wait(D + 300)
-          if (!ok()) return
-          sl.style.opacity = '1'
-          lidTRef.current.animate(
-            [{ transform: 'translateY(0)' }, { transform: 'translateY(-100%)' }],
-            {
-              duration: 1400,
-              easing: 'ease-out',
-              fill: 'forwards'
-            }
-          )
-          lidBRef.current.animate(
-            [{ transform: 'translateY(0)' }, { transform: 'translateY(100%)' }],
-            {
-              duration: 1400,
-              easing: 'ease-out',
-              fill: 'forwards'
-            }
-          )
-          await wait(1500)
-        } else if (sl) {
-          sl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1600, easing: 'ease-out' })
-          await wait(1700)
-        }
-      } else {
-        // Waking up
-        setBotMood('start')
-        await wait(1400)
-        if (!ok()) return
-        const sl = sleepRef.current
-        if (sl && glowRef.current) {
-          glowRef.current.hidden = false
-          glowRef.current.animate([{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], {
-            duration: 2400
-          })
-          sl.animate([{ opacity: 1 }, { opacity: 0 }], {
-            duration: 1800,
-            easing: 'ease-in-out',
-            fill: 'forwards'
-          })
-          await wait(1900)
-        }
-        if (ok()) setShown(false)
-      }
-
-      if (ok()) {
-        if (edgeRef.current) edgeRef.current.hidden = true
-        if (fxBotRef.current) fxBotRef.current.hidden = true
-        if (lidTRef.current) lidTRef.current.hidden = true
-        if (lidBRef.current) lidBRef.current.hidden = true
-        if (glowRef.current) glowRef.current.hidden = true
-        setDriveDir(null)
-        setFxActive(false)
-      }
-    }
-
-    void runTransition()
-  }, [wantSleep, data.sleep_fx])
-
-  if (!shown && !fxActive) return null
-
-  const xmas = season === 'christmas'
-  const s = data.shift ?? { ended: false }
-  const note =
-    (s.auto
-      ? `Ended automatically at ${s.at ?? ''} (no new pick for ${s.idle ?? 120} min)`
-      : `Shift ended at ${s.at ?? ''}`) + ' · back on as soon as picking starts'
-
-  return (
-    <>
-      {fxActive && (
-        <div className={`qp-fx${xmas ? ' xmas' : ''}`} aria-hidden="true">
-          <div ref={glowRef} className="fx-glow" hidden />
-          <div ref={edgeRef} className="fx-edge" hidden />
-          <div ref={fxBotRef} className="fx-bot" hidden>
-            {driveDir && (
-              <div className={`pb fx-pb${driveDir === 'wake' ? ' fx-flip' : ''}`}>
-                <div className={`pb-bot m-${driveDir === 'wake' ? 'ahead' : 'behind'}`}>
-                  <M5BotSvg mood={driveDir === 'wake' ? 'ahead' : 'behind'} season={season} />
-                </div>
-              </div>
-            )}
-          </div>
-          <div ref={lidTRef} className="fx-lid-t" hidden />
-          <div ref={lidBRef} className="fx-lid-b" hidden />
-        </div>
-      )}
-
-      {shown && (
-        <section ref={sleepRef} className={`sleep${xmas ? ' xmas' : ''}`} aria-label="Shift over">
-          {xmas && (
-            <div className="xm-scene" aria-hidden="true">
-              <svg
-                viewBox="0 0 1600 900"
-                preserveAspectRatio="xMidYMax slice"
-                width="100%"
-                height="100%"
-              >
-                <circle cx="1390" cy="150" r="62" fill="#f4f1de" opacity=".92" />
-                <circle cx="1370" cy="135" r="11" fill="#e2dcc4" />
-                <circle cx="1410" cy="170" r="8" fill="#e2dcc4" />
-                <path d="M0 800 Q260 750 560 790 T1120 780 T1600 770 V900 H0 Z" fill="#cfd9ec" />
-                <XmasTree x={120} base={828} hgt={430} seed={1} />
-                <XmasTree x={300} base={846} hgt={250} seed={2} />
-                <XmasTree x={1500} base={822} hgt={300} seed={3} />
-                <path d="M0 852 Q380 815 800 846 T1600 832 V900 H0 Z" fill="#eef3fb" />
-              </svg>
-            </div>
-          )}
-          <ChristmasLights active={xmas} />
-          <div className="sl-top">
-            <div className="sl-title">
-              Quicktron picks{' '}
-              <span>
-                · {DOW[dayOf(data.today)]} {shortDay(data.today)}
-              </span>
-              {xmas && (
-                <b className="xm-tag" aria-hidden="true">
-                  🎄 Merry Christmas
-                </b>
-              )}
-            </div>
-            <div className="sl-right">
-              <span className="tv-clock">{clock}</span>
-              <button type="button" className="sl-exit" onClick={onExit}>
-                ✕ Exit
-              </button>
-            </div>
-          </div>
-          <div className="sl-main">
-            <div ref={botWrapRef} className="sl-botwrap">
-              <div className="pb sl-pb" aria-hidden="true">
-                <div
-                  className={`pb-bot m-${botMood}`}
-                  style={{ '--mood': PB_GLOW[botMood] } as React.CSSProperties}
-                >
-                  <div className="pb-glow" />
-                  <M5BotSvg mood={botMood} season={season} />
-                </div>
-              </div>
-              {botMood === 'over' && (
-                <div className="sl-z" aria-hidden="true">
-                  <span>z</span>
-                  <span>Z</span>
-                  <span>Z</span>
-                </div>
-              )}
-            </div>
-            <div ref={infoRef} className="sl-info">
-              <div className="sl-label">Shift over</div>
-              <div className="sl-cap">Total picks today</div>
-              <div className={`sl-count${todayTotal > goal ? ' rec' : ''}`}>{fmt(todayTotal)}</div>
-              <div className="sl-rec">
-                {todayTotal > goal ? (
-                  <>
-                    🏆 New record! Old record <b>{fmt(goal)}</b>
-                  </>
-                ) : (
-                  <>
-                    Record <b>{fmt(goal)}</b>
-                  </>
-                )}
-              </div>
-              <div className="sl-note">{note}</div>
-            </div>
-          </div>
-        </section>
-      )}
     </>
   )
 }

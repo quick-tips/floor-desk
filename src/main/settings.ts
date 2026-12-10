@@ -9,6 +9,7 @@ import {
   DEFAULT_PICKS_DAYS_OFF,
   type Location,
   normalizeReportLanguage,
+  type PicksSeasonSetting,
   type Settings
 } from '../shared/types'
 import { setDevToolsEnabled } from './devtools'
@@ -87,6 +88,14 @@ function normalizeDaysOff(raw: unknown): number[] {
   return [...new Set(days)].sort((a, b) => a - b)
 }
 
+/**
+ * The Floor & TV theme. Anything else, such as 'server' (follow the Picks dashboard server, gone
+ * since Picks reads only Central Control), is Classic.
+ */
+function normalizeSeason(raw: unknown): PicksSeasonSetting {
+  return raw === 'fall' || raw === 'christmas' ? raw : 'none'
+}
+
 function defaults(): Settings {
   return {
     agent: 'claude',
@@ -113,7 +122,7 @@ function defaults(): Settings {
     vosAutoFetch: true,
     vosHoursBefore: 2,
     vosRefreshSeconds: 60,
-    picksSeason: 'server',
+    picksSeason: 'none',
     devTools: is.dev,
     phoneLink: false,
     phonePort: DEFAULT_PHONE_PORT
@@ -195,7 +204,7 @@ export async function getSettings(): Promise<Settings> {
     vosAutoFetch: stored?.vosAutoFetch ?? base.vosAutoFetch,
     vosHoursBefore: stored?.vosHoursBefore ?? base.vosHoursBefore,
     vosRefreshSeconds: stored?.vosRefreshSeconds ?? base.vosRefreshSeconds,
-    picksSeason: stored?.picksSeason ?? base.picksSeason,
+    picksSeason: normalizeSeason(stored?.picksSeason),
     devTools: typeof stored?.devTools === 'boolean' ? stored.devTools : base.devTools,
     phoneLink: stored?.phoneLink === true,
     phonePort: validPort(stored?.phonePort) ? stored.phonePort : base.phonePort

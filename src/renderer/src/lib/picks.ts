@@ -242,13 +242,8 @@ export function reloadText(reloadMinutes: number): string {
 
 export type ActiveSeason = '' | 'fall' | 'christmas'
 
-export function resolveSeason(data: PicksData | null, setting: PicksSeasonSetting): ActiveSeason {
-  if (setting === 'none') return ''
-  if (setting === 'fall') return 'fall'
-  if (setting === 'christmas') return 'christmas'
-  const srv = data?.season
-  if (srv === 'fall' || srv === 'christmas') return srv
-  return ''
+export function resolveSeason(setting: PicksSeasonSetting): ActiveSeason {
+  return setting === 'fall' || setting === 'christmas' ? setting : ''
 }
 
 export type BuddyMood = 'start' | 'behind' | 'pace' | 'ahead' | 'goal' | 'over'

@@ -13,7 +13,7 @@ export const AGENT_LABELS: Record<AgentKind, string> = {
   agy: 'Antigravity (agy)'
 }
 
-export type PicksSeasonSetting = 'server' | 'none' | 'fall' | 'christmas'
+export type PicksSeasonSetting = 'none' | 'fall' | 'christmas'
 
 /** Weekdays with little or no picking unless a location says otherwise (0 = Sunday): Fri & Sat. */
 export const DEFAULT_PICKS_DAYS_OFF = [5, 6]
@@ -113,7 +113,7 @@ export interface Settings {
   vosHoursBefore: number
   /** How often the VOS errors page reloads while its window reaches the present, in seconds; 0 = never. */
   vosRefreshSeconds: number
-  /** Seasonal theme for the Floor & Big TV screens ('server' follows DATA.season). */
+  /** Seasonal theme for the Floor & Big TV screens. */
   picksSeason: PicksSeasonSetting
   /**
    * Allow Developer Tools (F12 / Ctrl+Shift+I). Defaults to on when running from source and off in
@@ -894,15 +894,6 @@ export interface PicksWork {
   rows: PicksWorkRow[]
 }
 
-export interface PicksShift {
-  ended: boolean
-  auto?: boolean
-  at?: string
-  every?: number
-  idle?: number
-  check_from?: string
-}
-
 /** Quicktron Picks numbers, counted from Central Control (see src/main/central.ts). */
 export interface PicksData {
   today: string
@@ -911,13 +902,10 @@ export interface PicksData {
   generated_iso: string
   reload_minutes: number
   stale_minutes: number
-  season: string
   avg_days: number
   daily: [string, number][]
   hourly: Record<string, number[]>
   work?: PicksWork
-  sleep_fx?: string
-  shift?: PicksShift
   /** The location's days off (0 = Sunday), added by the app; DEFAULT_PICKS_DAYS_OFF when missing. */
   off_days?: number[]
 }

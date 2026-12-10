@@ -20,8 +20,7 @@ import {
   FallLeaves,
   PaceBuddy,
   type PartyState,
-  PickBotParty,
-  SleepOverlay
+  PickBotParty
 } from '../components/PicksBuddy'
 import { activeLocationOf, api, useAutoRefresh, useSettings } from '../lib/hooks'
 import { useNav } from '../lib/nav'
@@ -270,9 +269,8 @@ function PicksView({
   // Milestone / record celebration check while Floor or Big TV is open
   useEffect(() => {
     if (!data || !model) return
-    const shiftEnded = !!data.shift?.ended
     const count = model.todayTotal
-    if (screen === 'office' || shiftEnded) {
+    if (screen === 'office') {
       lastCountRef.current = count
       saveLastCount(locationId, data.today, count)
       return
@@ -348,7 +346,7 @@ function PicksView({
   }
 
   const effectiveSeasonSetting = seasonOverride ?? settings.picksSeason
-  const season: ActiveSeason = resolveSeason(data, effectiveSeasonSetting)
+  const season: ActiveSeason = resolveSeason(effectiveSeasonSetting)
 
   if (loading && !data) {
     return (
@@ -384,8 +382,7 @@ function PicksView({
   })
   const genMs = new Date(data.generated_iso).getTime()
   const ageMin = Number.isFinite(genMs) ? Math.round((nowMs - genMs) / 60000) : 0
-  const shiftEnded = !!data.shift?.ended
-  const stale = ageMin > (data.stale_minutes || 7) && !shiftEnded
+  const stale = ageMin > (data.stale_minutes || 7)
 
   return (
     <div className="qp-root">
@@ -395,7 +392,6 @@ function PicksView({
         res={res!}
         stale={stale}
         ageMin={ageMin}
-        shiftEnded={shiftEnded}
         refreshing={refreshing}
         withOff={withOff}
         setWithOff={setWithOff}
@@ -422,7 +418,6 @@ function PicksView({
           onSeasonChange={setSeasonOverride}
           stale={stale}
           ageMin={ageMin}
-          shiftEnded={shiftEnded}
           clock={wallClock}
           clean={clean}
           cursorHidden={cursorHidden}
@@ -441,7 +436,6 @@ function PicksView({
           onSeasonChange={setSeasonOverride}
           stale={stale}
           ageMin={ageMin}
-          shiftEnded={shiftEnded}
           clock={wallClock}
           clean={clean}
           cursorHidden={cursorHidden}
@@ -454,16 +448,7 @@ function PicksView({
 
       {screen !== 'office' && (
         <>
-          <ChristmasSnowAndSleigh active={season === 'christmas'} shiftEnded={shiftEnded} />
-          <SleepOverlay
-            wantSleep={shiftEnded}
-            data={data}
-            todayTotal={model.todayTotal}
-            goal={model.goal}
-            season={season}
-            clock={wallClock}
-            onExit={closeOverlay}
-          />
+          <ChristmasSnowAndSleigh active={season === 'christmas'} />
           <PickBotParty party={party} season={season} onDone={() => setParty(null)} />
         </>
       )}
@@ -481,7 +466,6 @@ function OfficeDashboard({
   res,
   stale,
   ageMin,
-  shiftEnded,
   refreshing,
   withOff,
   setWithOff,
@@ -503,7 +487,6 @@ function OfficeDashboard({
   res: PicksResult
   stale: boolean
   ageMin: number
-  shiftEnded: boolean
   refreshing: boolean
   withOff: boolean
   setWithOff: (v: boolean) => void
@@ -631,8 +614,6 @@ function OfficeDashboard({
   const wTot = useMemo(() => getWorkTotals(wRows), [wRows])
   const workOk = !!data.work?.ok
 
-  const sInfo = data.shift ?? { ended: false }
-
   return (
     <div className="qp-wrap selectable">
       {res.cached && res.error && (
@@ -697,28 +678,6 @@ function OfficeDashboard({
           </button>
         </div>
       </header>
-
-      {shiftEnded && (
-        <div className="qp-shift-bar ended" role="status">
-          <span>
-            {sInfo.auto ? (
-              <>
-                ⏹ <b>Shift ended automatically at {sInfo.at}</b> (no new pick for {sInfo.idle}{' '}
-                minutes) — the TVs show the day&apos;s total and no database is being asked. It
-                checks Quicktron every {sInfo.every || 10} minutes and goes back to normal by itself
-                as soon as a pick comes in.
-              </>
-            ) : (
-              <>
-                ⏹ <b>Shift ended at {sInfo.at}</b> — the TVs show the day&apos;s total and no
-                database is being asked. From <b>{sInfo.check_from || '5:00 AM'}</b> it checks
-                Quicktron every {sInfo.every || 10} minutes and goes back to normal by itself when
-                picking starts.
-              </>
-            )}
-          </span>
-        </div>
-      )}
 
       {/* Summary tiles */}
       <section className="qp-tiles">
@@ -1143,7 +1102,6 @@ function FloorOverlay({
   onSeasonChange,
   stale,
   ageMin,
-  shiftEnded,
   clock,
   clean,
   cursorHidden,
@@ -1159,7 +1117,6 @@ function FloorOverlay({
   onSeasonChange: (s: PicksSeasonSetting) => void
   stale: boolean
   ageMin: number
-  shiftEnded: boolean
   clock: string
   clean: boolean
   cursorHidden: boolean
@@ -1259,11 +1216,7 @@ function FloorOverlay({
           )}
         </div>
         <div className="f-ctrl">
-          {(stale || shiftEnded) && (
-            <span className="f-stale">
-              {shiftEnded ? '⏹ Shift ended · final numbers' : `⚠ Data ${ageMin} min old`}
-            </span>
-          )}
+          {stale && <span className="f-stale">⚠ Data {ageMin} min old</span>}
           <span className="f-asof">data as of {clockText(t)}</span>
           <span className="f-clock">{clock}</span>
           <select
@@ -1272,7 +1225,6 @@ function FloorOverlay({
             value={seasonSetting}
             onChange={(e) => onSeasonChange(e.target.value as PicksSeasonSetting)}
           >
-            <option value="server">Theme: Auto</option>
             <option value="none">Theme: Classic</option>
             <option value="fall">Theme: Fall 🍂</option>
             <option value="christmas">Theme: Christmas 🎄</option>
@@ -1641,7 +1593,6 @@ function BigTvOverlay({
   onSeasonChange,
   stale,
   ageMin,
-  shiftEnded,
   clock,
   clean,
   cursorHidden,
@@ -1656,7 +1607,6 @@ function BigTvOverlay({
   onSeasonChange: (s: PicksSeasonSetting) => void
   stale: boolean
   ageMin: number
-  shiftEnded: boolean
   clock: string
   clean: boolean
   cursorHidden: boolean
@@ -1831,11 +1781,7 @@ function BigTvOverlay({
           )}
         </div>
         <div className="f-ctrl">
-          {(stale || shiftEnded) && (
-            <span className="f-stale">
-              {shiftEnded ? '⏹ Shift ended · final numbers' : `⚠ Data ${ageMin} min old`}
-            </span>
-          )}
+          {stale && <span className="f-stale">⚠ Data {ageMin} min old</span>}
           <span className="f-asof">data as of {clockText(t)}</span>
           <span className="tv-clock">{clock}</span>
           <select
@@ -1844,7 +1790,6 @@ function BigTvOverlay({
             value={seasonSetting}
             onChange={(e) => onSeasonChange(e.target.value as PicksSeasonSetting)}
           >
-            <option value="server">Theme: Auto</option>
             <option value="none">Theme: Classic</option>
             <option value="christmas">Theme: Christmas 🎄</option>
           </select>

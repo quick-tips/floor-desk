@@ -553,7 +553,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
 
           <SettingsCard
             title="Quicktron Picks"
-            description="Picks dashboard server URLs are configured per location."
+            description="Each location's Central Control address is set in Locations."
             action={
               <Button
                 size="sm"
@@ -570,8 +570,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   Floor &amp; TV seasonal theme
                 </div>
                 <div className="mt-0.5 text-[11.5px] text-gray-500">
-                  Follows the server&apos;s season by default, or forces Classic, Fall, or Christmas
-                  on the Floor and Big TV screens.
+                  Classic, Fall, or Christmas look for the Floor and Big TV screens.
                 </div>
               </div>
               <select
@@ -579,7 +578,6 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 value={s.picksSeason}
                 onChange={(e) => set('picksSeason', e.target.value as PicksSeasonSetting)}
               >
-                <option value="server">Auto (from server)</option>
                 <option value="none">Classic (none)</option>
                 <option value="fall">Fall 🍂</option>
                 <option value="christmas">Christmas 🎄</option>
