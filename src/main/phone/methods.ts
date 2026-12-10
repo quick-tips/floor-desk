@@ -8,13 +8,20 @@ import type { DumpMedia } from '../../shared/media'
 import type {
   PhoneAnalysisSummary,
   PhoneDump,
+  PhoneLibraryJob,
   PhoneMedia,
   PhoneMethod,
   PhoneResult
 } from '../../shared/phone'
-import { ALL_LOCATIONS, type AnalysisMeta, type Dump, type RobotType } from '../../shared/types'
+import {
+  ALL_LOCATIONS,
+  type AnalysisMeta,
+  type Dump,
+  type Job,
+  type RobotType
+} from '../../shared/types'
 import { getMeta, listAnalyses, readReport } from '../agent'
-import { getDump, getLibrary } from '../library'
+import { getDump, getJobs, getLibrary } from '../library'
 import * as media from '../media'
 import { effectiveTypeId, getRobotTypes } from '../robotTypes'
 import { getSettings } from '../settings'
@@ -103,6 +110,7 @@ const schemas = {
       .optional()
   }),
   jobs: z.object({}),
+  'library.jobs': z.object({}),
   analyses: z.object({
     locationId: z.string().max(80).optional(),
     limit: z.number().int().min(1).max(200).optional()
@@ -168,6 +176,31 @@ const phoneDump = (d: Dump, types: RobotType[], analyses: AnalysisMeta[]): Phone
   analyses: analyses.filter((a) => a.dumpId === d.id).length
 })
 
+/** How long a finished job stays in the phone's list. */
+const FINISHED_SHOWN_MS = 60 * 60e3
+
+const bringsLogs = (j: Job): j is Job & { kind: PhoneLibraryJob['kind'] } =>
+  j.kind === 'vos' || j.kind === 'extract' || j.kind === 'copy'
+
+/** The jobs list's downloads and imports; where a job's file is on this computer stays here. */
+function libraryJobs(): PhoneLibraryJob[] {
+  const since = Date.now() - FINISHED_SHOWN_MS
+  return getJobs()
+    .filter(bringsLogs)
+    .filter((j) => j.status === 'running' || Date.parse(j.finishedAt ?? j.startedAt) >= since)
+    .map(({ id, kind, label, status, error, startedAt, finishedAt, progress, detail }) => ({
+      id,
+      kind,
+      label,
+      status,
+      error,
+      startedAt,
+      finishedAt,
+      progress,
+      detail
+    }))
+}
+
 /** Where it is on this computer stays here. */
 const phoneMedia = ({ name, kind, size, takenAt }: DumpMedia): PhoneMedia => ({
   name,
@@ -217,6 +250,7 @@ const handlers: Handlers = {
   analyze: async (p) => startAnalyze(p),
   'robot.logs': async (p) => startLogs(p),
   jobs: async () => listJobs(),
+  'library.jobs': async () => libraryJobs(),
   analyses: async (p) =>
     (await listAnalyses())
       .filter((m) => !p.locationId || m.locationId === p.locationId)

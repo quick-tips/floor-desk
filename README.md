@@ -448,6 +448,10 @@ phone ──(Wi-Fi or Tailscale, sealed requests)──> this app ──(VOS log
   dump's `_media` folder and dates it when it was taken. A piece sent again (its answer lost) is
   written again harmlessly; an upload the phone stops sending for 30 minutes is dropped with what
   came of it (`src/main/media.ts`). `media.remove` moves one to the Recycle Bin.
+- **Downloads on this computer:** FloorPilot's Logs tab shows what this computer is downloading or
+  adding to its library, from the jobs list (`library.jobs`): robot logs from VOS, whether started
+  here or from a phone, archives being extracted and folders being copied in, with how far each
+  is, and those finished in the last hour (with their errors). Exports aren't listed.
 - **Robot cameras:** the robot's IPU camera picture for the phone's IPU and Drive tabs, as VOS's
   IPU debug page (and the Standalone Tool's IPU Image) gets it, for a phone that can't reach VOS
   itself (Expo Go, or off the site network): `camera.list` asks the robot's agent through VOS's

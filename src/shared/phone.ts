@@ -150,6 +150,27 @@ export interface PhoneJob {
   updatedAt: string
 }
 
+/**
+ * Work on this computer that brings logs into the library, from its jobs list (the Log dumps
+ * page's): robot logs downloading from VOS, started here or from a phone (`vos`, which also
+ * fetches a new dump's VOS errors), archives being extracted (`extract`) and folders being copied
+ * in (`copy`).
+ */
+export interface PhoneLibraryJob {
+  id: string
+  kind: 'vos' | 'extract' | 'copy'
+  /** As the jobs list shows it, e.g. "Robot logs · RC123 · 2026-12-09 14:00:00 ±15 min". */
+  label: string
+  status: 'running' | 'done' | 'error' | 'cancelled'
+  error?: string
+  startedAt: string
+  finishedAt?: string
+  /** 0–1, while running, when it knows how far it is (a download whose size VOS gave). */
+  progress?: number
+  /** What it is doing now, while running ("12.3 MB of 40.1 MB", "Extracting into the log library…"). */
+  detail?: string
+}
+
 export interface PhoneAnalysisSummary {
   id: string
   title: string
@@ -298,6 +319,11 @@ export interface PhoneMethods {
   /** The robot's logs around a moment: saved, or downloaded & analyzed (see PhoneLogsInput). */
   'robot.logs': [PhoneLogsInput, PhoneJob]
   jobs: [Record<string, never>, PhoneJob[]]
+  /**
+   * What this computer is downloading or adding to its library, newest first: running jobs, and
+   * those finished in the last hour (see PhoneLibraryJob).
+   */
+  'library.jobs': [Record<string, never>, PhoneLibraryJob[]]
   analyses: [{ locationId?: string; limit?: number }, PhoneAnalysisSummary[]]
   analysis: [{ id: string }, { summary: PhoneAnalysisSummary; report: string | null }]
   /** The library's log dumps, newest collected first; every location's without locationId. */
