@@ -1837,6 +1837,7 @@ function BigTvOverlay({
               )}
             </div>
           </div>
+          {fall && <FallGourds />}
           <PaceBuddy
             mood={mood}
             info={{ count, diff, need, proj, goal }}
@@ -1847,6 +1848,7 @@ function BigTvOverlay({
 
         <div className="tv-side">
           <div className="f-panel tv-stat">
+            {fall && <FallBranch />}
             <div className="tv-label">
               {dayOver ? 'Last hour' : 'This hour'} · {hourLabel(curH)}–{hourLabel(curH + 1)}
             </div>
@@ -1869,6 +1871,7 @@ function BigTvOverlay({
           </div>
 
           <div className={`f-panel tv-stat tv-pace ${paceCls}`}>
+            {fall && <FallHarvest />}
             <div className="tv-label">On pace to finish</div>
             <div ref={paceValRef} className="tv-v">
               {paceVal}

@@ -1657,6 +1657,30 @@
   width: clamp(26px, 2.4vw, 46px);
 }
 
+.qp-root .tv .fl-gourds svg {
+  width: clamp(34px, 6vh, 120px);
+}
+
+.qp-root .tv .fl-gourds svg + svg {
+  width: clamp(26px, 4.4vh, 88px);
+}
+
+/* Big TV: its stat panels are narrow with big numbers, so the crate sits small in the top corner. */
+.qp-root .tv .fl-harvest {
+  top: clamp(6px, 1.2vh, 24px);
+  right: clamp(8px, 1vw, 24px);
+  height: 34%;
+  max-width: 26%;
+  transform: none;
+}
+
+/* Big TV: the numbers and the robot stay in front of the decorations. */
+.qp-root .tv.fall .tv-total-main,
+.qp-root .tv.fall .tv-pb,
+.qp-root .tv.fall .tv-stat > :not([aria-hidden]) {
+  position: relative;
+}
+
 @keyframes qpFlSway {
   from {
     transform: rotate(-2.5deg);
