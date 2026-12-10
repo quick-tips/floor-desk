@@ -200,15 +200,17 @@ publish a release: the copies that update to it get the new token.
 
 **Publishing a release**:
 
-- On GitHub: **Actions → Release → Run workflow** on `master`. Pick how to raise the version
-  (**patch** `1.0.0` → `1.0.1`, **minor** → `1.1.0`, **major** → `2.0.0`, or **keep** to release
-  `package.json`'s version as it is) and, if you like, write release notes. It raises `version`,
-  commits that to `master` as you (`Release v1.0.1`), builds on a Windows runner with
-  `agent-harness`'s `main` from GitHub, which the app always works with, checked out beside this
-  repository as `file:../agent-harness` expects, and publishes with the workflow's own token. It
-  releases what is on GitHub's `master`, so push first, and pull afterwards to get the version
-  commit. From a terminal: `gh workflow run release.yml -f bump=patch -f notes="What changed"`.
-  If a run fails after raising the version, fix the cause and run it again with **keep**.
+- On GitHub: **Actions → Release → Run workflow** on `master`. Pick how far above the latest
+  release the version goes (**patch** `1.0.1` → `1.0.2`, **minor** → `1.1.0`, **major** → `2.0.0`)
+  and, if you like, write release notes. It sets `version`, commits that to `master` as you
+  (`Release v1.0.2`), builds on a Windows runner with `agent-harness`'s `main` from GitHub, which
+  the app always works with, checked out beside this repository as `file:../agent-harness`
+  expects, and publishes with the workflow's own token. A higher version already in
+  `package.json` (raised by hand, or by a run that failed before releasing it) is released as it
+  is, so after a failure fix the cause and start a new run with the same choice. Start a **new**
+  run: **Re-run jobs** replays the failed run's old commit, and stops at once when `master` has
+  moved on. It releases what is on GitHub's `master`, so push first, and pull afterwards to get
+  the version commit. From a terminal: `gh workflow run release.yml -f bump=patch -f notes="What changed"`.
 - Or on your computer: raise `version` in `package.json`, commit, push `master`, then
   `npm run release`, which builds with your `../agent-harness` and publishes with `GH_TOKEN` if
   set, else the GitHub CLI's sign-in (`gh auth login`).
