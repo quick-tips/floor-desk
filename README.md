@@ -7,9 +7,9 @@ computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the pho
 
 - **Locations:** manage multiple warehouses/sites from the **Locations** page (or the switcher at
   the top of the left sidebar). Each location has its own library folder, VOS connection
-  (server, user, encrypted password, trusted certificate), Quicktron Central Control (for
-  Quicktron Picks) and site notes for the agent. Switch locations to filter **Log dumps**, **Analyses**, **VOS errors** and
-  **Quicktron picks**, or choose **All locations** to browse dumps and analyses across every site.
+  (server, user, encrypted password, trusted certificate) and site notes for the agent. Switch
+  locations to filter **Log dumps**, **Analyses** and **VOS errors**, or choose **All locations**
+  to browse dumps and analyses across every site.
   New dumps join the active location and can be reassigned in their detail panel.
 - **Log dumps:** a library of dump folders (one folder per location). It accepts drag & drop or browse, copies dumps into the
   active location's library, and extracts `.tar.gz` / `.7z` / `.zip` archives. The list sorts by when the logs were
@@ -112,8 +112,8 @@ computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the pho
   robot's Error History around the collection time. Errors are fetched automatically for new dumps;
   select some to start an analysis about them. The errors close to the collection are also given to
   every analysis of that dump.
-- **WES reports:** picking per day and per station, read from the location's WES MySQL database
-  (set it up in **Locations**). See [WES reports](#wes-reports).
+- **Quicktron Picks and WES reports** are no longer part of FloorDesk: they moved to FloorPicks, a
+  web app of their own. See [Quicktron Picks and WES reports](#quicktron-picks-and-wes-reports).
 - **Phone link:** pairs with [FloorPilot](https://github.com/yudonglin/floor-pilot) (the companion
   phone app) to run VOS's Standalone Tool 9.0 workflows on the phone through this app's VOS login:
   a robot's live status and errors, its own commands, online / offline, remote control, and
@@ -489,51 +489,18 @@ phone ──(Wi-Fi or Tailscale, sealed requests)──> this app ──(VOS log
 - Not on the phone yet: the Standalone Tool's map view, script module, voice settings, disk
   cleanup and tickets.
 
-## Quicktron Picks
+## Quicktron Picks and WES reports
 
-Quicktron Picks reads each location's **Central Control** (e.g. `http://10.0.2.253`, the Quicktron
-RCS/WES web app), set in the location's **Quicktron Picks** card in **Locations**. The app counts
-**completed orders** itself, by their delivery time (`actualDeliverDate`) in Central Control's WES
-picking orders, and reads the open orders by state. No login is needed on the sites seen so far.
+The **Quicktron picks** and **WES reports** pages moved out of FloorDesk after 1.0.1 into
+**FloorPicks** (the `floor-picks` repository next to this one): a web app with its own server, set
+up once on the site network and opened from any browser there, the floor screen and big TV
+included. Its README covers setting it up and moving a site's settings over.
 
-- Days and hours are cut in this computer's time zone, which should match the site's.
-- The first load reads each day's total and today's hours (about 150 requests, a few seconds).
-  Past days get their hourly counts a few days per refresh (about 5 s each, for ~20 minutes with
-  4 months of history). Hours that are over are cached in `data\picks-cache\<location>.central.json`
-  and never asked again, so a settled refresh asks for only the current hour.
-- Central Control's 2026-10 build adds 24 h to the end of a date range; the app checks how the
-  server reads it, so the counts stay right if a later build fixes that.
-
-**Days off** (Fri & Sat unless set) are the weekdays with little or no picking: they are left out of
-the averages and the expected shift shape and shown lighter.
-
-## WES reports
-
-Each location's **WES database (MySQL)** card in **Locations** takes the address of its WES MySQL
-server (`host:port`, 3306 when left out), a user and a password (kept encrypted, as VOS's).
-**Test connection** logs in and checks that every table the reports read can be read. A user
-with `SELECT` on `evo_wes_picking` and `evo_station` is enough.
-
-**WES reports** runs two fixed queries over the days picked (both included; **Run**, or a preset):
-
-- **Daily totals:** picking orders with their `done_date` on each day, and the quantity of the
-  picks made that day (`picking_order_fulfill_detail`), with the total and the average a day.
-  **Last 7 days** is the 7 days before today and today, as the script it comes from reads.
-- **Stations:** per station and day: distinct `DONE` orders, lines (a line picked in part counts as
-  the part picked) and pieces picked, `PICKING_ONLINE_G2P` entries, the M5 robots' average seconds
-  from entry to their picking job's last update, operators' logged-in hours (finished logins), and
-  the line and piece hit rates (lines or pieces ÷ entries). Click a column to sort; filter by
-  station. The total row adds up the rows shown; its hit rates are over the rows with entries.
-  `M5B entries` is the script's `COUNT(1)`, so it is the same as `Entries`.
-
-Days are cut by the database's clock (`DATE()` of its own times), as the scripts do; "today" for the
-presets is the location's time zone, else this computer's. **Copy** puts the rows shown (in their
-sort and filter) on the clipboard for a spreadsheet; **Export CSV** saves them as a `.csv` (UTF-8
-with a byte order mark, so Excel reads it right), in Downloads unless you pick another folder, named
-after the report, location, station filter and days. Text from the database that a spreadsheet
-would take for a formula (starting with `=`, `+`, `-` or `@`) gets a `'` in front. The SQL is in `src/main/wesDb.ts`; the window sends it only the
-location, the report and the days. The session is read-only and the server stops a query after 3
-minutes (MySQL 5.7.8+ / MariaDB 10.1+).
+Before updating FloorDesk past 1.0.1, note each location's Central Control address, days off and
+WES database server and user from **Locations**: the new version drops them from its settings when
+it next saves them. FloorDesk no longer uses `data\picks-cache\` or `data\wes-db-credentials.json`;
+FloorPicks can reuse `picks-cache\<location id>.central.json` to skip its first backfill, after
+which both can be deleted.
 
 ## One skill copy for the app, Claude Code and Antigravity
 
@@ -576,8 +543,6 @@ The folder keeps the app's former name, as `package.json`'s `name` and the `appI
 | `data\vos-credentials.json` | VOS passwords per location, encrypted                                          |
 | `data\skill-suggestions.json` | Skill changes agents proposed (Skill → Ideas), with the analyses that ran into each |
 | `data\phone-devices.json` | Phones paired with the phone link, each with its key encrypted |
-| `data\wes-db-credentials.json` | WES database passwords per location, encrypted                              |
-| `data\picks-cache\`     | Cached Quicktron Picks snapshot per location (`<location id>.json`), Central Control hourly counts (`<location id>.central.json`) |
 | `skills\robot-log-diagnosis\` | Packaged app's writable skill copy (dev mode edits the repo's `skills\robot-log-diagnosis\` directly) |
 | `library\`              | Default location's copied / extracted dumps (configurable per location)            |
 | `libraries\<location>\` | Default library folder for additional locations (configurable per location)        |
@@ -627,9 +592,6 @@ src/main/        Electron main process
   translate.ts   one-shot report translation with the analysis' agent, cached per language
   updater.ts     the app's own updates, from this repository's GitHub releases (electron-updater)
   vos.ts         VOS client: login, pinned certificate, robot matching, Error History cache
-  picks.ts       Quicktron Picks: reads Central Control per location, snapshot cache
-  central.ts     Quicktron Central Control: completed orders per day/hour as Picks data
-  wesDb.ts       WES reports: the location's WES MySQL database, two fixed read-only queries
   ipc.ts         IPC handlers
 src/preload/     exposes window.api
 src/renderer/    React UI (pages/, components/, lib/)

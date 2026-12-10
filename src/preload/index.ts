@@ -65,15 +65,6 @@ const api: RlaApi = {
   checkTimeZones: (locationId, ips) => inv('timeZones:start', locationId, ips),
   stopTimeZoneCheck: (locationId) => inv('timeZones:stop', locationId),
 
-  picksGet: (locationId) => inv('picks:get', locationId),
-  picksTest: (server) => inv('picks:test', server),
-
-  wesDbStatus: (locationId) => inv('wesDb:status', locationId),
-  wesDbSetPassword: (locationId, password) => inv('wesDb:setPassword', locationId, password),
-  wesDbTest: (input) => inv('wesDb:test', input),
-  wesReport: (query) => inv('wesDb:report', query),
-  wesExport: (fileName, csv) => inv('wesDb:export', fileName, csv),
-
   getRobotTypes: () => inv('robotTypes:get'),
   saveRobotType: (t) => inv('robotTypes:save', t),
   deleteRobotType: (id) => inv('robotTypes:delete', id),

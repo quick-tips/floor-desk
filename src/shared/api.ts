@@ -9,8 +9,6 @@ import type {
   LibraryState,
   Location,
   NewAnalysisInput,
-  PicksResult,
-  PicksTestResult,
   ReportLanguage,
   ReportTranslations,
   RobotType,
@@ -38,12 +36,7 @@ import type {
   VosRobotLogRequest,
   VosRobotLogResult,
   VosStatus,
-  VosTestResult,
-  WesDbConnectionInput,
-  WesDbStatus,
-  WesDbTestResult,
-  WesReportQuery,
-  WesReportResult
+  VosTestResult
 } from "./types";
 import type { PhoneLinkStatus } from "./phone";
 import type { DumpMedia } from './media'
@@ -212,27 +205,6 @@ export interface RlaApi {
 
   /** Stops a running check: robots not asked yet are left out. */
   stopTimeZoneCheck(locationId: string): Promise<void>
-
-  // Quicktron Picks
-  picksGet(locationId?: string): Promise<PicksResult>
-
-  /** Checks a Central Control address for Quicktron Picks without saving it. */
-  picksTest(server: string): Promise<PicksTestResult>
-
-  // WES reports (the location's WES MySQL database)
-  wesDbStatus(locationId?: string): Promise<WesDbStatus>
-
-  /** Saves a location's database password encrypted; '' removes it. */
-  wesDbSetPassword(locationId: string, password: string): Promise<void>
-
-  /** Logs in with settings not saved yet and checks the tables the reports read. */
-  wesDbTest(input: WesDbConnectionInput): Promise<WesDbTestResult>
-
-  /** Runs a report over whole days (read-only); the same one asked again meanwhile shares the run. */
-  wesReport(query: WesReportQuery): Promise<WesReportResult>
-
-  /** Asks where to save (in Downloads first) and writes a report's CSV; null if cancelled. */
-  wesExport(fileName: string, csv: string): Promise<string | null>
 
   // robot types
   getRobotTypes(): Promise<RobotType[]>

@@ -15,7 +15,6 @@ import {
   type AgentKind,
   type AgentStatus,
   normalizeReportLanguage,
-  type PicksSeasonSetting,
   type Settings
 } from '../../../shared/types'
 import { AgentStatusLine } from '../components/AgentStatusLine'
@@ -97,7 +96,6 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
       vosAutoFetch: s.vosAutoFetch,
       vosHoursBefore: s.vosHoursBefore,
       vosRefreshSeconds: s.vosRefreshSeconds,
-      picksSeason: s.picksSeason,
       devTools: s.devTools
     }
     const r = await api.saveSettings(patch)
@@ -547,40 +545,6 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                       {refreshLabel(sec)}
                     </option>
                   ))}
-              </select>
-            </div>
-          </SettingsCard>
-
-          <SettingsCard
-            title="Quicktron Picks"
-            description="Each location's Central Control address is set in Locations."
-            action={
-              <Button
-                size="sm"
-                icon={<MapPin size={12} />}
-                onClick={() => go({ page: 'locations' })}
-              >
-                Manage locations
-              </Button>
-            }
-          >
-            <div className="flex flex-wrap items-center justify-between gap-4 p-4">
-              <div className="min-w-0 flex-1">
-                <div className="text-[13px] font-medium text-gray-900">
-                  Floor &amp; TV seasonal theme
-                </div>
-                <div className="mt-0.5 text-[11.5px] text-gray-500">
-                  Classic, Fall, or Christmas look for the Floor and Big TV screens.
-                </div>
-              </div>
-              <select
-                className={cx(inputBase, 'w-52 shrink-0')}
-                value={s.picksSeason}
-                onChange={(e) => set('picksSeason', e.target.value as PicksSeasonSetting)}
-              >
-                <option value="none">Classic (none)</option>
-                <option value="fall">Fall 🍂</option>
-                <option value="christmas">Christmas 🎄</option>
               </select>
             </div>
           </SettingsCard>

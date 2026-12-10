@@ -15,15 +15,11 @@ import {
   XCircle
 } from 'lucide-react'
 import {
-  DEFAULT_PICKS_DAYS_OFF,
   type Dump,
   type Location,
-  type PicksTestResult,
   type Settings,
   type VosStatus,
-  type VosTestResult,
-  type WesDbStatus,
-  type WesDbTestResult
+  type VosTestResult
 } from '../../../shared/types'
 import { Badge, Button, Empty, Field, SettingsCard } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
@@ -40,8 +36,6 @@ import {
 } from '../../../shared/timezone'
 import { utcOffsetLabel } from '../../../shared/vos'
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-
 /** IANA time zone names, suggested in the site time zone field. */
 const TIME_ZONES = Intl.supportedValuesOf('timeZone')
 /** This computer's time zone. */
@@ -56,10 +50,6 @@ function blankLocation(): Location {
     vosProtocol: 'https',
     vosUser: '',
     vosCertFingerprint: '',
-    centralServer: '',
-    wesDbServer: '',
-    wesDbUser: '',
-    picksDaysOff: [...DEFAULT_PICKS_DAYS_OFF],
     // Most sites are set up from where they are, so start from this computer's time zone. Change it
     // for a remote site; saved locations are never touched.
     timeZone: HERE && isTimeZone(HERE) ? HERE : '',
@@ -177,8 +167,8 @@ export default function LocationsPage({ locationId }: { locationId?: string }): 
           />
         ) : (
           <Empty icon={<MapPin size={30} strokeWidth={1.6} />} title="No locations">
-            Create a location for each warehouse or site with its own VOS server, Central Control,
-            library folder and agent notes.
+            Create a location for each warehouse or site with its own VOS server, library folder and
+            agent notes.
           </Empty>
         )}
       </section>
@@ -214,14 +204,6 @@ function LocationEditor({
   )
   const [vosTest, setVosTest] = useState<VosTestResult | null>(null)
   const [vosTesting, setVosTesting] = useState(false)
-  const [picksTest, setPicksTest] = useState<PicksTestResult | null>(null)
-  const [picksTesting, setPicksTesting] = useState(false)
-  const [wesPassword, setWesPassword] = useState('')
-  const [wesStatus, setWesStatus] = useState<WesDbStatus | null>(() =>
-    initial.id ? null : { configured: false, hasPassword: false }
-  )
-  const [wesTest, setWesTest] = useState<WesDbTestResult | null>(null)
-  const [wesTesting, setWesTesting] = useState(false)
 
   useEffect(() => {
     if (!loc.id) return
@@ -229,17 +211,13 @@ function LocationEditor({
     void api.vosStatus(loc.id).then((st) => {
       if (live) setVosStatus(st)
     })
-    void api.wesDbStatus(loc.id).then((st) => {
-      if (live) setWesStatus(st)
-    })
     return () => {
       live = false
     }
   }, [loc.id])
 
   const set = <K extends keyof Location>(k: K, v: Location[K]): void => setLoc({ ...loc, [k]: v })
-  const dirty =
-    JSON.stringify(loc) !== JSON.stringify(savedSnapshot) || !!vosPassword || !!wesPassword
+  const dirty = JSON.stringify(loc) !== JSON.stringify(savedSnapshot) || !!vosPassword
   const isActive = !!loc.id && settings.activeLocationId === loc.id
   const canDelete = !!loc.id && settings.locations.length > 1
 
@@ -282,15 +260,6 @@ function LocationEditor({
           setVosStatus(await api.vosStatus(saved.id))
         } catch (e) {
           note = `Saved, but not the VOS password: ${e instanceof Error ? e.message : String(e)}`
-        }
-      }
-      if (wesPassword) {
-        try {
-          await api.wesDbSetPassword(saved.id, wesPassword)
-          setWesPassword('')
-          setWesStatus(await api.wesDbStatus(saved.id))
-        } catch (e) {
-          note = `Saved, but not the database password: ${e instanceof Error ? e.message : String(e)}`
         }
       }
       setMsg(note)
@@ -606,224 +575,6 @@ function LocationEditor({
                 >
                   Trust this certificate and test again
                 </Button>
-              </div>
-            )}
-          </div>
-        </SettingsCard>
-
-        <SettingsCard
-          title="Quicktron Picks"
-          description="Live pick counts, open work, Floor screen and Big TV views for this location, counted from its Quicktron Central Control: completed orders by their delivery time."
-        >
-          <div className="space-y-3.5 p-4">
-            <Field
-              label="Central Control"
-              hint="The address you open Central Control at in the browser (e.g. http://10.0.2.253). Leave empty if this location has none."
-            >
-              <input
-                className={cx(inputCls, 'font-mono')}
-                placeholder="http://10.0.2.253"
-                value={loc.centralServer}
-                onChange={(e) => {
-                  set('centralServer', e.target.value)
-                  setPicksTest(null)
-                }}
-              />
-            </Field>
-            <Field
-              label="Days off"
-              group
-              hint="Days with little or no picking: left out of the averages and shown lighter in the charts."
-            >
-              <div className="flex flex-wrap gap-1.5">
-                {WEEKDAYS.map((name, d) => {
-                  const off = loc.picksDaysOff.includes(d)
-                  return (
-                    <button
-                      key={name}
-                      type="button"
-                      aria-pressed={off}
-                      onClick={() =>
-                        set(
-                          'picksDaysOff',
-                          off
-                            ? loc.picksDaysOff.filter((x) => x !== d)
-                            : [...loc.picksDaysOff, d].sort((a, b) => a - b)
-                        )
-                      }
-                      className={cx(
-                        'min-w-[44px] rounded-[6px] px-2 py-1 text-[12px] font-medium ring-1 transition-colors ring-inset',
-                        off
-                          ? 'bg-brand-500 text-white ring-brand-500'
-                          : 'bg-white text-gray-600 ring-black/10 hover:text-gray-900'
-                      )}
-                    >
-                      {name}
-                    </button>
-                  )
-                })}
-              </div>
-            </Field>
-            <div className="flex items-center gap-3">
-              <Button
-                size="sm"
-                disabled={picksTesting || !loc.centralServer.trim()}
-                icon={picksTesting ? <Loader2 size={13} className="animate-spin" /> : undefined}
-                onClick={async () => {
-                  setPicksTesting(true)
-                  setPicksTest(null)
-                  try {
-                    setPicksTest(await api.picksTest(loc.centralServer))
-                  } catch (e) {
-                    setPicksTest({
-                      ok: false,
-                      message: e instanceof Error ? e.message : String(e)
-                    })
-                  } finally {
-                    setPicksTesting(false)
-                  }
-                }}
-              >
-                Test connection
-              </Button>
-            </div>
-            {picksTest && (
-              <div
-                className={cx(
-                  'flex items-start gap-2 text-[13px]',
-                  picksTest.ok ? 'text-emerald-600' : 'text-red-600'
-                )}
-              >
-                {picksTest.ok ? (
-                  <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
-                ) : (
-                  <XCircle size={15} className="mt-0.5 shrink-0" />
-                )}
-                <span>
-                  {picksTest.message}
-                  {picksTest.ok && (
-                    <span className="text-gray-500"> Click Save to keep these settings.</span>
-                  )}
-                </span>
-              </div>
-            )}
-          </div>
-        </SettingsCard>
-
-        <SettingsCard
-          title="WES database (MySQL)"
-          description="Where the WES reports read picking orders, station entries and operator logins (the evo_wes_picking and evo_station schemas). Read-only: the reports only run fixed SELECT queries."
-        >
-          <div className="space-y-4 p-4">
-            <Field
-              label="Server"
-              hint="The MySQL server of this location's WES, as host:port (3306 when the port is left out). Leave empty if this location has none."
-            >
-              <input
-                className={cx(inputCls, 'font-mono')}
-                placeholder="10.0.2.253:3306"
-                value={loc.wesDbServer}
-                onChange={(e) => {
-                  set('wesDbServer', e.target.value)
-                  setWesTest(null)
-                }}
-              />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="User">
-                <input
-                  className={inputCls}
-                  value={loc.wesDbUser}
-                  onChange={(e) => {
-                    set('wesDbUser', e.target.value)
-                    setWesTest(null)
-                  }}
-                  autoComplete="off"
-                />
-              </Field>
-              <Field
-                label="Password"
-                hint={
-                  wesStatus?.hasPassword ? (
-                    <>
-                      A password is saved for this location (encrypted with{' '}
-                      {api.platform === 'darwin' ? 'your macOS Keychain' : 'your Windows login'}).{' '}
-                      <button
-                        type="button"
-                        className="font-medium text-brand-600 hover:underline"
-                        onClick={async () => {
-                          await api.wesDbSetPassword(loc.id, '')
-                          setWesStatus(await api.wesDbStatus(loc.id))
-                        }}
-                      >
-                        Forget it
-                      </button>
-                    </>
-                  ) : api.platform === 'darwin' ? (
-                    'Saved encrypted in your macOS Keychain when you click Save.'
-                  ) : (
-                    'Saved encrypted with your Windows login when you click Save.'
-                  )
-                }
-              >
-                <input
-                  className={inputCls}
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder={wesStatus?.hasPassword ? '•••••••• (saved)' : ''}
-                  value={wesPassword}
-                  onChange={(e) => {
-                    setWesPassword(e.target.value)
-                    setWesTest(null)
-                  }}
-                />
-              </Field>
-            </div>
-            <div className="flex items-center gap-3">
-              <Button
-                size="sm"
-                disabled={wesTesting || !loc.wesDbServer.trim()}
-                icon={wesTesting ? <Loader2 size={13} className="animate-spin" /> : undefined}
-                onClick={async () => {
-                  setWesTesting(true)
-                  setWesTest(null)
-                  try {
-                    setWesTest(
-                      await api.wesDbTest({
-                        locationId: loc.id,
-                        server: loc.wesDbServer,
-                        user: loc.wesDbUser,
-                        password: wesPassword
-                      })
-                    )
-                  } catch (e) {
-                    setWesTest({ ok: false, message: e instanceof Error ? e.message : String(e) })
-                  } finally {
-                    setWesTesting(false)
-                  }
-                }}
-              >
-                Test connection
-              </Button>
-            </div>
-            {wesTest && (
-              <div
-                className={cx(
-                  'flex items-start gap-2 text-[13px]',
-                  wesTest.ok ? 'text-emerald-600' : 'text-red-600'
-                )}
-              >
-                {wesTest.ok ? (
-                  <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
-                ) : (
-                  <XCircle size={15} className="mt-0.5 shrink-0" />
-                )}
-                <span>
-                  {wesTest.message}
-                  {wesTest.ok && dirty && (
-                    <span className="text-gray-500"> Click Save to keep these settings.</span>
-                  )}
-                </span>
               </div>
             )}
           </div>

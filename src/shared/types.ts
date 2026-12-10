@@ -13,14 +13,9 @@ export const AGENT_LABELS: Record<AgentKind, string> = {
   agy: 'Antigravity (agy)'
 }
 
-export type PicksSeasonSetting = 'none' | 'fall' | 'christmas'
-
-/** Weekdays with little or no picking unless a location says otherwise (0 = Sunday): Fri & Sat. */
-export const DEFAULT_PICKS_DAYS_OFF = [5, 6]
-
 /**
- * A site the robots and their logs come from. Each has its own VOS server, Quicktron Central
- * Control, library folder and notes for the agent; dumps and analyses belong to one.
+ * A site the robots and their logs come from. Each has its own VOS server, library folder and
+ * notes for the agent; dumps and analyses belong to one.
  */
 export interface Location {
   /** File-name safe: letters, digits and dashes. */
@@ -34,19 +29,6 @@ export interface Location {
   vosUser: string
   /** Fingerprint ("sha256/…") of a self-signed VOS server certificate the user chose to trust. */
   vosCertFingerprint: string
-  /**
-   * Quicktron Central Control URL, e.g. http://10.0.2.253, which Quicktron Picks reads. Empty =
-   * not used.
-   */
-  centralServer: string
-  /**
-   * The WES MySQL database (host or host:port, 3306 when left out) the WES reports read, e.g.
-   * 10.0.2.253:3306. Empty = not used. Its password is kept encrypted apart from the settings.
-   */
-  wesDbServer: string
-  wesDbUser: string
-  /** Weekdays with little or no picking (0 = Sunday … 6 = Saturday), left out of pick averages. */
-  picksDaysOff: number[]
   /**
    * The site's local time zone as an IANA name (e.g. America/New_York); empty = not set. Each
    * dump's robot clock is checked against it, and the agent is told when one doesn't match.
@@ -113,8 +95,6 @@ export interface Settings {
   vosHoursBefore: number
   /** How often the VOS errors page reloads while its window reaches the present, in seconds; 0 = never. */
   vosRefreshSeconds: number
-  /** Seasonal theme for the Floor & Big TV screens. */
-  picksSeason: PicksSeasonSetting
   /**
    * Allow Developer Tools (F12 / Ctrl+Shift+I). Defaults to on when running from source and off in
    * the installed app, which keeps its own settings.
@@ -874,133 +854,6 @@ export interface LibraryState {
   dumps: Dump[]
   hiddenCount: number
   scanning: boolean
-}
-
-// ---------------------------------------------------------------- Quicktron Picks
-
-export interface PicksWorkRow {
-  cat: string
-  orders: number
-  open_orders: number
-  waiting: number
-  working: number
-  complete: number
-  short: number
-  rollback: number
-}
-
-export interface PicksWork {
-  ok: boolean
-  rows: PicksWorkRow[]
-}
-
-/** Quicktron Picks numbers, counted from Central Control (see src/main/central.ts). */
-export interface PicksData {
-  today: string
-  now_hour: number
-  generated: string
-  generated_iso: string
-  reload_minutes: number
-  stale_minutes: number
-  avg_days: number
-  daily: [string, number][]
-  hourly: Record<string, number[]>
-  work?: PicksWork
-  /** The location's days off (0 = Sunday), added by the app; DEFAULT_PICKS_DAYS_OFF when missing. */
-  off_days?: number[]
-}
-
-export interface PicksResult {
-  configured: boolean
-  /** The Central Control address read, normalized. */
-  server: string
-  data: PicksData | null
-  fetchedAt: string | null
-  /** True when `data` came from the local cache because the live server could not be reached. */
-  cached: boolean
-  error?: string
-}
-
-export interface PicksTestResult {
-  ok: boolean
-  message: string
-}
-
-// ---------------------------------------------------------------- WES reports (MySQL)
-
-export interface WesDbStatus {
-  configured: boolean
-  hasPassword: boolean
-}
-
-export interface WesDbConnectionInput {
-  /** Location whose saved password to use when `password` is empty ('' for a new one). */
-  locationId: string
-  server: string
-  user: string
-  /** Empty = use the saved password. */
-  password: string
-}
-
-export interface WesDbTestResult {
-  ok: boolean
-  message: string
-}
-
-/** The WES reports: totals per day, and per station per day. */
-export type WesReportKind = 'daily' | 'stations'
-
-/** A WES report over whole days, `from` to `to` (YYYY-MM-DD, both included). */
-export interface WesReportQuery {
-  locationId?: string
-  kind: WesReportKind
-  from: string
-  to: string
-}
-
-/** One day of the daily report: picking orders done that day and pieces picked. */
-export interface WesDailyRow {
-  date: string
-  /** picking_order rows with done_date that day (order_cnt). */
-  orders: number
-  /** Sum of picking_order_fulfill_detail.quantity created that day (total_quantity). */
-  qty: number | null
-}
-
-/** One station on one day (the station report; the SQL column each comes from in brackets). */
-export interface WesStationRow {
-  date: string
-  station: string
-  /** Distinct DONE picking orders with a pick at the station that day (compelted_orders). */
-  orders: number
-  /** Order lines picked, a fraction for a line picked in part (completed_lines). */
-  lines: number
-  /** Pieces picked (completed_qty). */
-  qty: number
-  /** PICKING_ONLINE_G2P station entries (entry_times). */
-  entries: number | null
-  /** M5B_entry_times: as the script stands, every entry, so the same as `entries`. */
-  m5bEntries: number | null
-  /** Average seconds from an M5 robot's entry to its picking job's last update (m5_平均实操时间). */
-  m5AvgSec: number | null
-  /** Hours operators were logged in at the station, finished logins only (total_online_hour). */
-  onlineHours: number | null
-  /** lines ÷ entries (行命中率). */
-  lineHitRate: number | null
-  /** qty ÷ entries (件命中率). */
-  pieceHitRate: number | null
-}
-
-export type WesReport =
-  { kind: 'daily'; rows: WesDailyRow[] } | { kind: 'stations'; rows: WesStationRow[] }
-
-export type WesReportResult = WesReport & {
-  locationId: string
-  from: string
-  to: string
-  /** When the database answered, and how long the query took. */
-  ranAt: string
-  ms: number
 }
 
 // ---------------------------------------------------------------- Tools: robot time zones

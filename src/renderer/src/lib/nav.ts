@@ -4,8 +4,6 @@ import type { RobotType, VosRobot } from '../../../shared/types'
 export type Route =
   | { page: 'logs'; dumpId?: string }
   | { page: 'vos'; robot?: VosRobot; at?: string }
-  | { page: 'picks' }
-  | { page: 'wes' }
   | { page: 'analyses'; analysisId?: string }
   | { page: 'skill' }
   | { page: 'robots'; typeId?: string; prefill?: Partial<RobotType> }

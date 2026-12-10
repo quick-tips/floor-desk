@@ -6,10 +6,8 @@ import {
   type AgentKind,
   ALL_LOCATIONS,
   DEFAULT_PHONE_PORT,
-  DEFAULT_PICKS_DAYS_OFF,
   type Location,
   normalizeReportLanguage,
-  type PicksSeasonSetting,
   type Settings
 } from '../shared/types'
 import { setDevToolsEnabled } from './devtools'
@@ -73,27 +71,9 @@ function normalizeLocation(raw: Partial<Location>, fallbackId: string): Location
     vosProtocol: raw.vosProtocol === 'http' ? 'http' : 'https',
     vosUser: raw.vosUser ?? '',
     vosCertFingerprint: raw.vosCertFingerprint ?? '',
-    centralServer: raw.centralServer ?? '',
-    wesDbServer: raw.wesDbServer?.trim() ?? '',
-    wesDbUser: raw.wesDbUser?.trim() ?? '',
-    picksDaysOff: normalizeDaysOff(raw.picksDaysOff),
     timeZone: raw.timeZone?.trim() ?? '',
     notes: raw.notes ?? ''
   }
-}
-
-function normalizeDaysOff(raw: unknown): number[] {
-  if (!Array.isArray(raw)) return [...DEFAULT_PICKS_DAYS_OFF]
-  const days = raw.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6)
-  return [...new Set(days)].sort((a, b) => a - b)
-}
-
-/**
- * The Floor & TV theme. Anything else, such as 'server' (follow the Picks dashboard server, gone
- * since Picks reads only Central Control), is Classic.
- */
-function normalizeSeason(raw: unknown): PicksSeasonSetting {
-  return raw === 'fall' || raw === 'christmas' ? raw : 'none'
 }
 
 function defaults(): Settings {
@@ -122,7 +102,6 @@ function defaults(): Settings {
     vosAutoFetch: true,
     vosHoursBefore: 2,
     vosRefreshSeconds: 60,
-    picksSeason: 'none',
     devTools: is.dev,
     phoneLink: false,
     phonePort: DEFAULT_PHONE_PORT
@@ -204,7 +183,6 @@ export async function getSettings(): Promise<Settings> {
     vosAutoFetch: stored?.vosAutoFetch ?? base.vosAutoFetch,
     vosHoursBefore: stored?.vosHoursBefore ?? base.vosHoursBefore,
     vosRefreshSeconds: stored?.vosRefreshSeconds ?? base.vosRefreshSeconds,
-    picksSeason: normalizeSeason(stored?.picksSeason),
     devTools: typeof stored?.devTools === 'boolean' ? stored.devTools : base.devTools,
     phoneLink: stored?.phoneLink === true,
     phonePort: validPort(stored?.phonePort) ? stored.phonePort : base.phonePort
