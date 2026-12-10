@@ -448,6 +448,17 @@ phone ──(Wi-Fi or Tailscale, sealed requests)──> this app ──(VOS log
   it as free in the dump's `_media` folder and dates it when it was taken. A piece sent again (its
   answer lost) is written again harmlessly; an upload the phone stops sending for 30 minutes is
   dropped with what came of it (`src/main/media.ts`). `media.remove` moves one to the Recycle Bin.
+- **Photos & videos while the logs download:** for robot logs the phone has downloaded into the
+  library (Download & analyze), photos and videos can be sent before the download finishes:
+  `media.begin` with the download's `jobId` instead of a `dumpId`. Until the logs are a dump they
+  are kept in `phone-media\<job id>\` in the app data directory, and the phone's `jobs` lists them
+  (with thumbnails from `media.thumbs` and the `jobId`). As soon as the download is extracted into
+  the library they move into the new dump's `_media` folder, before its VOS errors are fetched and
+  the analysis starts, so the agent sees them; the job then carries the `dumpId`, and one still
+  being sent goes straight into the dump. If the logs don't reach the library (the download or the
+  extraction fails), they go into a `FloorPilot photos - <robot> <time>` folder in Downloads, which
+  the phone is told; so do any left from a download that the app was closed during, when it next
+  starts.
 - **Downloads on this computer:** FloorPilot's Logs tab shows what this computer is downloading or
   adding to its library, from the jobs list (`library.jobs`): robot logs from VOS, whether started
   here or from a phone, archives being extracted and folders being copied in, with how far each

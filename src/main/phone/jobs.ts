@@ -1,12 +1,14 @@
 // Robot logs downloaded for the phone: Download & analyze (the robot screen) and an event's logs
 // (the Errors tab), the same as the window's (robotLogs.ts), with every log module the robot
-// offers, and the question and message the window would give the agent.
+// offers, and the question and message the window would give the agent. Photos and videos the phone
+// sends for logs going into the library wait for their dump, staged under the job's id (media.ts).
 
 import { randomBytes } from 'crypto'
 import type { PhoneAnalyzeInput, PhoneJob, PhoneLogsInput } from '../../shared/phone'
 import { robotLogsAnalysis, TEMPLATES } from '../../shared/templates'
 import { type AutoAnalysis, normalizeReportLanguage } from '../../shared/types'
 import { msToWall, wallMsOf } from '../../shared/vos'
+import * as media from '../media'
 import { downloadRobotLogs } from '../robotLogs'
 import { getSettings } from '../settings'
 import { mainEvents, nowIso } from '../util'
@@ -20,8 +22,63 @@ function update(job: PhoneJob, patch: Partial<PhoneJob>): void {
   Object.assign(job, patch, { updatedAt: nowIso() })
 }
 
-export function listJobs(): PhoneJob[] {
-  return jobs.map((j) => ({ ...j }))
+/** The logs are still on their way into the library: photos sent for them are staged. */
+const staging = (j: PhoneJob): boolean =>
+  !!j.analyze && !j.dumpId && j.state !== 'error' && j.state !== 'started'
+
+/** The jobs, with the photos and videos staged for each until its logs are in the library. */
+export async function listJobs(): Promise<PhoneJob[]> {
+  return Promise.all(
+    jobs.map(async (j) => ({
+      ...j,
+      media: staging(j) ? (await media.listStaged(j.id)).map(media.phoneMedia) : []
+    }))
+  )
+}
+
+/**
+ * Where a photo or video sent for a job's logs goes: their dump once they are in the library, else
+ * staged until they are. Throws when they won't be in the library.
+ */
+export function uploadTarget(jobId: string): media.UploadTarget {
+  const job = jobs.find((j) => j.id === jobId)
+  if (!job) throw new Error('This download is no longer on the computer')
+  if (job.dumpId) return { dumpId: job.dumpId }
+  if (!job.analyze) {
+    throw new Error(
+      "These logs are saved into the Downloads folder, not the log library: photos and videos can't be added to them"
+    )
+  }
+  if (!staging(job)) {
+    throw new Error(`The logs didn't reach the log library${job.error ? `: ${job.error}` : ''}`)
+  }
+  return { staged: job.id }
+}
+
+/** The logs are in the library: the photos and videos sent meanwhile join their dump. */
+async function intoDump(job: PhoneJob, dumpId: string): Promise<void> {
+  update(job, { dumpId })
+  try {
+    await media.settleStaged(job.id, { dumpId })
+  } catch (e) {
+    update(job, {
+      error: `Photos and videos from the phone could not be moved into the log dump: ${e instanceof Error ? e.message : String(e)}`
+    })
+  }
+}
+
+/** The logs didn't reach the library: the photos and videos sent for them go into Downloads. */
+async function setMediaAside(job: PhoneJob): Promise<void> {
+  const dir = media.setAsideFolder(`${job.label} ${job.at.slice(0, 16).replace(':', '')}`)
+  try {
+    const moved = await media.settleStaged(job.id, { dir })
+    if (moved || media.stillSending(job.id)) update(job, { mediaFolder: dir })
+  } catch (e) {
+    update(job, {
+      error:
+        `${job.error ?? ''} Photos and videos from the phone are still in ${dir}: ${e instanceof Error ? e.message : String(e)}`.trim()
+    })
+  }
 }
 
 /** Download & analyze from the robot screen: the logs around a time this many minutes ago. */
@@ -108,17 +165,20 @@ export async function startLogs(input: PhoneLogsInput): Promise<PhoneJob> {
       const modules = mods.groups.flatMap((g) => g.items.map((i) => i.value))
       if (!modules.length) throw new Error('VOS lists no log modules for this robot')
       update(job, { state: 'downloading' })
-      const r = await downloadRobotLogs({
-        no: mods.no,
-        ip: input.ip,
-        locationId: input.locationId,
-        label: job.label,
-        at: time,
-        minutes,
-        modules,
-        key,
-        analyze: auto
-      })
+      const r = await downloadRobotLogs(
+        {
+          no: mods.no,
+          ip: input.ip,
+          locationId: input.locationId,
+          label: job.label,
+          at: time,
+          minutes,
+          modules,
+          key,
+          analyze: auto
+        },
+        { onDump: (dumpId) => intoDump(job, dumpId) }
+      )
       if (!auto) update(job, { state: 'saved', file: r.file })
       else if (r.analysisId) update(job, { state: 'started', analysisId: r.analysisId })
       else update(job, { state: 'error', error: r.analyzeError ?? 'No analysis was started' })
@@ -128,7 +188,8 @@ export async function startLogs(input: PhoneLogsInput): Promise<PhoneJob> {
       mainEvents.off('vos:download', onDownload)
       mainEvents.off('vos:robotLogs', onStage)
     }
+    if (job.analyze && !job.dumpId) await setMediaAside(job)
   })()
 
-  return { ...job }
+  return { ...job, media: [] }
 }

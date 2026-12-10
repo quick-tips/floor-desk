@@ -1,16 +1,18 @@
 // Photos and videos attached to log dumps (src/shared/media.ts): listing them, adding them from this
-// computer, uploads from FloorPilot in pieces (the phone link), thumbnails, and the rla-media:
-// protocol the window shows them through.
+// computer, uploads from FloorPilot in pieces (the phone link), also for logs still downloading
+// (staged until their dump is in the library), thumbnails, and the rla-media: protocol the window
+// shows them through.
 //
 // They are files in the dump's _media folder, so they stay with the dump: Export 7z takes them
 // along, deleting the dump from the library deletes them, and the agent can open the photos.
 
-import { nativeImage, type NativeImage, protocol, shell } from 'electron'
+import { app, nativeImage, type NativeImage, protocol, shell } from 'electron'
 import { randomBytes } from 'crypto'
 import { constants as fsConstants, createReadStream, promises as fsp } from 'fs'
 import { basename, extname, join } from 'path'
 import { Readable } from 'stream'
 import { DUMP_MEDIA_DIR, type DumpMedia, mediaKind } from '../shared/media'
+import type { PhoneMedia } from '../shared/phone'
 import type { Dump } from '../shared/types'
 import { utcOffsetLabel } from '../shared/vos'
 import { getDump, recountMedia } from './library'
@@ -47,7 +49,11 @@ function cleanName(raw: string): string {
 
 /** The full path of one of a dump's photos or videos; throws when there is no such file. */
 async function mediaFile(dumpId: string, name: string): Promise<string> {
-  const dir = dirOf(await dumpOf(dumpId))
+  return fileIn(dirOf(await dumpOf(dumpId)), name)
+}
+
+/** The full path of a photo or video in `dir`; throws when there is no such file. */
+async function fileIn(dir: string, name: string): Promise<string> {
   const file = join(dir, name)
   if (
     !name ||
@@ -81,24 +87,56 @@ export async function listMedia(dumpId: string): Promise<DumpMedia[]> {
   return listIn(dirOf(await dumpOf(dumpId)))
 }
 
+/** What the phone is told of a photo or video: where it is on this computer stays here. */
+export const phoneMedia = ({ name, kind, size, takenAt }: DumpMedia): PhoneMedia => ({
+  name,
+  kind,
+  size,
+  takenAt
+})
+
 let placing: Promise<unknown> = Promise.resolve()
+
+/** Runs `fn` after the files being put somewhere before it, so two never take the same name. */
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const run = placing.then(fn)
+  placing = run.catch(() => undefined)
+  return run
+}
+
+/** `name`, or name-2, name-3… when that is taken in `dir` (made if missing). Run inside `serial`. */
+async function freeName(dir: string, name: string): Promise<string> {
+  await fsp.mkdir(dir, { recursive: true })
+  const ext = extname(name)
+  const base = name.slice(0, name.length - ext.length)
+  let free = name
+  for (let i = 2; await exists(join(dir, free)); i++) free = `${base}-${i}${ext}`
+  return free
+}
 
 /**
  * Puts a file into `dir` as `name`, or name-2, name-3… when that is taken. One at a time, so two
  * files never take the same name. Resolves with the name it got.
  */
 function place(dir: string, name: string, put: (to: string) => Promise<void>): Promise<string> {
-  const run = placing.then(async () => {
-    await fsp.mkdir(dir, { recursive: true })
-    const ext = extname(name)
-    const base = name.slice(0, name.length - ext.length)
-    let free = name
-    for (let i = 2; await exists(join(dir, free)); i++) free = `${base}-${i}${ext}`
+  return serial(async () => {
+    const free = await freeName(dir, name)
     await put(join(dir, free))
     return free
   })
-  placing = run.catch(() => undefined)
-  return run
+}
+
+/** Moves a file, to another drive too (copied, then removed), keeping its modified time. */
+async function moveFile(from: string, to: string): Promise<void> {
+  try {
+    await fsp.rename(from, to)
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e
+    const st = await fsp.stat(from)
+    await fsp.copyFile(from, to, fsConstants.COPYFILE_EXCL)
+    await fsp.utimes(to, st.atime, st.mtime)
+    await fsp.rm(from, { force: true })
+  }
 }
 
 async function changed(dumpId: string): Promise<void> {
@@ -174,12 +212,15 @@ const UPLOAD_IDLE_MS = 30 * 60e3
 const FINISHED_MS = 10 * 60e3
 const PART_PREFIX = '.upload-'
 
+/** Where an upload goes: a dump, or the photos staged under a key for logs still on their way. */
+export type UploadTarget = { dumpId: string } | { staged: string }
+
 interface Upload {
   id: string
   device: string
-  dumpId: string
+  to: UploadTarget
   dir: string
-  /** The file it comes into: hidden in the media folder until it is complete. */
+  /** The file it comes into: hidden in the media (or staging) folder until it is complete. */
   part: string
   name: string
   size: number
@@ -202,9 +243,14 @@ async function dropStaleParts(dir: string): Promise<void> {
 
 export async function beginUpload(
   device: string,
-  p: { dumpId: string; name: string; size: number; takenAt?: number }
+  to: UploadTarget,
+  p: { name: string; size: number; takenAt?: number }
 ): Promise<{ uploadId: string; chunk: number }> {
-  const dir = dirOf(await dumpOf(p.dumpId))
+  let dir: string
+  if ('staged' in to) {
+    staging.add(to.staged)
+    dir = stagedDir(to.staged)
+  } else dir = dirOf(await dumpOf(to.dumpId))
   const name = cleanName(p.name)
   if (!mediaKind(name)) throw new Error('Only photos and videos can be added to a log dump')
   const id = randomBytes(8).toString('hex')
@@ -219,7 +265,7 @@ export async function beginUpload(
   uploads.set(id, {
     id,
     device,
-    dumpId: p.dumpId,
+    to,
     dir,
     part,
     name,
@@ -265,7 +311,10 @@ export async function uploadChunk(
   return { received: u.received }
 }
 
-/** Ends a complete upload: the file joins the dump's photos and videos, dated when it was taken. */
+/**
+ * Ends a complete upload: the file joins the dump's photos and videos, dated when it was taken; one
+ * for logs still on their way stays staged until they are in the library (see settleStaged).
+ */
 export async function finishUpload(device: string, id: string): Promise<DumpMedia> {
   const done = finished.get(id)
   if (done && done.device === device) return done.media
@@ -274,21 +323,27 @@ export async function finishUpload(device: string, id: string): Promise<DumpMedi
     throw new Error(`Only ${u.received} of ${u.size} bytes came: send the file again`)
   }
   uploads.delete(id)
-  const name = await place(u.dir, u.name, async (to) => {
-    await fsp.rename(u.part, to)
-    if (u.takenAt) await fsp.utimes(to, new Date(), new Date(u.takenAt))
+  const { media, dumpId } = await serial(async () => {
+    // where staged photos go is settled inside `serial`, so none is left behind in the staging folder
+    const to = 'staged' in u.to ? settled.get(u.to.staged) : u.to
+    const dir = to ? await targetDir(to) : u.dir
+    const name = await freeName(dir, u.name)
+    const path = join(dir, name)
+    await moveFile(u.part, path)
+    if (u.takenAt) await fsp.utimes(path, new Date(), new Date(u.takenAt))
+    const st = await fsp.stat(path)
+    const media: DumpMedia = {
+      name,
+      kind: mediaKind(name)!,
+      size: st.size,
+      takenAt: st.mtime.toISOString(),
+      path
+    }
+    return { media, dumpId: to && 'dumpId' in to ? to.dumpId : undefined }
   })
-  const path = join(u.dir, name)
-  const st = await fsp.stat(path)
-  const media: DumpMedia = {
-    name,
-    kind: mediaKind(name)!,
-    size: st.size,
-    takenAt: st.mtime.toISOString(),
-    path
-  }
+  if ('staged' in u.to) await dropStagedDir(u.to.staged)
   finished.set(id, { device, media, at: Date.now() })
-  await changed(u.dumpId)
+  if (dumpId) await changed(dumpId)
   return media
 }
 
@@ -297,11 +352,108 @@ export async function cancelUpload(device: string, id: string): Promise<void> {
   if (!u || u.device !== device) return
   uploads.delete(id)
   await fsp.rm(u.part, { force: true }).catch(() => undefined)
+  if ('staged' in u.to) await dropStagedDir(u.to.staged)
 }
 
 /** Drops a phone's unfinished uploads (it was forgotten). */
 export function dropUploads(device: string): void {
   for (const u of [...uploads.values()]) if (u.device === device) void cancelUpload(device, u.id)
+}
+
+// ---------------------------------------------------------------- photos for logs on their way
+
+/**
+ * Photos and videos a phone sends for robot logs still downloading (phone/jobs.ts), staged here by
+ * the download's key until the logs are in the library, then moved into their dump's media folder
+ * before the analysis starts, so the agent sees them.
+ */
+const stagingRoot = (): string => join(app.getPath('userData'), 'phone-media')
+const stagedDir = (key: string): string => join(stagingRoot(), key)
+
+/** Where photos staged under a key go once their logs are settled: their dump, or a folder. */
+export type StagedTarget = { dumpId: string } | { dir: string }
+
+/** Keys staged under since the app started. */
+const staging = new Set<string>()
+const settled = new Map<string, StagedTarget>()
+
+async function targetDir(to: StagedTarget): Promise<string> {
+  return 'dumpId' in to ? dirOf(await dumpOf(to.dumpId)) : to.dir
+}
+
+/** The staging folder, once nothing is in it or coming into it. */
+async function dropStagedDir(key: string): Promise<void> {
+  await fsp.rmdir(stagedDir(key)).catch(() => undefined)
+}
+
+/** The photos and videos staged under `key`, oldest first; [] once they went where they belong. */
+export function listStaged(key: string): Promise<DumpMedia[]> {
+  return listIn(stagedDir(key))
+}
+
+/** Some of `key`'s staged photos and videos are still being sent. */
+export function stillSending(key: string): boolean {
+  return [...uploads.values()].some((u) => 'staged' in u.to && u.to.staged === key)
+}
+
+/**
+ * Moves the photos and videos staged under `key` to `to`: the dump their logs became, or a folder
+ * when the logs didn't reach the library. Those still being sent follow when they are complete.
+ * Resolves with how many moved.
+ */
+export async function settleStaged(key: string, to: StagedTarget): Promise<number> {
+  const moved = await serial(async () => {
+    settled.set(key, to)
+    const items = await listStaged(key)
+    if (!items.length) return 0
+    const dir = await targetDir(to)
+    for (const m of items) await moveFile(m.path, join(dir, await freeName(dir, m.name)))
+    return items.length
+  })
+  await dropStagedDir(key)
+  if (moved && 'dumpId' in to) await changed(to.dumpId)
+  return moved
+}
+
+/** Thumbnails of photos and videos staged under `key`, as thumbsForPhone. */
+export function stagedThumbsForPhone(
+  key: string,
+  names: string[]
+): Promise<Record<string, string | null>> {
+  return thumbsIn(stagedDir(key), names)
+}
+
+/**
+ * A folder in Downloads for photos and videos whose logs never reached the library, named after
+ * them ("FloorPilot photos - RC123 2026-12-09 1412").
+ */
+export function setAsideFolder(about: string): string {
+  const name = `FloorPilot photos - ${about}`
+    // eslint-disable-next-line no-control-regex
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
+    .trim()
+    .replace(/[. ]+$/, '')
+  return join(app.getPath('downloads'), name)
+}
+
+/**
+ * Photos and videos staged before the app last started, for downloads that ended with it: moved into
+ * a folder in Downloads. Their unfinished uploads are dropped.
+ */
+export async function rescueStaged(): Promise<void> {
+  for (const key of await fsp.readdir(stagingRoot()).catch(() => [] as string[])) {
+    if (staging.has(key)) continue
+    const dir = stagedDir(key)
+    for (const n of await fsp.readdir(dir).catch(() => [] as string[])) {
+      if (n.startsWith(PART_PREFIX))
+        await fsp.rm(join(dir, n), { force: true }).catch(() => undefined)
+    }
+    const items = await listStaged(key)
+    if (items.length) {
+      const day = items[0].takenAt.slice(0, 10)
+      await settleStaged(key, { dir: setAsideFolder(`${day} ${key}`) })
+    } else await dropStagedDir(key)
+  }
 }
 
 setInterval(() => {
@@ -369,9 +521,14 @@ export async function thumbsForPhone(
   dumpId: string,
   names: string[]
 ): Promise<Record<string, string | null>> {
+  const dump = await getDump(dumpId)
+  return dump ? thumbsIn(dirOf(dump), names) : Object.fromEntries(names.map((n) => [n, null]))
+}
+
+async function thumbsIn(dir: string, names: string[]): Promise<Record<string, string | null>> {
   const out: Record<string, string | null> = {}
   for (const name of names) {
-    const file = await mediaFile(dumpId, name).catch(() => null)
+    const file = await fileIn(dir, name).catch(() => null)
     const jpeg = file ? await thumbnail(file).catch(() => null) : null
     out[name] = jpeg ? jpeg.toString('base64') : null
   }

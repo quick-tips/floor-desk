@@ -28,8 +28,14 @@ const STAGE_TEXT: Record<RobotLogStage, string> = {
  *
  * The whole run is a job, so the Log dumps page shows how far it is (VOS collecting, bytes, the
  * stages after) whether or not the window that asked for it is still open.
+ *
+ * `onDump` runs once the logs are a dump in the library, before the analysis starts (the phone
+ * moves the photos and videos taken meanwhile into it); what it throws stops nothing.
  */
-export async function downloadRobotLogs(req: VosRobotLogRequest): Promise<VosRobotLogResult> {
+export async function downloadRobotLogs(
+  req: VosRobotLogRequest,
+  { onDump }: { onDump?: (dumpId: string) => Promise<void> } = {}
+): Promise<VosRobotLogResult> {
   const settings = await getSettings()
   const loc = resolveLocation(settings, req.locationId)
   const out: { result?: VosRobotLogResult; failure?: unknown } = {}
@@ -47,7 +53,7 @@ export async function downloadRobotLogs(req: VosRobotLogRequest): Promise<VosRob
       setJobStep(job, 'VOS is collecting the logs from the robot…')
       const saved = await vos.downloadRobotLogs({ ...req, locationId: loc.id })
       job.outputPath = saved.file
-      out.result = req.analyze ? await analyze(req, req.analyze, loc.id, saved, job) : saved
+      out.result = req.analyze ? await analyze(req, req.analyze, loc.id, saved, job, onDump) : saved
     } catch (e) {
       out.failure = e
       throw e
@@ -65,7 +71,8 @@ async function analyze(
   auto: AutoAnalysis,
   locationId: string,
   saved: VosDownload,
-  job: Job
+  job: Job,
+  onDump?: (dumpId: string) => Promise<void>
 ): Promise<VosRobotLogResult> {
   const stage = (s: RobotLogStage): void => {
     setJobStep(job, STAGE_TEXT[s])
@@ -83,6 +90,8 @@ async function analyze(
         'The download holds no log dump the library recognizes (no params-v9.json or module folders)'
       )
     }
+    // its own problems are its to tell: the analysis starts anyway
+    await onDump?.(dump.id).catch(() => undefined)
     stage('analyzing')
     // as for any new dump: its VOS errors around the collection go into the agent's instructions
     if ((await getSettings()).vosAutoFetch) await vos.fetchDumpErrors(dump.id)

@@ -4,12 +4,10 @@
 import { app } from 'electron'
 import { hostname } from 'os'
 import { z } from 'zod'
-import type { DumpMedia } from '../../shared/media'
 import type {
   PhoneAnalysisSummary,
   PhoneDump,
   PhoneLibraryJob,
-  PhoneMedia,
   PhoneMethod,
   PhoneResult
 } from '../../shared/phone'
@@ -27,7 +25,7 @@ import { effectiveTypeId, getRobotTypes } from '../robotTypes'
 import { getSettings } from '../settings'
 import * as vos from '../vos'
 import { cameraFrame, closeCamera, listCameras, openCamera, showCamera } from './camera'
-import { listJobs, startAnalyze, startLogs } from './jobs'
+import { listJobs, startAnalyze, startLogs, uploadTarget } from './jobs'
 import * as robots from './robotLink'
 
 const sid = z.string().min(1).max(40)
@@ -35,6 +33,7 @@ const locationId = z.string().min(1).max(80)
 const ip = z.string().min(7).max(45)
 const cid = z.string().min(1).max(40)
 const dumpId = z.string().regex(/^[0-9a-f]{12}$/)
+const jobId = z.string().regex(/^[0-9a-f]{12}$/)
 const mediaName = z.string().min(1).max(200)
 const uploadId = z.string().regex(/^[0-9a-f]{16}$/)
 const camera = z.object({
@@ -122,18 +121,27 @@ const schemas = {
     sort: z.enum(['collected', 'added']).optional()
   }),
   dump: z.object({ id: dumpId }),
-  'media.thumbs': z.object({ dumpId, names: z.array(mediaName).max(12) }),
+  'media.thumbs': z
+    .object({
+      dumpId: dumpId.optional(),
+      jobId: jobId.optional(),
+      names: z.array(mediaName).max(12)
+    })
+    .refine((p) => !p.dumpId !== !p.jobId, 'Give a dumpId or a jobId'),
   'media.view': z.object({ dumpId, name: mediaName }),
-  'media.begin': z.object({
-    dumpId,
-    name: mediaName,
-    size: z
-      .number()
-      .int()
-      .min(1)
-      .max(4 * 1024 ** 3),
-    takenAt: z.number().int().min(0).optional()
-  }),
+  'media.begin': z
+    .object({
+      dumpId: dumpId.optional(),
+      jobId: jobId.optional(),
+      name: mediaName,
+      size: z
+        .number()
+        .int()
+        .min(1)
+        .max(4 * 1024 ** 3),
+      takenAt: z.number().int().min(0).optional()
+    })
+    .refine((p) => !p.dumpId !== !p.jobId, 'Give a dumpId or a jobId'),
   'media.chunk': z.object({
     uploadId,
     offset: z.number().int().min(0),
@@ -201,14 +209,6 @@ function libraryJobs(): PhoneLibraryJob[] {
       detail
     }))
 }
-
-/** Where it is on this computer stays here. */
-const phoneMedia = ({ name, kind, size, takenAt }: DumpMedia): PhoneMedia => ({
-  name,
-  kind,
-  size,
-  takenAt
-})
 
 type Handlers = {
   [M in PhoneMethod]: (p: z.infer<(typeof schemas)[M]>, device: string) => Promise<PhoneResult<M>>
@@ -286,15 +286,20 @@ const handlers: Handlers = {
     ])
     return {
       dump: phoneDump(d, types, analyses),
-      media: items.map(phoneMedia),
+      media: items.map(media.phoneMedia),
       analyses: analyses.filter((a) => a.dumpId === d.id).map(summaryOf)
     }
   },
-  'media.thumbs': async (p) => media.thumbsForPhone(p.dumpId, p.names),
+  'media.thumbs': async (p) =>
+    p.jobId
+      ? media.stagedThumbsForPhone(p.jobId, p.names)
+      : media.thumbsForPhone(p.dumpId!, p.names),
   'media.view': async (p) => media.viewForPhone(p.dumpId, p.name),
-  'media.begin': async (p, device) => media.beginUpload(device, p),
+  'media.begin': async ({ dumpId, jobId, ...file }, device) =>
+    media.beginUpload(device, jobId ? uploadTarget(jobId) : { dumpId: dumpId! }, file),
   'media.chunk': async (p, device) => media.uploadChunk(device, p.uploadId, p.offset, p.data),
-  'media.finish': async (p, device) => phoneMedia(await media.finishUpload(device, p.uploadId)),
+  'media.finish': async (p, device) =>
+    media.phoneMedia(await media.finishUpload(device, p.uploadId)),
   'media.cancel': async (p, device) => {
     await media.cancelUpload(device, p.uploadId)
     return null

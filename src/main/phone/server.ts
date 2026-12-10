@@ -17,7 +17,7 @@ import { createPending, keyOf, listDevices, markSeen, removeDevice } from './dev
 import { open, seal } from './envelope'
 import { dispatch } from './methods'
 import { closeAllCameras } from './camera'
-import { dropUploads } from '../media'
+import { dropUploads, rescueStaged } from '../media'
 import { closeAll } from './robotLink'
 
 /** Requests are small, except media.chunk: a piece of a photo or video, about 0.93 MB sealed. */
@@ -240,4 +240,6 @@ export async function forgetPhone(id: string): Promise<void> {
 export function initPhoneLink(): void {
   mainEvents.on('settings:changed', () => void applyPhoneLink())
   void applyPhoneLink()
+  // photos sent for downloads that ended when the app did: into Downloads
+  void rescueStaged().catch(() => undefined)
 }
