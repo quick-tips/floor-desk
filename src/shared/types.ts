@@ -747,7 +747,7 @@ export const REPORT_LANGUAGES: ReportLanguage[] = [
 ]
 
 /** A file-name safe code for a language typed in by hand. */
-export function customLanguageCode(name: string): string {
+function customLanguageCode(name: string): string {
   const slug = name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')

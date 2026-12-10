@@ -35,7 +35,7 @@ export function nextVersion(v: string): string {
 }
 
 /** Compares the numbers in two versions in order (1.10 > 1.9; a missing number counts as 0). */
-export function compareVersions(a: string, b: string): number {
+function compareVersions(a: string, b: string): number {
   const x = (a.match(/\d+/g) ?? []).map(Number)
   const y = (b.match(/\d+/g) ?? []).map(Number)
   for (let i = 0; i < Math.max(x.length, y.length); i++) {

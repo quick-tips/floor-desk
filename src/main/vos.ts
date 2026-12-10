@@ -888,7 +888,7 @@ export const AGENT_PORT = '8080'
  * GET a path of a robot's port 8080 through VOS's proxy (/proxy/agvproxy<path>?ip=<robot>&port=8080):
  * the robot's own answer, not VOS's {success, data}.
  */
-export async function robotGet(
+async function robotGet(
   locationId: string,
   ip: string,
   path: string,

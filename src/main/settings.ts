@@ -15,7 +15,7 @@ import { broadcast, paths, readJson, slugify, writeJson } from './util'
 
 export const DEFAULT_LOCATION_ID = 'default'
 
-export const DEFAULT_ALLOWED_TOOLS = [
+const DEFAULT_ALLOWED_TOOLS = [
   'Skill',
   'Read',
   'Glob',
@@ -29,7 +29,7 @@ export const DEFAULT_ALLOWED_TOOLS = [
 ]
 
 /** agy runs: shell commands are allowed (the skill runs Python scripts). */
-export const DEFAULT_AGY_ALLOW = [agyRule.command()]
+const DEFAULT_AGY_ALLOW = [agyRule.command()]
 /** agy runs: no web access, like Claude Code without WebFetch in the allowed tools. */
 export const DEFAULT_AGY_DENY = agyRule.web()
 
@@ -38,7 +38,7 @@ const file = (): string => join(paths.data, 'settings.json')
 let cache: Settings | null = null
 
 /** Default library folder for a location id (kept separate from the default library folder). */
-export function defaultLocationLibraryDir(id: string): string {
+function defaultLocationLibraryDir(id: string): string {
   return id === DEFAULT_LOCATION_ID ? paths.defaultLibrary : join(paths.locationLibraries, id)
 }
 

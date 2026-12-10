@@ -2,7 +2,7 @@ import { isAgyOrchestrator } from "@dawnlit/agent-harness/models";
 import type { AgentModel } from "../../../shared/types";
 
 /** The levels `--effort` takes, lowest first: what is offered before an agent has listed its models. */
-export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
+const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 
 /**
  * Claude Code's models as a picker offers them. Its `default` row is the model it picks itself, which
@@ -31,7 +31,7 @@ export const effortRequired = (models: AgentModel[], modelId: string): boolean =
  * picker's models. agy's Orchestrator is a group of its own: it plans with one model and hands
  * the plan to another.
  */
-export function providerOf(id: string): string {
+function providerOf(id: string): string {
   if (isAgyOrchestrator(id)) return 'Orchestrator'
   if (/^gemini/i.test(id)) return 'Gemini'
   if (/^(claude|opus|sonnet|haiku|fable)/i.test(id)) return 'Claude'

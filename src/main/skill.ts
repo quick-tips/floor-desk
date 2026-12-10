@@ -27,10 +27,10 @@ import { broadcast, exists, paths, readJson, safeJoin, writeJson } from './util'
 const MAX_EDIT_BYTES = 5 * 1024 * 1024
 const SKIP_DIRS = new Set(['__pycache__', '.git', 'node_modules', '.venv'])
 
-export const claudeSkillsDir = (): string => join(homedir(), '.claude', 'skills')
+const claudeSkillsDir = (): string => join(homedir(), '.claude', 'skills')
 
 /** Bundled skill committed with the app: repo root in dev, extraResources when packaged. */
-export const bundledSkillDir = (): string =>
+const bundledSkillDir = (): string =>
   app.isPackaged
     ? join(process.resourcesPath, 'skills', SKILL_ID)
     : join(app.getAppPath(), 'skills', SKILL_ID)
@@ -41,8 +41,7 @@ export const bundledSkillDir = (): string =>
  * - When packaged: a writable copy in `<userData>/skills/robot-log-diagnosis`, seeded (and kept
  *   up to date while unmodified) from the bundled `extraResources` copy.
  */
-export const skillDir = (): string =>
-  app.isPackaged ? join(paths.skills, SKILL_ID) : bundledSkillDir()
+const skillDir = (): string => (app.isPackaged ? join(paths.skills, SKILL_ID) : bundledSkillDir())
 
 const legacySkillDir = (): string => join(paths.skills, LEGACY_SKILL_ID)
 const syncFile = (): string => join(paths.data, 'skill-sync.json')
@@ -142,7 +141,7 @@ export async function getSkill(): Promise<SkillInfo | null> {
   }
 }
 
-export async function skillExists(): Promise<boolean> {
+async function skillExists(): Promise<boolean> {
   return exists(join(skillDir(), 'SKILL.md'))
 }
 
@@ -407,7 +406,7 @@ export async function installSkillInto(target: string): Promise<SkillVersion | n
 
 // ---------------------------------------------------------------- scripts
 
-export const SCRIPT_RE = /(?:^|\/)scripts\/.+\.py$/
+const SCRIPT_RE = /(?:^|\/)scripts\/.+\.py$/
 const MAX_OUTPUT = 2 * 1024 * 1024
 const RUN_TIMEOUT_MS = 10 * 60e3
 

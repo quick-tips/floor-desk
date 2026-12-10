@@ -63,7 +63,7 @@ export function ptsTimeZone(params: unknown): string | undefined {
 }
 
 /** The offset the robot logs in: read from its log lines, else from its time zone setting. */
-export function robotOffsetMin(dump: Pick<Dump, 'utcOffsetMin' | 'robot'>): number | undefined {
+function robotOffsetMin(dump: Pick<Dump, 'utcOffsetMin' | 'robot'>): number | undefined {
   return dump.utcOffsetMin ?? parseUtcOffset(dump.robot.timeZone)
 }
 
@@ -97,7 +97,7 @@ export function siteClocks(dumps: Dump[]): SiteClocks {
 }
 
 /** Robots (one entry each) by the offset they log in; robots without one are left out. */
-export function groupClocks(robots: { name: string; offsetMin?: number }[]): SiteClocks {
+function groupClocks(robots: { name: string; offsetMin?: number }[]): SiteClocks {
   const by = new Map<number, string[]>()
   for (const r of robots) {
     if (r.offsetMin === undefined) continue
@@ -148,7 +148,7 @@ export function clockCheck(
 }
 
 /** The offset a robot in a time zone check logs in: what its clock showed, else its setting. */
-export function resultOffsetMin(r: RobotClockResult): number | undefined {
+function resultOffsetMin(r: RobotClockResult): number | undefined {
   return r.clockOffsetMin ?? parseUtcOffset(r.timeZone)
 }
 
@@ -176,7 +176,7 @@ export function resultCheck(
  * A robot's offset against the site's local time at instant `at`: the location's time zone then,
  * else the offset most of the site's robots log in.
  */
-export function compareClock(
+function compareClock(
   robotMin: number | undefined,
   at: number,
   location: Pick<Location, 'timeZone'> | undefined,

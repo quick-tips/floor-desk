@@ -79,7 +79,7 @@ const mcpConfigFile = (id: string): string => join(dirOf(id), 'mcp.json')
 const agentOf = (m: AnalysisMeta): AgentKind => m.agent ?? 'claude'
 
 /** Where each agent CLI loads workspace skills from. */
-export const skillsDirFor = (workspace: string, agent: AgentKind): string =>
+const skillsDirFor = (workspace: string, agent: AgentKind): string =>
   agent === 'agy' ? join(workspace, '.agents', 'skills') : join(workspace, '.claude', 'skills')
 
 /** Event types worth keeping on disk (stream deltas and status pings are live-only). */
@@ -91,7 +91,7 @@ const TITLE_HINT_CHARS = 80
 const TITLE_MAX = 120
 
 /** report.md's first `# ` heading as plain text (links and code marks removed), or null. */
-export function reportHeading(report: string): string | null {
+function reportHeading(report: string): string | null {
   let fenced = false
   for (const line of report.split(/\r?\n/)) {
     if (/^ {0,3}(```|~~~)/.test(line)) fenced = !fenced
@@ -222,7 +222,7 @@ function record(id: string, evt: AnalysisEvent): void {
 
 // ---------------------------------------------------------------- system prompt
 
-export async function buildSystemPrompt(
+async function buildSystemPrompt(
   dump: Dump,
   type: RobotType | undefined,
   /** The installed skill snapshot, or null when there is no skill. */

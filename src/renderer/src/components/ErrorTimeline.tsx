@@ -9,7 +9,7 @@ import { cx } from '../lib/cls'
 
 export const COLOR_CLEARED = '#007aff'
 export const COLOR_ACTIVE = '#ff3b30'
-export const COLOR_DENSITY = '#aeaeb2'
+const COLOR_DENSITY = '#aeaeb2'
 const SURFACE = '#ffffff' // the page behind the chart: the 2px ring around marks
 
 const LABEL_W = 176

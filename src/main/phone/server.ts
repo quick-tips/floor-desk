@@ -138,7 +138,7 @@ function stop(): Promise<void> {
 let applying: Promise<void> = Promise.resolve()
 
 /** Starts, restarts or stops the phone link as Settings say (one change at a time). */
-export function applyPhoneLink(): Promise<void> {
+function applyPhoneLink(): Promise<void> {
   applying = applying.then(apply, apply)
   return applying
 }

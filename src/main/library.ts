@@ -452,7 +452,7 @@ async function readHead(file: string, bytes: number): Promise<string> {
 }
 
 /** The photos and videos in a dump's media folder (0 without one). */
-export async function countMedia(dumpPath: string): Promise<number> {
+async function countMedia(dumpPath: string): Promise<number> {
   const entries = await fsp
     .readdir(join(dumpPath, DUMP_MEDIA_DIR), { withFileTypes: true })
     .catch(() => [])
@@ -665,7 +665,7 @@ async function uniqueDest(parent: string, name: string): Promise<string> {
 }
 
 /** The folder Settings → back up imported archives moves archives to. */
-export function archiveBackupDir(settings: Settings): string {
+function archiveBackupDir(settings: Settings): string {
   return settings.archiveBackupDir.trim() || paths.archiveBackups
 }
 
