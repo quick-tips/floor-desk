@@ -28,7 +28,6 @@ try:
 except Exception:
     pass
 
-SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UTC = dt.timezone.utc
 
 # --------------------------------------------------------------------------- dump

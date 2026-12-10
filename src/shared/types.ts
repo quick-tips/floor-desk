@@ -62,7 +62,7 @@ export interface Settings {
   /** The sites logs come from (at least one). Changed with the location calls, not saveSettings. */
   locations: Location[]
   /**
-   * The location whose dumps, analyses, VOS and Picks the app shows, or ALL_LOCATIONS to list every
+   * The location whose dumps, analyses and VOS the app shows, or ALL_LOCATIONS to list every
    * location's dumps and analyses.
    */
   activeLocationId: string
@@ -332,7 +332,6 @@ export interface VosErrors {
 }
 
 export interface VosStatus {
-  configured: boolean
   hasPassword: boolean
 }
 
@@ -468,7 +467,6 @@ export interface SkillInfo extends SkillVersion {
   name: string
   description: string
   path: string
-  fileCount: number
   warnings: string[]
 }
 

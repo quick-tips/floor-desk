@@ -478,10 +478,7 @@ export async function loginsForPhone(): Promise<PhoneVosLogin[]> {
 export async function getStatus(locationId?: string): Promise<VosStatus> {
   const s = await getSettings()
   const loc = resolveLocation(s, locationId)
-  return {
-    configured: !!connFromLocation(s, loc.id),
-    hasPassword: !!(await readPassword(loc.id))
-  }
+  return { hasPassword: !!(await readPassword(loc.id)) }
 }
 
 /** Server and user from the VOS app's own config, to pre-fill Settings (the password is not read). */

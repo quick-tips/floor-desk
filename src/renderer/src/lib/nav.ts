@@ -22,14 +22,12 @@ export interface AnalysisPrefill {
 }
 
 export interface Nav {
-  route: Route
   go: (r: Route) => void
   /** Open the "new analysis" dialog for a dump. */
   newAnalysis: (dumpId: string, prefill?: AnalysisPrefill) => void
 }
 
 export const NavCtx = createContext<Nav>({
-  route: { page: 'logs' },
   go: () => undefined,
   newAnalysis: () => undefined
 })

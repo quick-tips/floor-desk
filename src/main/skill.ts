@@ -131,7 +131,6 @@ export async function getSkill(): Promise<SkillInfo | null> {
   const st = await fsp.stat(dir).catch(() => null)
   if (!st?.isDirectory()) return null
   const header = await readSkillHeader(dir)
-  const files = await walk(dir)
   return {
     id: SKILL_ID,
     name: header?.name ?? SKILL_ID,
@@ -139,7 +138,6 @@ export async function getSkill(): Promise<SkillInfo | null> {
     version: header?.version ?? '',
     fingerprint: fingerprintOf(await dirHash(dir)),
     path: dir,
-    fileCount: files.filter((f) => !f.isDir).length,
     warnings: header ? header.warnings : ['Folder has no SKILL.md.']
   }
 }

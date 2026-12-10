@@ -25,7 +25,6 @@ import statistics
 
 from agvcommon import Dump, fmt_t, iter_window
 
-RX_MCU_RAW = re.compile(r"location raw data,ts:([\d.]+),conf:(\d+)")
 RX_MCU_CAL = re.compile(
     r"LocationCal_s.*?curPosGnd_x:([\d.-]+),y:([\d.-]+),head:([\d.-]+),wOmega:([\d.-]+),gOmega:([\d.-]+),set_omega:([\d.-]+),cur_vel:([\d.-]+),Conf_P:([\d.-]+)"
 )

@@ -74,11 +74,10 @@ function App(): React.JSX.Element {
 
   const nav = useMemo(
     () => ({
-      route,
       go: setRoute,
       newAnalysis: (dumpId: string, prefill?: AnalysisPrefill) => setNewFor({ dumpId, prefill })
     }),
-    [route]
+    []
   )
 
   const renderItem = (n: NavItem): React.JSX.Element => {

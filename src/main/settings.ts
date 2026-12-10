@@ -289,10 +289,6 @@ export async function deleteLocation(
   return { settings: next, fallbackId }
 }
 
-export function findLocation(s: Settings, locationId: string): Location | undefined {
-  return s.locations.find((l) => l.id === locationId)
-}
-
 /**
  * Resolves a concrete location: the given id when it exists, else the active location (when not
  * ALL_LOCATIONS), else the first configured location.

@@ -50,7 +50,6 @@ RX_VOS_CMD = re.compile(r"handle vos command:\{.*?'command_name': '([^']+)'")
 RX_DBG_ON = re.compile(
     r"set rcs register online:(True|False),traceback:\[<FrameSummary file [^,]+, line \d+ in (\w+)>"
 )
-RX_PID = re.compile(r"^[IWEDF]\d{8} \d\d:\d\d:\d\d(?:\.\d+)?\s+(\d+)\s+")
 RX_TCP_CONN = re.compile(r"\[_connect\] connecting to (\([^)]+\))")
 
 
