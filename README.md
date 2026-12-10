@@ -198,13 +198,18 @@ publish a release: the copies that update to it get the new token.
 
 **Publishing a release**:
 
-1. Raise `version` in `package.json` (`1.0.0` → `1.0.1`), commit, and push `master`.
-2. On GitHub: **Actions → Release → Run workflow** on `master` (or `gh workflow run release.yml`).
-   It builds on a Windows runner with `agent-harness`'s `main` from GitHub, which the app always
-   works with, checked out beside this repository as `file:../agent-harness` expects, and publishes
-   with the workflow's own token.
-   Or on your computer: `npm run release`, which builds with your `../agent-harness` and publishes
-   with `GH_TOKEN` if set, else the GitHub CLI's sign-in (`gh auth login`).
+- On GitHub: **Actions → Release → Run workflow** on `master`. Pick how to raise the version
+  (**patch** `1.0.0` → `1.0.1`, **minor** → `1.1.0`, **major** → `2.0.0`, or **keep** to release
+  `package.json`'s version as it is) and, if you like, write release notes. It raises `version`,
+  commits that to `master` as you (`Release v1.0.1`), builds on a Windows runner with
+  `agent-harness`'s `main` from GitHub, which the app always works with, checked out beside this
+  repository as `file:../agent-harness` expects, and publishes with the workflow's own token. It
+  releases what is on GitHub's `master`, so push first, and pull afterwards to get the version
+  commit. From a terminal: `gh workflow run release.yml -f bump=patch -f notes="What changed"`.
+  If a run fails after raising the version, fix the cause and run it again with **keep**.
+- Or on your computer: raise `version` in `package.json`, commit, push `master`, then
+  `npm run release`, which builds with your `../agent-harness` and publishes with `GH_TOKEN` if
+  set, else the GitHub CLI's sign-in (`gh auth login`).
 
 It first refuses what would publish a broken release: no update token, a classic or wrong token, one
 with under 30 days left, a version not above the latest release's, uncommitted changes, or `master`

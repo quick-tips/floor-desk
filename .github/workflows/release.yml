@@ -1,13 +1,26 @@
-# Publishes package.json's version as a GitHub release that installed copies update to
-# (README → Updates): Actions → Release → Run workflow on master, or `gh workflow run release.yml`.
-# Runs `npm run release`, so it refuses what that refuses (no update token, version not raised…).
+# Publishes a GitHub release that installed copies update to (README → Updates), all from GitHub:
+# Actions → Release → Run workflow on master, pick how to raise the version, optionally write notes.
+# Or from a terminal: gh workflow run release.yml -f bump=patch -f notes="What changed"
+# It raises package.json's version, commits that to master as whoever ran it, then runs
+# `npm run release`, so it refuses what that refuses (no update token, version not raised…).
 name: Release
+run-name: Release (${{ inputs.bump }}) by ${{ github.actor }}
 
 on:
   workflow_dispatch:
+    inputs:
+      bump:
+        description: "Raise the version: patch 1.0.0 → 1.0.1, minor → 1.1.0, major → 2.0.0. keep: release package.json's version as it is (raised by hand, or a run that failed after raising it)"
+        type: choice
+        options: [patch, minor, major, keep]
+        default: patch
+      notes:
+        description: 'Release notes (optional)'
+        type: string
+        required: false
 
 permissions:
-  contents: write # create the release and upload the installer
+  contents: write # commit the version, create the release and upload the installer
 
 concurrency:
   group: release
@@ -43,6 +56,25 @@ jobs:
         working-directory: robot-log-analyzer
         run: npm install
 
+      # After the install, so a failed install leaves master as it was. The push fails if master
+      # moved since this run started: run it again then.
+      - name: Raise the version
+        if: inputs.bump != 'keep'
+        working-directory: robot-log-analyzer
+        shell: bash
+        env:
+          BUMP: ${{ inputs.bump }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+        run: |
+          npm version "$BUMP" --no-git-tag-version --ignore-scripts
+          version=$(node -p "require('./package.json').version")
+          git config user.name "$ACTOR"
+          git config user.email "$ACTOR_ID+$ACTOR@users.noreply.github.com"
+          git add package.json
+          git commit -m "Release v$version"
+          git push origin HEAD:master
+
       - name: Release
         working-directory: robot-log-analyzer
         env:
@@ -51,3 +83,14 @@ jobs:
           # publishes the release: this workflow's own token, with contents: write
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run release
+
+      - name: Release notes
+        if: inputs.notes != ''
+        working-directory: robot-log-analyzer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          gh release edit "v$version" --notes "$NOTES"
