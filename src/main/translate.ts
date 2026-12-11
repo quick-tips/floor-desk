@@ -15,6 +15,8 @@ import {
   agyStreamReader,
   CLAUDE_NOT_INSTALLED,
   claudeStreamReader,
+  CODEX_NOT_INSTALLED,
+  codexStreamReader,
   killTree,
   resolveAgyChoice,
   spawnAgent
@@ -30,7 +32,7 @@ import {
 import { analysisDir, getMeta, listAnalyses, readReport } from './agent'
 import { agyInput } from './agy'
 import { agents } from './agents'
-import { CODEX_NOT_INSTALLED, codexArgs, codexStreamReader } from './codex'
+import { codexArgs } from './codex'
 import { DEFAULT_AGY_DENY, getSettings } from './settings'
 import { broadcast, errMsg, nowIso, readJson, writeJson } from './util'
 

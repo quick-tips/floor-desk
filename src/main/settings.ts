@@ -11,7 +11,6 @@ import {
   normalizeReportLanguage,
   type Settings
 } from '../shared/types'
-import { codexAgent } from './codex'
 import { setDevToolsEnabled } from './devtools'
 import { broadcast, paths, readJson, slugify, writeJson } from './util'
 
@@ -50,8 +49,7 @@ function defaultLocationLibraryDir(id: string): string {
  */
 function keptPath(kind: AgentKind, stored: string | undefined): string {
   const path = stored?.trim() ?? ''
-  const found = locateAgent(kind === 'codex' ? codexAgent : kind)
-  if (!path || path === kind || !existsSync(path) || path === found) return ''
+  if (!path || path === kind || !existsSync(path) || path === locateAgent(kind)) return ''
   return path
 }
 

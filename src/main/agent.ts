@@ -5,6 +5,8 @@ import {
   AGY_NOT_INSTALLED,
   agyRoleName,
   CLAUDE_NOT_INSTALLED,
+  CODEX_NOT_INSTALLED,
+  codexStreamReader,
   isAgyOrchestrator,
   killTree,
   resolveAgyChoice,
@@ -41,13 +43,7 @@ import {
   writeAgyPlugin
 } from './agy'
 import { agents } from './agents'
-import {
-  CODEX_NOT_INSTALLED,
-  CODEX_RULE_FILE_LIMIT,
-  codexArgs,
-  codexConverter,
-  codexStreamReader
-} from './codex'
+import { CODEX_RULE_FILE_LIMIT, codexArgs, codexConverter } from './codex'
 import { getDump, getLibrary } from './library'
 import { mediaPromptLines } from './media'
 import { AGY_MCP_SERVER, MCP_SERVER } from './mcp/names'

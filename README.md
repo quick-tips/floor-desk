@@ -296,10 +296,10 @@ The same steps, with agy's conventions:
 
 ### With Codex
 
-agent-harness has no Codex of its own, so the app adds it (`src/main/codex.ts`): found where its
-installer puts it or on the PATH, and asked through `codex app-server` (JSON-RPC on stdio) for its
-sign-in, plan usage (`account/rateLimits/read`, shown under Settings → Codex and in Continue with…)
-and models (`model/list`). Then the same steps, with Codex's conventions:
+agent-harness finds Codex where its installer puts it or on the PATH, and asks `codex app-server`
+(JSON-RPC on stdio) for its sign-in, plan usage (shown under Settings → Codex and in Continue
+with…) and models. It also reads what a run prints (`codexStreamReader`) and its usage limit
+(`codexUsageLimit`); see its `docs/codex.md`. Then the same steps, with Codex's conventions:
 
 - The skill is copied into `workspace\.agents\skills\`, which Codex loads as agy does. Handing an
   analysis over between agy and Codex finds it already there.
@@ -628,8 +628,7 @@ src/main/        Electron main process
   agent.ts       runs the agent CLI headless, parses stream-json, stores transcripts
   agents.ts      the agent CLIs through agent-harness: where each is, status, usage, models
   agy.ts         agy command line, permission settings, agy → Claude stream-json conversion
-  codex.ts       Codex as agent-harness is taught it (app server: sign-in, usage, models), its
-                 command line, and its JSONL events read into the harness's
+  codex.ts       Codex's command line (codex exec), and its events → Claude stream-json
   convert.ts     agy's and Codex's events → Claude Code stream-json, as transcripts store them
   library.ts     dump discovery, archive extraction, import/copy
   media.ts       a dump's photos & videos: adding, phone uploads, thumbnails, the rla-media: protocol
