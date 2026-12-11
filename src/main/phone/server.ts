@@ -7,18 +7,18 @@
 // what it is. Plain HTTP on purpose: the phone app would have to be built with a certificate to
 // trust, and the sealing already keeps the messages private and unforgeable.
 
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'http'
-import { hostname, networkInterfaces } from 'os'
-import type { PhoneLinkStatus, PhoneRequest } from '../../shared/phone'
-import { PHONE_PROTOCOL } from '../../shared/phone'
-import { getSettings } from '../settings'
-import { broadcast, errMsg, mainEvents } from '../util'
-import { createPending, keyOf, listDevices, markSeen, removeDevice } from './devices'
-import { open, seal } from './envelope'
-import { dispatch } from './methods'
-import { closeAllCameras } from './camera'
-import { dropUploads, rescueStaged } from '../media'
-import { closeAll } from './robotLink'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "http";
+import { hostname, networkInterfaces } from "os";
+import type { PhoneLinkStatus, PhoneRequest } from "../../shared/phone";
+import { PHONE_PROTOCOL } from "../../shared/phone";
+import { getSettings } from "../settings";
+import { broadcast, errMsg, mainEvents } from "../util";
+import { createPending, keyOf, listDevices, markSeen, removeDevice } from "./devices";
+import { open, seal } from "./envelope";
+import { dispatch } from "./methods";
+import { closeAllCameras } from "./camera";
+import { dropUploads, rescueStaged } from "../media";
+import { closeAll } from "./robotLink";
 
 /** Requests are small, except media.chunk: a piece of a photo or video, about 0.93 MB sealed. */
 const MAX_BODY = 1.25 * 1024 * 1024

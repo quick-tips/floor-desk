@@ -214,6 +214,14 @@ export interface PhoneHello {
   defaultAgent: AgentKind
 }
 
+/** The agents that can run an analysis on this computer, for the phone's agent picker. */
+export interface PhoneAgents {
+  /** Settings' agent: what the phone's "Default" runs. */
+  defaultAgent: AgentKind
+  /** Those whose CLI is on this computer, in the pickers' order. */
+  installed: AgentKind[]
+}
+
 /**
  * A location's VOS login, for the phone to sign in to VOS by itself (FloorPilot → Settings →
  * VOS sites on this phone). Only locations with a VOS server.
@@ -296,6 +304,8 @@ export interface PhoneDumpDetail {
 /** The methods the phone can call: name → [params, result]. */
 export interface PhoneMethods {
   hello: [Record<string, never>, PhoneHello]
+  /** Which agents are installed here, asked each time the phone shows its agent picker. */
+  agents: [Record<string, never>, PhoneAgents]
   /** Every location's VOS login, password included, so the phone can reach VOS without this app. */
   'vos.logins': [Record<string, never>, PhoneVosLogin[]]
   robots: [{ locationId: string }, VosRobot[]]

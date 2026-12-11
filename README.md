@@ -494,7 +494,9 @@ phone ──(Wi-Fi or Tailscale, sealed requests)──> this app ──(VOS log
 - **Download & analyze from the phone** is the window's (robotLogs.ts): every log module the robot
   offers, ±5–15 min around the incident (now or up to an hour ago, on this computer's clock), the
   question and message built by `src/shared/templates.ts` like the window's, the default agent or
-  the one chosen. The phone follows the download and opens the analysis, its findings and report.
+  the one chosen. The phone offers only the agents whose CLI is on this computer (`agents`, asked
+  each time it shows the choice; it only looks for the files, without running them). The phone
+  follows the download and opens the analysis, its findings and report.
 - **Log dumps and their photos & videos:** FloorPilot's Logs tab lists the library's dumps for the
   site (`dumps`, newest collected or newest added first), opens one with its details, analyses and
   photos and videos (`dump`, with thumbnails from `media.thumbs` and a 1600 px picture from

@@ -8,15 +8,15 @@ import type {
   VosDownload,
   VosRobotLogRequest,
   VosRobotLogResult
-} from '../shared/types'
-import { createAnalysis } from './agent'
-import { importArchive, runJob, setJobProgress, setJobStep } from './library'
+} from "../shared/types";
+import { createAnalysis } from "./agent";
+import { importArchive, runJob, setJobProgress, setJobStep } from "./library";
+import { getSettings, resolveLocation } from "./settings";
+import { broadcast, errMsg, formatBytes, mainEvents } from "./util";
+import * as vos from "./vos";
 
 /** Runs once the logs are a dump, before its analysis starts; `step` says what it is doing. */
 type OnDump = (dumpId: string, step: (detail: string) => void) => Promise<void>
-import { getSettings, resolveLocation } from './settings'
-import { broadcast, errMsg, formatBytes, mainEvents } from './util'
-import * as vos from './vos'
 
 const STAGE_TEXT: Record<RobotLogStage, string> = {
   extracting: 'Extracting into the log library…',

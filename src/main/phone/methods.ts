@@ -19,6 +19,7 @@ import {
   type RobotType
 } from '../../shared/types'
 import { getMeta, listAnalyses, readReport } from '../agent'
+import { installedAgents } from '../agents'
 import { getDump, getJobs, getLibrary } from '../library'
 import * as media from '../media'
 import { effectiveTypeId, getRobotTypes } from '../robotTypes'
@@ -43,6 +44,7 @@ const camera = z.object({
 
 const schemas = {
   hello: z.object({}),
+  agents: z.object({}),
   'vos.logins': z.object({}),
   robots: z.object({ locationId }),
   'vos.fleet': z.object({ locationId }),
@@ -225,6 +227,10 @@ const handlers: Handlers = {
       defaultAgent: s.agent
     }
   },
+  agents: async () => ({
+    defaultAgent: (await getSettings()).agent,
+    installed: await installedAgents()
+  }),
   'vos.logins': async () => vos.loginsForPhone(),
   robots: async (p) => vos.listAllRobots(p.locationId),
   'vos.fleet': async (p) => vos.listFleetRobots(p.locationId),
