@@ -4,12 +4,14 @@ import { is } from '@electron-toolkit/utils'
 import { agyRule, locateAgent } from '@dawnlit/agent-harness'
 import {
   type AgentKind,
+  agentKindOf,
   ALL_LOCATIONS,
   DEFAULT_PHONE_PORT,
   type Location,
   normalizeReportLanguage,
   type Settings
 } from '../shared/types'
+import { codexAgent } from './codex'
 import { setDevToolsEnabled } from './devtools'
 import { broadcast, paths, readJson, slugify, writeJson } from './util'
 
@@ -48,7 +50,8 @@ function defaultLocationLibraryDir(id: string): string {
  */
 function keptPath(kind: AgentKind, stored: string | undefined): string {
   const path = stored?.trim() ?? ''
-  if (!path || path === kind || !existsSync(path) || path === locateAgent(kind)) return ''
+  const found = locateAgent(kind === 'codex' ? codexAgent : kind)
+  if (!path || path === kind || !existsSync(path) || path === found) return ''
   return path
 }
 
@@ -99,6 +102,9 @@ function defaults(): Settings {
     agyExecutor: '',
     agyAllow: DEFAULT_AGY_ALLOW,
     agyDeny: DEFAULT_AGY_DENY,
+    codexPath: '',
+    codexModel: '',
+    codexEffort: '',
     vosAutoFetch: true,
     vosHoursBefore: 2,
     vosRefreshSeconds: 60,
@@ -161,7 +167,7 @@ export async function getSettings(): Promise<Settings> {
       : locations[0].id
 
   const loaded: Settings = {
-    agent: stored?.agent ?? base.agent,
+    agent: stored?.agent ? agentKindOf(stored.agent) : base.agent,
     claudePath: keptPath('claude', stored?.claudePath),
     model: stored?.model ?? base.model,
     effort: stored?.effort ?? base.effort,
@@ -180,6 +186,9 @@ export async function getSettings(): Promise<Settings> {
     agyExecutor: stored?.agyExecutor ?? base.agyExecutor,
     agyAllow: stored?.agyAllow ?? base.agyAllow,
     agyDeny: stored?.agyDeny ?? base.agyDeny,
+    codexPath: keptPath('codex', stored?.codexPath),
+    codexModel: stored?.codexModel ?? base.codexModel,
+    codexEffort: stored?.codexEffort ?? base.codexEffort,
     vosAutoFetch: stored?.vosAutoFetch ?? base.vosAutoFetch,
     vosHoursBefore: stored?.vosHoursBefore ?? base.vosHoursBefore,
     vosRefreshSeconds: stored?.vosRefreshSeconds ?? base.vosRefreshSeconds,

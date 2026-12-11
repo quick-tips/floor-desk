@@ -1,5 +1,5 @@
-// Report translation: the analysis' own agent CLI (Claude Code or agy) translates report.md in a
-// one-shot run outside the analysis session, so the conversation is not touched. Translations are
+// Report translation: the analysis' own agent CLI (Claude Code, agy or Codex) translates report.md
+// in a one-shot run outside the analysis session, so the conversation is not touched. Translations are
 // saved as analyses/<id>/translations/<code>.md with a <code>.json beside it.
 
 import type { ChildProcessWithoutNullStreams } from 'child_process'
@@ -19,16 +19,18 @@ import {
   resolveAgyChoice,
   spawnAgent
 } from '@dawnlit/agent-harness'
-import type {
-  AnalysisMeta,
-  ReportLanguage,
-  ReportTranslation,
-  ReportTranslations,
-  TranslationEvent
+import {
+  agentKindOf,
+  type AnalysisMeta,
+  type ReportLanguage,
+  type ReportTranslation,
+  type ReportTranslations,
+  type TranslationEvent
 } from '../shared/types'
 import { analysisDir, getMeta, listAnalyses, readReport } from './agent'
 import { agyInput } from './agy'
 import { agents } from './agents'
+import { CODEX_NOT_INSTALLED, codexArgs, codexStreamReader } from './codex'
 import { DEFAULT_AGY_DENY, getSettings } from './settings'
 import { broadcast, errMsg, nowIso, readJson, writeJson } from './util'
 
@@ -146,7 +148,7 @@ export async function startTranslation(id: string, lang: ReportLanguage): Promis
         ...target,
         translatedAt: nowIso(),
         sourceHash: hash(source),
-        agent: meta.agent ?? 'claude',
+        agent: agentKindOf(meta.agent),
         model: meta.model
       }
       await fsp.mkdir(dirOf(id), { recursive: true })
@@ -191,8 +193,10 @@ interface Launch {
   exe: string
   args: string[]
   input: string
-  /** Reads the agent's stdout, Claude Code's or agy's, into the same events. */
+  /** Reads the agent's stdout, whichever agent it is, into the same events. */
   reader: AgentStreamReader
+  /** Why a run that gave no result ended, as the agent said it on stdout; empty when it did not. */
+  failure?: () => string
 }
 
 async function launchFor(meta: AnalysisMeta, prompt: string, cwd: string): Promise<Launch> {
@@ -200,7 +204,24 @@ async function launchFor(meta: AnalysisMeta, prompt: string, cwd: string): Promi
   const harness = await agents()
   const role =
     'You are a professional technical translator. You translate robot log analysis reports and reply with the translation only. Do not use any tools.\n'
-  if ((meta.agent ?? 'claude') === 'agy') {
+  const kind = agentKindOf(meta.agent)
+  if (kind === 'codex') {
+    const exe = harness.locate('codex')
+    if (!exe) throw new Error(CODEX_NOT_INSTALLED)
+    // Codex reads the role from AGENTS.md; a read-only sandbox and no MCP server leave it no tools
+    // that change anything, and the one-shot session is not kept
+    await fsp.writeFile(join(cwd, 'AGENTS.md'), role, 'utf8')
+    const args = codexArgs({
+      sandbox: 'read-only',
+      model: meta.model || settings.codexModel,
+      // as Claude Code's: the model's own effort is enough to translate
+      effort: '',
+      ephemeral: true
+    })
+    const reader = codexStreamReader()
+    return { exe, args, input: prompt, reader, failure: () => reader.error }
+  }
+  if (kind === 'agy') {
     const exe = harness.locate('agy')
     if (!exe) throw new Error(AGY_NOT_INSTALLED)
     await fsp.writeFile(join(cwd, 'AGENTS.md'), role, 'utf8')
@@ -329,7 +350,10 @@ async function translate(meta: AnalysisMeta, run: Run, source: string): Promise<
       if (timer) clearTimeout(timer)
       const r = result as { text: string; isError: boolean } | null
       if (run.cancelled) return reject(new Error('cancelled'))
-      if (!r) return reject(new Error(stderr.trim() || `the agent exited with code ${code}`))
+      if (!r)
+        return reject(
+          new Error(launch.failure?.() || stderr.trim() || `the agent exited with code ${code}`)
+        )
       if (r.isError)
         return reject(new Error(r.text || stderr.trim() || 'the agent reported an error'))
       const text = (r.text.trim() ? r.text : lastAssistant).trim()

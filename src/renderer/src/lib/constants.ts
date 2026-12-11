@@ -1,5 +1,5 @@
-import { isAgyOrchestrator } from "@dawnlit/agent-harness/models";
-import type { AgentModel } from "../../../shared/types";
+import { agyModelChoices, isAgyOrchestrator } from '@dawnlit/agent-harness/models'
+import type { AgentKind, AgentModel } from '../../../shared/types'
 
 /** The levels `--effort` takes, lowest first: what is offered before an agent has listed its models. */
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -10,6 +10,41 @@ const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
  */
 export const claudeChoices = (models: AgentModel[]): AgentModel[] =>
   models.filter((m) => m.id !== 'default')
+
+/**
+ * The models a picker offers for `agent`: agy's Orchestrators as one "Orchestrator", as its /model
+ * shows them (`selected` keeps the one chosen); Claude Code's without its `default` row.
+ */
+export function modelChoices(
+  agent: AgentKind,
+  models: AgentModel[],
+  selected: string
+): AgentModel[] {
+  if (agent === 'agy') return agyModelChoices(models, selected)
+  if (agent === 'claude') return claudeChoices(models)
+  return models
+}
+
+/** What a run is on with no model chosen, in the analysis or in Settings. */
+export const CONFIGURED_MODEL: Record<AgentKind, string> = {
+  claude: "Claude Code's configured model",
+  agy: "agy's configured model",
+  codex: "Codex's default model"
+}
+
+/** What a run is on with no effort chosen. */
+export const DEFAULT_EFFORT: Record<AgentKind, string> = {
+  claude: 'Claude Code default',
+  agy: 'agy default',
+  codex: 'Codex default'
+}
+
+/** Where the model list comes from, said under a model picker; empty when nothing needs saying. */
+export const MODELS_FROM: Record<AgentKind, string> = {
+  claude: '',
+  agy: 'From `agy models`, by provider.',
+  codex: 'The models your Codex sign-in offers.'
+}
 
 /**
  * The efforts a model takes: its own when the agent lists it; for the agent's default model (no id)

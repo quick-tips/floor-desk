@@ -6,7 +6,7 @@ export interface ToolResult {
   isError: boolean
 }
 
-/** Input tokens by where they came from: Claude Code reports these per request and per turn; agy does not. */
+/** Input tokens by where they came from: Claude Code reports these per request and per turn; agy and Codex do not. */
 export interface CacheUse {
   /** Read from the prompt cache. */
   read: number
@@ -55,14 +55,14 @@ export type TranscriptItem =
   | {
       kind: 'result'
       key: string
-      /** null: the agent does not report a cost (agy). */
+      /** null: the agent does not report a cost (agy, Codex). */
       costUsd: number | null
       durationMs: number
       turns: number
       isError: boolean
       subtype: string
       text: string
-      /** The whole turn's input tokens; null when the agent does not report the cache (agy). */
+      /** The whole turn's input tokens; null when the agent does not report the cache (agy, Codex). */
       cache: CacheUse | null
       /** The turn's first request: whether it started from a still-cached conversation. */
       firstRequest: CacheUse | null
@@ -278,6 +278,20 @@ export function toolSummary(name: string, input: Record<string, unknown>): strin
       return `/${s('Query')}/ ${s('SearchPath')}`.trim()
     case 'find_by_name':
       return `${s('Pattern')} ${s('SearchDirectory')}`.trim()
+    // Codex tools
+    case 'shell':
+      return shellCommand(s('command'))
+    case 'apply_patch':
+      return Array.isArray(input.changes)
+        ? input.changes
+            .map((c) =>
+              c && typeof c === 'object' ? String((c as { path?: unknown }).path ?? '') : ''
+            )
+            .filter(Boolean)
+            .join(', ')
+        : ''
+    case 'todo_list':
+      return Array.isArray(input.items) ? `${input.items.length} items` : ''
     default: {
       // agy tools name their main argument differently (Path, AbsolutePath, TargetFile, …)
       const main = AGY_MAIN_ARGS.map(s).find(Boolean)
@@ -300,9 +314,26 @@ const AGY_MAIN_ARGS = [
   'url'
 ]
 
-const SHELL_TOOLS = new Set(['Bash', 'PowerShell', 'run_command'])
+/**
+ * A Codex command without the shell it runs in: `"…\\powershell.exe" -Command "type log.txt"`
+ * is shown as `type log.txt`.
+ */
+function shellCommand(command: string): string {
+  const m =
+    /^(?:"[^"]*?|[^"\s]*?)\b(?:powershell|pwsh|cmd|bash|zsh|sh)(?:\.exe)?"?\s+(?:-NoProfile\s+|-NoLogo\s+)*(?:-Command|-c|-lc|\/c)\s+([\s\S]+)$/i.exec(
+      command
+    )
+  if (!m) return command
+  const inner = m[1].trim()
+  const quoted = /^(["'])([\s\S]*)\1$/.exec(inner)
+  // inside double quotes Codex doubles each backslash
+  return quoted ? (quoted[1] === '"' ? quoted[2].replace(/\\\\/g, '\\') : quoted[2]) : inner
+}
+
+const SHELL_TOOLS = new Set(['Bash', 'PowerShell', 'run_command', 'shell'])
 const SEARCH_TOOLS = new Set(['Grep', 'Glob', 'grep_search', 'find_by_name', 'list_dir'])
 const FILE_TOOLS = new Set([
+  'apply_patch',
   'Read',
   'Write',
   'Edit',

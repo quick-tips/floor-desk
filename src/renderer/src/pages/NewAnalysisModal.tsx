@@ -3,7 +3,7 @@ import { AlertTriangle, Play } from 'lucide-react'
 import { ReportLanguageSelect } from '../components/ReportLanguageSelect'
 import { Badge, Button, Field, Modal } from '../components/ui'
 import { cx, inputCls } from '../lib/cls'
-import { agyModelChoices, isAgyOrchestrator, resolveAgyChoice } from '@dawnlit/agent-harness/models'
+import { isAgyOrchestrator, resolveAgyChoice } from '@dawnlit/agent-harness/models'
 import {
   api,
   locationById,
@@ -15,10 +15,11 @@ import {
 } from '../lib/hooks'
 import { formatCollected, ipcError } from '../lib/format'
 import { typeOf } from '../lib/robot'
-import { claudeChoices, effortsFor } from '../lib/constants'
+import { CONFIGURED_MODEL, DEFAULT_EFFORT, effortsFor, modelChoices } from '../lib/constants'
 import type { AnalysisPrefill } from '../lib/nav'
 import { TEMPLATES } from '../lib/templates'
 import {
+  AGENT_KINDS,
   AGENT_LABELS,
   type AgentKind,
   normalizeReportLanguage,
@@ -74,14 +75,15 @@ export default function NewAnalysisModal({
   const saved =
     agent === 'agy'
       ? resolveAgyChoice(settings?.agyModel ?? '', settings?.agyEffort ?? '', listed.models)
-      : { model: settings?.model ?? '', effort: settings?.effort ?? '' }
+      : agent === 'codex'
+        ? { model: settings?.codexModel ?? '', effort: settings?.codexEffort ?? '' }
+        : { model: settings?.model ?? '', effort: settings?.effort ?? '' }
   const effectiveModel = model || saved.model
   const effortChoices = effortsFor(listed.models, effectiveModel)
   const effortAdjustable = effortChoices.length > 0
   const effectiveEffort = effortAdjustable && effortChoices.includes(effort) ? effort : ''
   // agy's Orchestrators as one "Orchestrator", as Settings and agy's /model show them
-  const offered =
-    agent === 'agy' ? agyModelChoices(listed.models, effectiveModel) : claudeChoices(listed.models)
+  const offered = modelChoices(agent, listed.models, effectiveModel)
   const modelOptions = [
     { value: '', label: 'Default' },
     ...offered.map((m) => ({ value: m.id, label: m.label }))
@@ -90,14 +92,14 @@ export default function NewAnalysisModal({
     (agent === 'agy' && isAgyOrchestrator(saved.model) ? 'Orchestrator' : '') ||
     offered.find((m) => m.id === saved.model)?.label ||
     saved.model ||
-    (agent === 'agy' ? "agy's configured model" : "Claude Code's configured model")
+    CONFIGURED_MODEL[agent]
   // what the run gets with no effort picked: agy's is resolved against the model it runs, as the run
   // resolves it, so a model listed by level shows the level it will get
   const defaultEffort =
     agent === 'agy'
       ? resolveAgyChoice(effectiveModel, settings?.agyEffort ?? '', listed.models).effort ||
-        'agy default'
-      : settings?.effort || 'Claude Code default'
+        DEFAULT_EFFORT.agy
+      : saved.effort || DEFAULT_EFFORT[agent]
   // an Orchestrator runs two models, set in Settings
   const orchestratorRoles =
     agent === 'agy' && isAgyOrchestrator(effectiveModel)
@@ -294,7 +296,7 @@ export default function NewAnalysisModal({
                 setEffort('')
               }}
             >
-              {(Object.keys(AGENT_LABELS) as AgentKind[]).map((k) => (
+              {AGENT_KINDS.map((k) => (
                 <option key={k} value={k}>
                   {AGENT_LABELS[k]}
                 </option>
@@ -375,7 +377,9 @@ export default function NewAnalysisModal({
             <div className="text-[11.5px] font-medium text-gray-500">
               {agent === 'agy'
                 ? 'Written to AGENTS.md in the workspace (agy loads it as an always-on rule):'
-                : 'Appended to the system prompt:'}
+                : agent === 'codex'
+                  ? "Written to AGENTS.md in the workspace (Codex loads it as the project's instructions):"
+                  : 'Appended to the system prompt:'}
             </div>
             <pre className="selectable max-h-64 overflow-auto whitespace-pre-wrap rounded-[7px] border border-black/[0.06] bg-white p-2.5 font-mono text-[11.5px] text-gray-600">
               {preview ?? 'Loading…'}

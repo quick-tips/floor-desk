@@ -1,16 +1,26 @@
 import { useEffect, useState } from 'react'
 import { Play } from 'lucide-react'
-import { agyModelChoices, isAgyOrchestrator, resolveAgyChoice } from '@dawnlit/agent-harness/models'
+import { isAgyOrchestrator, resolveAgyChoice } from '@dawnlit/agent-harness/models'
 import {
+  AGENT_KINDS,
   AGENT_LABELS,
   type AgentKind,
+  agentKindOf,
   type AgentStatus,
   type AnalysisMeta,
   type ContinueChoice,
   type Settings
 } from '../../../shared/types'
 import { inputCls } from '../lib/cls'
-import { claudeChoices, effortRequired, effortsFor, THIRD_PARTY_PROVIDERS } from '../lib/constants'
+import {
+  CONFIGURED_MODEL,
+  DEFAULT_EFFORT,
+  effortRequired,
+  effortsFor,
+  modelChoices,
+  MODELS_FROM,
+  THIRD_PARTY_PROVIDERS
+} from '../lib/constants'
 import { api, useAgentModels, useSettings } from '../lib/hooks'
 import { ipcError, resetLabel } from '../lib/format'
 import { AgentStatusLine } from './AgentStatusLine'
@@ -18,9 +28,16 @@ import { AgyRoleFields } from './AgyRoleFields'
 import { ModelOptions } from './ModelOptions'
 import { Button, Field, Modal, SegmentedControl } from './ui'
 
-/** What an analysis runs on now, with its own agent, or would run on with the other (Settings'). */
+/** What an analysis runs on now, with its own agent, or would run on with another (Settings'). */
 function startingChoice(agent: AgentKind, meta: AnalysisMeta, s: Settings): ContinueChoice {
-  const own = (meta.agent ?? 'claude') === agent
+  const own = agentKindOf(meta.agent) === agent
+  if (agent === 'codex') {
+    return {
+      agent,
+      model: (own && meta.model) || s.codexModel,
+      effort: (own && meta.effort) || s.codexEffort
+    }
+  }
   if (agent === 'agy') {
     return {
       agent,
@@ -35,7 +52,7 @@ function startingChoice(agent: AgentKind, meta: AnalysisMeta, s: Settings): Cont
 
 /**
  * Continue with…: the agent and model an analysis that stopped or ended with an error goes on
- * with, for that analysis only. Its own agent goes on in the same session; the other one takes
+ * with, for that analysis only. Its own agent goes on in the same session; another one takes
  * over in a new session that reads the conversation so far (handoff.md).
  */
 export function ContinueDialog({
@@ -48,7 +65,7 @@ export function ContinueDialog({
   onContinued: () => void
 }): React.JSX.Element {
   const settings = useSettings()
-  const own: AgentKind = meta.agent ?? 'claude'
+  const own = agentKindOf(meta.agent)
   const [agent, setAgent] = useState<AgentKind>(own)
   /** The choice made for each agent, kept while the other one is looked at. */
   const [picks, setPicks] = useState<Partial<Record<AgentKind, ContinueChoice>>>({})
@@ -89,7 +106,7 @@ export function ContinueDialog({
     agent === 'agy'
       ? resolveAgyChoice(pick.model, pick.effort, models)
       : { model: pick.model, effort: pick.effort }
-  const offered = agent === 'agy' ? agyModelChoices(models, selection.model) : claudeChoices(models)
+  const offered = modelChoices(agent, models, selection.model)
   const efforts = effortsFor(models, selection.model)
   const levelRequired = agent === 'agy' && effortRequired(models, selection.model)
   const orchestrating = agent === 'agy' && isAgyOrchestrator(selection.model)
@@ -101,7 +118,8 @@ export function ContinueDialog({
   const limitOn = !!limit && agent === own && (limitUntil === null || limitUntil > now)
   const providerNote = (provider: string): string => {
     if (!limitOn) return ''
-    const covered = limit?.thirdParty ? THIRD_PARTY_PROVIDERS.has(provider) : agent === 'claude'
+    // a Claude Code or Codex limit holds every model; agy's quotas each hold a group of them
+    const covered = limit?.thirdParty ? THIRD_PARTY_PROVIDERS.has(provider) : agent !== 'agy'
     if (!covered) return ''
     return limit?.resetsAt ? `limit reached until ${resetLabel(limit.resetsAt)}` : 'limit reached'
   }
@@ -127,7 +145,6 @@ export function ContinueDialog({
     }
   }
 
-  const configured = agent === 'agy' ? "agy's configured model" : "Claude Code's configured model"
   return (
     <Modal
       title="Continue with…"
@@ -150,7 +167,7 @@ export function ContinueDialog({
             ariaLabel="Agent"
             value={agent}
             onChange={setAgent}
-            options={(Object.keys(AGENT_LABELS) as AgentKind[]).map((k) => ({
+            options={AGENT_KINDS.map((k) => ({
               value: k,
               label: k === own ? `${AGENT_LABELS[k]} · this analysis` : AGENT_LABELS[k],
               title: k === own ? 'The agent this analysis runs on' : undefined
@@ -165,9 +182,7 @@ export function ContinueDialog({
                 ? `Loading ${AGENT_LABELS[agent]} models…`
                 : listed.error
                   ? `Could not list models: ${listed.error}`
-                  : agent === 'agy'
-                    ? 'From `agy models`, by provider.'
-                    : undefined
+                  : MODELS_FROM[agent] || undefined
             }
           >
             <select
@@ -179,7 +194,7 @@ export function ContinueDialog({
                 update({ model, effort: next.includes(selection.effort) ? selection.effort : '' })
               }}
             >
-              <option value="">{configured}</option>
+              <option value="">{CONFIGURED_MODEL[agent]}</option>
               <ModelOptions models={offered} note={providerNote} />
               {selection.model && !offered.some((m) => m.id === selection.model) && (
                 <option value={selection.model}>{selection.model}</option>
@@ -199,11 +214,7 @@ export function ContinueDialog({
               {/* a model listed by level has no default one: agy refuses it without a level */}
               {!levelRequired && (
                 <option value="">
-                  {efforts.length === 0
-                    ? 'Not adjustable'
-                    : agent === 'agy'
-                      ? 'agy default'
-                      : 'Claude Code default'}
+                  {efforts.length === 0 ? 'Not adjustable' : DEFAULT_EFFORT[agent]}
                 </option>
               )}
               {efforts.map((x) => (

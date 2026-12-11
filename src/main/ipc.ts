@@ -24,7 +24,6 @@ import * as media from './media'
 import { PHOTO_EXTENSIONS, VIDEO_EXTENSIONS } from '../shared/media'
 import * as robotTypes from './robotTypes'
 import * as robotLogs from './robotLogs'
-import { locateAgent } from '@dawnlit/agent-harness'
 import { agents } from './agents'
 import {
   deleteLocation,
@@ -68,7 +67,7 @@ export function registerIpc(): void {
     await library.reassignLocation(id, fallbackId)
     return settings
   })
-  h('agents:detect', (_e, kind: AgentKind) => locateAgent(kind))
+  h('agents:detect', async (_e, kind: AgentKind) => (await agents()).detect(kind))
   h('agents:status', async (_e, kind: AgentKind) => (await agents()).status(kind))
   h('agents:test', async (_e, kind: AgentKind, p: string) => (await agents()).test(kind, p))
   h('agents:models', async (_e, kind: AgentKind, refresh?: boolean) => {

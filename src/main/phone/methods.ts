@@ -90,7 +90,7 @@ const schemas = {
     template: z.enum(['root', 'fault', 'health', 'custom']),
     question: z.string().max(4000),
     faultCodes: z.string().max(200),
-    agent: z.enum(['claude', 'agy', '']).optional()
+    agent: z.enum(['claude', 'agy', 'codex', '']).optional()
   }),
   'robot.logs': z.object({
     locationId,
@@ -104,7 +104,7 @@ const schemas = {
         template: z.enum(['root', 'fault', 'health', 'custom']),
         question: z.string().max(4000),
         faultCodes: z.string().max(200),
-        agent: z.enum(['claude', 'agy', '']).optional()
+        agent: z.enum(['claude', 'agy', 'codex', '']).optional()
       })
       .optional()
   }),

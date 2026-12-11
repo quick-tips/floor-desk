@@ -15,6 +15,7 @@ import { HANDOFF_FILE, handoffMarkdown, handoffPrompt } from './handoff'
 import {
   AGENT_LABELS,
   type AgentKind,
+  agentKindOf,
   type AnalysisEvent,
   type AnalysisFindings,
   type AnalysisMeta,
@@ -34,12 +35,19 @@ import {
 import {
   AGY_RULE_FILE_LIMIT,
   agyArgs,
-  AgyConverter,
+  agyConverter,
   agyInput,
   agySessionSettings,
   writeAgyPlugin
 } from './agy'
 import { agents } from './agents'
+import {
+  CODEX_NOT_INSTALLED,
+  CODEX_RULE_FILE_LIMIT,
+  codexArgs,
+  codexConverter,
+  codexStreamReader
+} from './codex'
 import { getDump, getLibrary } from './library'
 import { mediaPromptLines } from './media'
 import { AGY_MCP_SERVER, MCP_SERVER } from './mcp/names'
@@ -76,11 +84,27 @@ const agySettingsFile = (id: string): string => join(dirOf(id), 'agy-settings.js
 const mcpConfigFile = (id: string): string => join(dirOf(id), 'mcp.json')
 
 /** Analyses created before agy support ran on Claude Code. */
-const agentOf = (m: AnalysisMeta): AgentKind => m.agent ?? 'claude'
+const agentOf = (m: AnalysisMeta): AgentKind => agentKindOf(m.agent)
 
-/** Where each agent CLI loads workspace skills from. */
+/** Where each agent CLI loads workspace skills from: agy and Codex share .agents/skills. */
 const skillsDirFor = (workspace: string, agent: AgentKind): string =>
-  agent === 'agy' ? join(workspace, '.agents', 'skills') : join(workspace, '.claude', 'skills')
+  agent === 'claude' ? join(workspace, '.claude', 'skills') : join(workspace, '.agents', 'skills')
+
+/** What each agent says when it is not installed. */
+const NOT_INSTALLED: Record<AgentKind, string> = {
+  claude: CLAUDE_NOT_INSTALLED,
+  agy: AGY_NOT_INSTALLED,
+  codex: CODEX_NOT_INSTALLED
+}
+
+/**
+ * agy and Codex have no system-prompt flag: each reads AGENTS.md in the working directory (agy as an
+ * always-on rule, Codex as the project's instructions), up to this size.
+ */
+const RULE_FILE_LIMIT: Partial<Record<AgentKind, number>> = {
+  agy: AGY_RULE_FILE_LIMIT,
+  codex: CODEX_RULE_FILE_LIMIT
+}
 
 /** Event types worth keeping on disk (stream deltas and status pings are live-only). */
 const PERSIST = new Set(['system', 'assistant', 'user', 'result', 'app_user', 'app_error'])
@@ -133,7 +157,7 @@ async function loadAll(): Promise<void> {
     if (m.status === 'running') m.status = 'stopped' // app closed mid-run
     // an analysis that ran out of quota before the app kept limits: its last save was the error's
     if (m.status === 'error' && m.error && !m.limit) {
-      const limit = agentLimit(m.error, Date.parse(m.updatedAt))
+      const limit = agentLimit(m.error, Date.parse(m.updatedAt), agentOf(m))
       if (limit) {
         m.limit = limit
         await writeJson(metaFile(m.id), m)
@@ -273,9 +297,9 @@ async function buildSystemPrompt(
     )
   } else {
     lines.push(
-      agent === 'agy'
-        ? `The diagnosis skill (${SKILL_ID}) is not installed in the app yet. Investigate the logs directly with your file search, file reading and shell tools.`
-        : `The diagnosis skill (${SKILL_ID}) is not installed in the app yet. Investigate the logs directly with Read, Grep, Glob and Bash.`
+      agent === 'claude'
+        ? `The diagnosis skill (${SKILL_ID}) is not installed in the app yet. Investigate the logs directly with Read, Grep, Glob and Bash.`
+        : `The diagnosis skill (${SKILL_ID}) is not installed in the app yet. Investigate the logs directly with your file search, file reading and shell tools.`
     )
   }
   lines.push(
@@ -307,14 +331,19 @@ async function buildSystemPrompt(
   return lines.join('\n') + '\n'
 }
 
+/** How each agent is told where the app's tools are. */
+const TOOLS_SERVED: Record<AgentKind, string> = {
+  claude: `The app serves tools for this analysis on its MCP server \`${MCP_SERVER}\` (named mcp__${MCP_SERVER}__<tool>).`,
+  agy: `The app serves tools for this analysis on its MCP server \`${AGY_MCP_SERVER}\` (call them with call_mcp_tool).`,
+  codex: `The app serves tools for this analysis on its MCP server \`${MCP_SERVER}\`.`
+}
+
 /** The app's MCP tools (src/main/mcp/tools.ts): what each is for, so the agent reaches for them. */
 function toolsSection(agent: AgentKind): string[] {
   return [
     '',
     "## The app's tools",
-    agent === 'agy'
-      ? `The app serves tools for this analysis on its MCP server \`${AGY_MCP_SERVER}\` (call them with call_mcp_tool). They answer about this dump's robot and location.`
-      : `The app serves tools for this analysis on its MCP server \`${MCP_SERVER}\` (named mcp__${MCP_SERVER}__<tool>). They answer about this dump's robot and location.`,
+    `${TOOLS_SERVED[agent]} They answer about this dump's robot and location.`,
     '- vos_errors: this robot\'s VOS Error History for any window. The list under "VOS error history" covers only the time around the collection; ask for earlier (did it happen before?) or later (did it come back? to: "now").',
     '- vos_events: the VOS event trace: faults, VOS operations (who took the robot offline or online, reset errors, from VOS or QS) and hardware events (e-stop, bumper / touch edge, START and RESET buttons). Check it before concluding that a network drop or an operator caused something.',
     '- fleet_faults: one fault code on every robot, by robot and by position: is it this robot, or a spot, rack or the site?',
@@ -416,16 +445,24 @@ export async function previewSystemPrompt(
 }
 
 /**
- * agy has no system-prompt flag: it reads AGENTS.md in the working directory as an always-on rule.
- * A rule file is truncated above 24 KB, so a longer prompt starts with a pointer to the full file.
+ * The system prompt as AGENTS.md, for an agent that reads it there (see RULE_FILE_LIMIT); for
+ * Claude Code, none. Past the size the agent loads, the file starts with a pointer to the full one.
  */
-async function writeAgyRules(id: string, workspace: string, prompt: string): Promise<void> {
+async function writeRules(
+  id: string,
+  workspace: string,
+  prompt: string,
+  agent: AgentKind
+): Promise<void> {
+  const file = join(workspace, 'AGENTS.md')
+  const limit = RULE_FILE_LIMIT[agent]
+  // written for that agent's tools: only it is to read them
+  if (!limit) return fsp.rm(file, { force: true })
   let text = prompt
-  if (Buffer.byteLength(text, 'utf8') > AGY_RULE_FILE_LIMIT) {
-    const head = `> These instructions are longer than agy loads from AGENTS.md. Read the complete version in ${promptFile(id)} before you start, and follow it.\n\n`
+  if (Buffer.byteLength(text, 'utf8') > limit) {
+    const head = `> These instructions are longer than ${AGENT_LABELS[agent]} loads from AGENTS.md. Read the complete version in ${promptFile(id)} before you start, and follow it.\n\n`
     const tail = '\n\n(… continued in system-prompt.md)\n'
-    const room =
-      AGY_RULE_FILE_LIMIT - Buffer.byteLength(head, 'utf8') - Buffer.byteLength(tail, 'utf8')
+    const room = limit - Buffer.byteLength(head, 'utf8') - Buffer.byteLength(tail, 'utf8')
     const kept: string[] = []
     let size = 0
     for (const line of text.split('\n')) {
@@ -435,7 +472,7 @@ async function writeAgyRules(id: string, workspace: string, prompt: string): Pro
     }
     text = head + kept.join('\n') + tail
   }
-  await fsp.writeFile(join(workspace, 'AGENTS.md'), text, 'utf8')
+  await fsp.writeFile(file, text, 'utf8')
 }
 
 // ---------------------------------------------------------------- lifecycle
@@ -456,7 +493,7 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
 
   const settings = await getSettings()
   const id = newAnalysisId()
-  const kind: AgentKind = input.agent === 'agy' ? 'agy' : 'claude'
+  const kind = agentKindOf(input.agent)
   const reportLanguage = normalizeReportLanguage(input.reportLanguage ?? settings.reportLanguage)
   const workspace = join(dirOf(id), 'workspace')
   await fsp.mkdir(workspace, { recursive: true })
@@ -470,7 +507,7 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
     reportLanguage
   )
   await fsp.writeFile(promptFile(id), systemPrompt, 'utf8')
-  if (kind === 'agy') await writeAgyRules(id, workspace, systemPrompt)
+  await writeRules(id, workspace, systemPrompt, kind)
 
   const meta: AnalysisMeta = {
     id,
@@ -549,11 +586,27 @@ export async function continueAnalysis(
   await runTurn(meta, last?.text && !worked ? String(last.text) : CONTINUE_PROMPT, mark)
 }
 
+/** The model and effort Settings give each agent, which an analysis that chose neither runs on. */
+const settingsChoice = (kind: AgentKind, s: Settings): { model: string; effort: string } =>
+  ({
+    claude: { model: s.model, effort: s.effort },
+    agy: { model: s.agyModel, effort: s.agyEffort },
+    codex: { model: s.codexModel, effort: s.codexEffort }
+  })[kind]
+
+/** What each agent runs on when neither the analysis nor Settings name a model. */
+const DEFAULT_MODEL: Record<AgentKind, string> = {
+  claude: "Claude Code's configured model",
+  agy: "agy's configured model",
+  codex: "Codex's default model"
+}
+
 /** The agent and model an analysis runs on, in words: "Claude Code · opus, effort xhigh". */
 function runsOn(meta: AnalysisMeta, settings: Settings): string {
   const kind = agentOf(meta)
-  const model = meta.model || (kind === 'agy' ? settings.agyModel : settings.model)
-  const effort = meta.effort || (kind === 'agy' ? settings.agyEffort : settings.effort)
+  const saved = settingsChoice(kind, settings)
+  const model = meta.model || saved.model
+  const effort = meta.effort || saved.effort
   let what: string
   if (kind === 'agy' && (!model || isAgyOrchestrator(model))) {
     const planner = meta.agyPlanner || settings.agyPlanner
@@ -563,9 +616,9 @@ function runsOn(meta: AnalysisMeta, settings: Settings): string {
         ? `Orchestrator (planner ${planner || "agy's choice"}, executor ${executor || "agy's choice"})`
         : model
           ? 'Orchestrator'
-          : "agy's configured model"
+          : DEFAULT_MODEL.agy
   } else {
-    what = (model || "Claude Code's configured model") + (effort ? `, effort ${effort}` : '')
+    what = (model || DEFAULT_MODEL[kind]) + (effort ? `, effort ${effort}` : '')
   }
   return `${AGENT_LABELS[kind]} · ${what}`
 }
@@ -581,9 +634,8 @@ async function applyChoice(
   before: string
 ): Promise<string | null> {
   const from = agentOf(meta)
-  const to: AgentKind = choice.agent === 'agy' ? 'agy' : 'claude'
-  if (to !== from && !(await agents()).locate(to))
-    throw new Error(to === 'agy' ? AGY_NOT_INSTALLED : CLAUDE_NOT_INSTALLED)
+  const to = agentKindOf(choice.agent)
+  if (to !== from && !(await agents()).locate(to)) throw new Error(NOT_INSTALLED[to])
   // first, so that an analysis it fails for stays as it was
   const prompt = to === from ? null : await handOver(meta, from, to, events, before)
   meta.model = choice.model.trim()
@@ -595,7 +647,7 @@ async function applyChoice(
 }
 
 /**
- * Moves an analysis to the other agent. A session does not move between agents, so the new one
+ * Moves an analysis to another agent. A session does not move between agents, so the new one
  * starts afresh: it gets the skill snapshot the analysis ran with, the system prompt written for
  * it, and handoff.md, the conversation so far. The workspace and its files stay.
  */
@@ -617,15 +669,15 @@ async function handOver(
   let skill: SkillVersion | null = null
   if (skillId) {
     const target = join(skillsDirFor(meta.workspace, to), skillId)
-    await fsp.cp(join(fromSkills, skillId), target, { recursive: true })
+    // agy and Codex load the same folder: there it is already
+    if (skillsDirFor(meta.workspace, to) !== fromSkills)
+      await fsp.cp(join(fromSkills, skillId), target, { recursive: true })
     skill = meta.skillVersion ?? (await skillVersionOf(target))
   }
   const type = (await getRobotTypes()).find((t) => t.id === meta.robotTypeId)
   const prompt = await buildSystemPrompt(dump, type, skill, meta.workspace, to, meta.reportLanguage)
   await fsp.writeFile(promptFile(meta.id), prompt, 'utf8')
-  // agy's rules, written for agy's tools: only agy is to read them
-  if (to === 'agy') await writeAgyRules(meta.id, meta.workspace, prompt)
-  else await fsp.rm(join(meta.workspace, 'AGENTS.md'), { force: true })
+  await writeRules(meta.id, meta.workspace, prompt, to)
   await fsp.writeFile(
     join(meta.workspace, HANDOFF_FILE),
     handoffMarkdown(meta, events, before),
@@ -684,6 +736,8 @@ interface Launch {
   convert: (line: string) => AnalysisEvent[]
   /** Ends what the run was given: its URL on the app's MCP server. */
   close: () => void
+  /** Why a run that gave no result ended, as the agent said it on stdout; empty when it did not. */
+  failure?: () => string
 }
 
 /** One line of Claude Code's stream-json, which is already the app's event shape (it is stored as is). */
@@ -769,13 +823,7 @@ async function agyLaunch(meta: AnalysisMeta, text: string, settings: Settings): 
   const models = rawModel || rawEffort ? await harness.models('agy').catch(() => []) : []
   const { model, effort } = resolveAgyChoice(rawModel, rawEffort, models)
   const hint = [model, effort && `(${effort})`].filter(Boolean).join(' ')
-  const agySkillsDir = skillsDirFor(meta.workspace, 'agy')
-  const skillId = (await exists(join(agySkillsDir, SKILL_ID, 'SKILL.md')))
-    ? SKILL_ID
-    : (await exists(join(agySkillsDir, LEGACY_SKILL_ID, 'SKILL.md')))
-      ? LEGACY_SKILL_ID
-      : null
-  const converter = new AgyConverter(hint, skillId ? [skillId] : [])
+  const converter = agyConverter(hint, await installedSkills(meta.workspace, 'agy'))
   return {
     exe,
     args: agyArgs({
@@ -789,6 +837,57 @@ async function agyLaunch(meta: AnalysisMeta, text: string, settings: Settings): 
     convert: (line) => converter.convert(line),
     close: mcp.close
   }
+}
+
+async function codexLaunch(meta: AnalysisMeta, text: string, settings: Settings): Promise<Launch> {
+  const exe = (await agents()).locate('codex')
+  if (!exe) throw new Error(CODEX_NOT_INSTALLED)
+  // the app's MCP server is given on the command line, at this run's URL
+  const mcp = await openMcpRun(meta.id)
+  const model = meta.model || settings.codexModel
+  const effort = meta.effort || settings.codexEffort
+  const hint = [model, effort && `(${effort})`].filter(Boolean).join(' ')
+  try {
+    const reader = codexStreamReader()
+    const converter = codexConverter(reader, hint, await installedSkills(meta.workspace, 'codex'))
+    return {
+      exe,
+      // workspace-write: commands write in the workspace (and temp) alone, so the dump stays as it
+      // is; network is off for them
+      args: codexArgs({
+        mcpUrl: mcp.url,
+        sandbox: 'workspace-write',
+        model,
+        effort,
+        sessionId: meta.sessionId
+      }),
+      input: text,
+      convert: (line) => converter.convert(line),
+      close: mcp.close,
+      failure: () => reader.error
+    }
+  } catch (e) {
+    mcp.close()
+    throw e
+  }
+}
+
+/** The diagnosis skill installed where `agent` loads skills from, as its init lists skills. */
+async function installedSkills(workspace: string, agent: AgentKind): Promise<string[]> {
+  const dir = skillsDirFor(workspace, agent)
+  for (const id of [SKILL_ID, LEGACY_SKILL_ID])
+    if (await exists(join(dir, id, 'SKILL.md'))) return [id]
+  return []
+}
+
+/** How each agent's turn is prepared. */
+const LAUNCH: Record<
+  AgentKind,
+  (meta: AnalysisMeta, text: string, settings: Settings) => Promise<Launch>
+> = {
+  claude: claudeLaunch,
+  agy: agyLaunch,
+  codex: codexLaunch
 }
 
 /** How a Continue is marked in the transcript (see AnalysisEvent's app_user). */
@@ -815,10 +914,7 @@ async function runTurn(meta: AnalysisMeta, text: string, continued?: ContinuedMa
 
   let launch: Launch
   try {
-    launch =
-      kind === 'agy'
-        ? await agyLaunch(meta, text, settings)
-        : await claudeLaunch(meta, text, settings)
+    launch = await LAUNCH[kind](meta, text, settings)
   } catch (e) {
     await failTurn(
       meta,
@@ -880,7 +976,7 @@ async function runTurn(meta: AnalysisMeta, text: string, continued?: ContinuedMa
       meta.status = 'stopped'
       record(meta.id, { type: 'app_error', text: 'Stopped by user.', ts: nowIso() })
     } else if (!sawResult && meta.status === 'running') {
-      const message = stderr.trim() || `${label} exited with code ${code}`
+      const message = launch.failure?.() || stderr.trim() || `${label} exited with code ${code}`
       setError(meta, message)
       record(meta.id, { type: 'app_error', text: message, ts: nowIso() })
     }
@@ -892,7 +988,7 @@ async function runTurn(meta: AnalysisMeta, text: string, continued?: ContinuedMa
 function setError(meta: AnalysisMeta, message: string): void {
   meta.status = 'error'
   meta.error = message
-  meta.limit = agentLimit(message) ?? undefined
+  meta.limit = agentLimit(message, Date.now(), agentOf(meta)) ?? undefined
 }
 
 async function failTurn(meta: AnalysisMeta, message: string): Promise<void> {

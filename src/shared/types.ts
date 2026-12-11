@@ -1,7 +1,7 @@
 // Types shared by the main process, preload and renderer.
 
-/** Agent CLI that runs an analysis: Claude Code (`claude`) or the Antigravity CLI (`agy`). */
-export type AgentKind = 'claude' | 'agy'
+/** Agent CLI that runs an analysis: Claude Code (`claude`), the Antigravity CLI (`agy`) or Codex (`codex`). */
+export type AgentKind = 'claude' | 'agy' | 'codex'
 
 /** The single diagnosis skill used by every analysis (all playbooks, scripts and sub-skills live inside it). */
 export const SKILL_ID = 'robot-log-diagnosis'
@@ -10,8 +10,16 @@ export const LEGACY_SKILL_ID = 'quicktron-agv-log-diagnosis'
 
 export const AGENT_LABELS: Record<AgentKind, string> = {
   claude: 'Claude Code',
-  agy: 'Antigravity (agy)'
+  agy: 'Antigravity (agy)',
+  codex: 'Codex'
 }
+
+/** The agents an analysis can run on, in the order the pickers list them. */
+export const AGENT_KINDS = Object.keys(AGENT_LABELS) as AgentKind[]
+
+/** `kind` when it names an agent (from the phone, say, or an older file), else Claude Code. */
+export const agentKindOf = (kind: unknown): AgentKind =>
+  AGENT_KINDS.includes(kind as AgentKind) ? (kind as AgentKind) : 'claude'
 
 /**
  * A site the robots and their logs come from. Each has its own VOS server, library folder and
@@ -89,6 +97,12 @@ export interface Settings {
   agyAllow: string[]
   /** agy permission rules that are always refused, e.g. read_url(*). Writing into the dump is always denied. */
   agyDeny: string[]
+  /** The Codex CLI executable. Empty finds the one installed. */
+  codexPath: string
+  /** Model id passed to codex -m (see its model list). Empty = Codex's default model. */
+  codexModel: string
+  /** Reasoning effort passed to codex as model_reasoning_effort. Empty = the model's default. */
+  codexEffort: string
   /** Fetch VOS error history automatically for newly found dumps. */
   vosAutoFetch: boolean
   /** Hours of error history before the collection time that count as "around the collection". */
@@ -546,8 +560,8 @@ export interface AnalysisMeta {
   robotTypeId: string | null
   robotTypeName: string
   /**
-   * The agent its turns run on: the one it started with, until the user continued it with the
-   * other. Missing on analyses created before agy support: Claude Code.
+   * The agent its turns run on: the one it started with, until the user continued it with
+   * another. Missing on analyses created before agy support: Claude Code.
    */
   agent?: AgentKind
   model: string
@@ -556,12 +570,12 @@ export interface AnalysisMeta {
   reportLanguage?: string
   /** The skill snapshot copied into the workspace (missing on older analyses or without a skill). */
   skillVersion?: SkillVersion
-  /** Claude Code session id or agy conversation id, for follow-ups. */
+  /** Claude Code session id, agy conversation id or Codex thread id, for follow-ups. */
   sessionId?: string
   status: AnalysisStatus
   createdAt: string
   updatedAt: string
-  /** Reported by Claude Code only; agy does not report a cost. */
+  /** Reported by Claude Code only; agy and Codex do not report a cost. */
   costUsd: number
   turns: number
   durationMs: number
@@ -583,7 +597,7 @@ export interface AnalysisMeta {
 
 /**
  * The agent and model an analysis goes on with when the user continues it. The same agent goes on
- * in the same session; the other one starts a new session that reads what happened so far.
+ * in the same session; another one starts a new session that reads what happened so far.
  */
 export interface ContinueChoice {
   agent: AgentKind
@@ -829,7 +843,7 @@ export type { AgentModel, AgentStatus, UsageWindow } from '@dawnlit/agent-harnes
 
 /**
  * Raw stream-json event from `claude -p --output-format stream-json`, or an app event.
- * agy events are converted to the same shapes (see src/main/agy.ts).
+ * agy's and Codex's events are converted to the same shapes (see src/main/convert.ts).
  */
 export type AnalysisEvent =
   /**

@@ -1,8 +1,8 @@
 # FloorDesk
 
 FloorDesk (formerly Robot Log Analyzer) is a desktop app (Electron + React + TypeScript) for
-organizing robot log dumps and analyzing them with an agent (Claude Code or the Antigravity CLI
-`agy`) that uses the **`robot-log-diagnosis`** skill you can view and edit in the app. It is the
+organizing robot log dumps and analyzing them with an agent (Claude Code, the Antigravity CLI
+`agy` or Codex) that uses the **`robot-log-diagnosis`** skill you can view and edit in the app. It is the
 computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the phone app.
 
 - **Locations:** manage multiple warehouses/sites from the **Locations** page (or the switcher at
@@ -61,8 +61,8 @@ computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the pho
 - **Robot types:** each dump is auto-detected from its `params-v9.json` (`robot_type_name`,
   `robot_type`, `robot_code`, …) using rules you define, and you can override the type per dump.
   Each robot type has its own model-specific notes for the agent.
-- **Analyses:** pick a dump, describe the problem (or use a template), choose the agent (Claude Code or
-  agy), and the agent investigates using the diagnosis skill (`robot-log-diagnosis`) and that robot type's notes. Tool calls, camera frames it opens, and its reasoning stream live;
+- **Analyses:** pick a dump, describe the problem (or use a template), choose the agent (Claude Code,
+  agy or Codex), and the agent investigates using the diagnosis skill (`robot-log-diagnosis`) and that robot type's notes. Tool calls, camera frames it opens, and its reasoning stream live;
   it writes a `report.md` in your chosen target language (default in Settings → Agent, overridable per analysis; Report tab also translates into other languages and exports to `.md`). Ask follow-ups in the same session.
   - **Stop / Continue:** **Stop** ends the agent's run (with its python/bash children). An analysis
     that stopped, was running when the app closed, or ended with an error has a **Continue** button
@@ -71,10 +71,10 @@ computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the pho
     ended before the agent started its session, or before it took a step on the last question (a
     refused request, say), asks that question again instead.
   - **Continue with…** picks what it goes on with, for that analysis only (Settings stay as they
-    are): either agent, any model it lists (agy's by provider: Gemini, Claude, GPT, and the
+    are): any agent, any model it lists (agy's by provider: Gemini, Claude, GPT, and the
     Orchestrator with its planner and executor), and the effort, with the agent's plan usage
     below and a limit the analysis stopped on marked beside the models it covers. Its own agent
-    goes on in the same session. A session cannot move between agents, so the other agent takes
+    goes on in the same session. A session cannot move between agents, so another agent takes
     over in a new one: the app copies the skill snapshot the analysis ran with to where that agent
     loads skills, writes its system prompt, and writes `handoff.md` to the workspace, the
     conversation so far with each tool call and its result shortened, which the agent reads first.
@@ -91,7 +91,7 @@ computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the pho
     input read from the prompt cache (`cache hit 97%`). Hover it for the token counts and the
     turn's first request: a high share there means a follow-up or Continue found the conversation
     still cached (Claude Code's runs here write 1-hour entries, renewed by every request); a low
-    one means it had expired and was sent in full again. agy does not report its cache.
+    one means it had expired and was sent in full again. agy and Codex do not report their cache.
   - **Titles:** the agent starts `report.md` with a `# ` heading naming the incident: fault code,
     robot-local time and cause in a few words, e.g.
     `MOC002301 at 14:32 - QR code 5023 unreadable, dirty label`. Unless you typed a title when
@@ -152,8 +152,13 @@ computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the pho
 - Node.js 24+ (agent-harness requires it)
 - At least one agent CLI, installed and signed in. Analyses run it headless with your existing login.
   - [Claude Code](https://code.claude.com): run `claude` in a terminal once.
-  - Antigravity CLI (`agy`, tested with 1.5.15): run `agy` in a terminal once. Settings → Agent picks
-    which one new analyses use; each analysis can still pick the other.
+  - Antigravity CLI (`agy`, tested with 1.5.15): run `agy` in a terminal once.
+  - [Codex](https://developers.openai.com/codex) (tested with 0.177): run `codex login` in a
+    terminal once. The app finds the standalone installer's copy
+    (`%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`) or one on the PATH (npm's `codex.cmd`).
+
+  Settings → Agent picks which one new analyses use; each analysis can still pick another.
+
 - Python 3 on PATH (the Quicktron skill's scripts use it)
 
 ## Run
@@ -245,7 +250,7 @@ published at once. A draft left by a run that failed while uploading is replaced
    [the app's tools](#the-apps-tools-mcp) to reach for, and to file skill improvements with them
    instead of editing the skill copy. Your notes on the dump are added too.
 
-4. Events are stored in `analyses\<id>\events.jsonl`. Follow-ups and Continue reuse the session with `--resume`, except after Continue with… moved the analysis to the other agent (see Analyses).
+4. Events are stored in `analyses\<id>\events.jsonl`. Follow-ups and Continue reuse the session with `--resume`, except after Continue with… moved the analysis to another agent (see Analyses).
 
 ### With agy (Antigravity CLI)
 
@@ -289,6 +294,42 @@ The same steps, with agy's conventions:
   servers), it reports no cost, and headless runs cannot ask for permission (an action that needs
   approval is refused and the run continues).
 
+### With Codex
+
+agent-harness has no Codex of its own, so the app adds it (`src/main/codex.ts`): found where its
+installer puts it or on the PATH, and asked through `codex app-server` (JSON-RPC on stdio) for its
+sign-in, plan usage (`account/rateLimits/read`, shown under Settings → Codex and in Continue with…)
+and models (`model/list`). Then the same steps, with Codex's conventions:
+
+- The skill is copied into `workspace\.agents\skills\`, which Codex loads as agy does. Handing an
+  analysis over between agy and Codex finds it already there.
+- The instructions are written to `workspace\AGENTS.md`, which Codex reads as the project's
+  instructions, up to 32 KB: a longer prompt starts with a pointer to the full `system-prompt.md`.
+- The app runs:
+
+  ```
+  codex exec [resume <thread>] --json --skip-git-repo-check
+      --ignore-user-config                                   # not ~/.codex/config.toml
+      -c approval_policy="never" -c sandbox_mode="workspace-write"
+      -c windows.sandbox="<from config.toml, else unelevated>"   # Windows only
+      -c mcp_servers.rla.url="<this run's URL>"
+      -c mcp_servers.rla.default_tools_approval_mode="approve"
+      [-m …] [-c model_reasoning_effort="…"] -
+  ```
+
+  The message goes in on stdin (`-`). `--ignore-user-config` keeps out your Codex config (its MCP
+  servers, plugins such as computer use, notify hooks, default model) as `--setting-sources project`
+  does for Claude Code; only its Windows sandbox is passed on, because `codex exec` refuses every
+  command without one. Nothing can be approved headless, so nothing is asked: the workspace-write
+  sandbox lets commands write only in the workspace and the temp folder (the dump stays as it is)
+  and gives them no network, and the app's own tools are approved for the run.
+
+- Codex's events (`thread.started`, `item.started` / `item.completed` for each reply, command, MCP
+  tool call and file change, `turn.completed` / `turn.failed`) are converted to the same shapes as
+  Claude Code's. Follow-ups and Continue resume the thread with `codex exec resume`.
+- Codex reports no cost. When it stops on its usage limit ("try again at 3:04 PM"), the analysis
+  says when it lifts.
+
 ### The app's tools (MCP)
 
 The app serves tools to the agent on its own MCP server (`rla`), running in the app, so they use
@@ -312,7 +353,7 @@ stops working when the run ends. Requests from web pages (with an `Origin` heade
 Times go in and come out on the robot's clock, like its log timestamps. The robot is matched by
 IP: `robot_code` in `params-v9.json` names the model (every M100 at a site can share one), and VOS
 can list robots sharing a VIN. Transcripts show the tools by what they do (VOS errors, Fleet
-faults, …), for agy too.
+faults, …), for agy and Codex too.
 
 ## VOS (Vehicle Operation Suit)
 
@@ -543,20 +584,20 @@ committed and packaged with the app:
 The folder keeps the app's former name, as `package.json`'s `name` and the `appId` do
 (`electron-builder.yml`), so renaming the app moved nothing.
 
-| Path                          | Contents                                                                                                                                                                       |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `data\settings.json`          | Settings and configured locations (`locations[]`, `activeLocationId`)                                                                                                          |
-| `data\robot-types.json`       | Robot types, rules, notes                                                                                                                                                      |
-| `data\library.json`           | Dump index (location, overrides, notes, extracted archives)                                                                                                                    |
-| `data\vos-errors\`            | Cached VOS Error History per dump (`<dump id>.json`, `.raw.json` = VOS's answer)                                                                                               |
-| `data\vos-credentials.json`   | VOS passwords per location, encrypted                                                                                                                                          |
-| `data\skill-suggestions.json` | Skill changes agents proposed (Skill → Ideas), with the analyses that ran into each                                                                                            |
-| `data\phone-devices.json`     | Phones paired with the phone link, each with its key encrypted                                                                                                                 |
-| `skills\robot-log-diagnosis\` | Packaged app's writable skill copy (dev mode edits the repo's `skills\robot-log-diagnosis\` directly)                                                                          |
-| `library\`                    | Default location's copied / extracted dumps (configurable per location)                                                                                                        |
-| `libraries\<location>\`       | Default library folder for additional locations (configurable per location)                                                                                                    |
-| `archive-backups\`            | Imported archives moved out of the way, when that setting is on and no folder is set                                                                                           |
-| `analyses\<id>\`              | `meta.json` (with the findings), `events.jsonl`, `system-prompt.md`, `mcp.json` (Claude Code) or `agy-settings.json` (agy), `translations\`, `workspace\` (report.md, scratch) |
+| Path                          | Contents                                                                                                                                                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data\settings.json`          | Settings and configured locations (`locations[]`, `activeLocationId`)                                                                                                                                         |
+| `data\robot-types.json`       | Robot types, rules, notes                                                                                                                                                                                     |
+| `data\library.json`           | Dump index (location, overrides, notes, extracted archives)                                                                                                                                                   |
+| `data\vos-errors\`            | Cached VOS Error History per dump (`<dump id>.json`, `.raw.json` = VOS's answer)                                                                                                                              |
+| `data\vos-credentials.json`   | VOS passwords per location, encrypted                                                                                                                                                                         |
+| `data\skill-suggestions.json` | Skill changes agents proposed (Skill → Ideas), with the analyses that ran into each                                                                                                                           |
+| `data\phone-devices.json`     | Phones paired with the phone link, each with its key encrypted                                                                                                                                                |
+| `skills\robot-log-diagnosis\` | Packaged app's writable skill copy (dev mode edits the repo's `skills\robot-log-diagnosis\` directly)                                                                                                         |
+| `library\`                    | Default location's copied / extracted dumps (configurable per location)                                                                                                                                       |
+| `libraries\<location>\`       | Default library folder for additional locations (configurable per location)                                                                                                                                   |
+| `archive-backups\`            | Imported archives moved out of the way, when that setting is on and no folder is set                                                                                                                          |
+| `analyses\<id>\`              | `meta.json` (with the findings), `events.jsonl`, `system-prompt.md`, `mcp.json` (Claude Code) or `agy-settings.json` (agy), `translations\`, `workspace\` (report.md, scratch; `AGENTS.md` for agy and Codex) |
 
 The bundled `robot-log-diagnosis` skill ships with the app, along with three built-in robot types:
 
@@ -587,6 +628,9 @@ src/main/        Electron main process
   agent.ts       runs the agent CLI headless, parses stream-json, stores transcripts
   agents.ts      the agent CLIs through agent-harness: where each is, status, usage, models
   agy.ts         agy command line, permission settings, agy → Claude stream-json conversion
+  codex.ts       Codex as agent-harness is taught it (app server: sign-in, usage, models), its
+                 command line, and its JSONL events read into the harness's
+  convert.ts     agy's and Codex's events → Claude Code stream-json, as transcripts store them
   library.ts     dump discovery, archive extraction, import/copy
   media.ts       a dump's photos & videos: adding, phone uploads, thumbnails, the rla-media: protocol
   dumpExport.ts  a dump folder → .7z (bsdtar, LZMA2 level 9, solid), with progress and cancel

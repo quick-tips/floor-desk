@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { agyModelChoices, isAgyOrchestrator, resolveAgyChoice } from '@dawnlit/agent-harness/models'
 import {
+  AGENT_KINDS,
   AGENT_LABELS,
   type AgentKind,
   type AgentStatus,
@@ -64,6 +65,10 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   const claudeModels = claudeChoices(claude.models)
   const claudeEfforts = effortsFor(claude.models, s.model)
   const claudeEffortAdjustable = claudeEfforts.length > 0
+  // Codex lists its models through its app server, without running a turn either
+  const codex = useAgentModels('codex', true)
+  const codexEfforts = effortsFor(codex.models, s.codexModel)
+  const codexEffortAdjustable = codexEfforts.length > 0
 
   const set = <K extends keyof Settings>(k: K, v: Settings[K]): void => setS({ ...s, [k]: v })
 
@@ -94,6 +99,9 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
       agyExecutor: s.agyExecutor,
       agyAllow: lines(agyAllowText, s.agyAllow),
       agyDeny: lines(agyDenyText, s.agyDeny),
+      codexPath: s.codexPath,
+      codexModel: s.codexModel,
+      codexEffort: codexEfforts.includes(s.codexEffort) ? s.codexEffort : '',
       vosAutoFetch: s.vosAutoFetch,
       vosHoursBefore: s.vosHoursBefore,
       vosRefreshSeconds: s.vosRefreshSeconds,
@@ -127,7 +135,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               <div className="min-w-0 flex-1">
                 <div className="text-[13px] font-medium text-gray-900">Run new analyses with</div>
                 <div className="mt-0.5 text-[11.5px] text-gray-500">
-                  The other agent can still be picked in New analysis. Follow-ups use the
+                  Another agent can still be picked in New analysis. Follow-ups use the
                   analysis&apos; own agent: the one it started with, or the one it was continued
                   with.
                 </div>
@@ -138,7 +146,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   set('agent', k)
                   if (k === 'agy') setAgyModelsWanted(true)
                 }}
-                options={(Object.keys(AGENT_LABELS) as AgentKind[]).map((k) => ({
+                options={AGENT_KINDS.map((k) => ({
                   value: k,
                   label: AGENT_LABELS[k]
                 }))}
@@ -396,6 +404,83 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
             </div>
           </SettingsCard>
 
+          <SettingsCard title="Codex">
+            <div className="p-4">
+              <AgentPathField
+                kind="codex"
+                label="Codex CLI"
+                hint="Analyses run it headless (codex exec --json) with your existing login: run `codex login` once in a terminal to sign in."
+                value={s.codexPath}
+                onSaved={(p) => setS((cur) => ({ ...cur, codexPath: p }))}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4 p-4">
+              <Field
+                label="Default model"
+                hint={
+                  codex.loading
+                    ? 'Loading models from Codex…'
+                    : codex.error
+                      ? `Could not list models: ${codex.error}`
+                      : 'The models your Codex sign-in offers.'
+                }
+              >
+                <select
+                  className={inputCls}
+                  value={s.codexModel}
+                  onChange={(e) => {
+                    const nextModel = e.target.value
+                    const nextEfforts = effortsFor(codex.models, nextModel)
+                    setS({
+                      ...s,
+                      codexModel: nextModel,
+                      codexEffort: nextEfforts.includes(s.codexEffort) ? s.codexEffort : ''
+                    })
+                  }}
+                >
+                  <option value="">Codex&apos;s default model</option>
+                  {codex.models.map((m) => (
+                    <option key={m.id} value={m.id} title={m.description}>
+                      {m.label}
+                    </option>
+                  ))}
+                  {s.codexModel && !codex.models.some((m) => m.id === s.codexModel) && (
+                    <option value={s.codexModel}>{s.codexModel}</option>
+                  )}
+                </select>
+              </Field>
+              <Field
+                label="Default effort"
+                hint={!codexEffortAdjustable ? 'Not adjustable for this model.' : undefined}
+              >
+                <select
+                  className={inputCls}
+                  value={codexEfforts.includes(s.codexEffort) ? s.codexEffort : ''}
+                  disabled={!codexEffortAdjustable}
+                  onChange={(e) => set('codexEffort', e.target.value)}
+                >
+                  <option value="">
+                    {codexEffortAdjustable ? 'Codex default' : 'Not adjustable'}
+                  </option>
+                  {codexEfforts.map((x) => (
+                    <option key={x} value={x}>
+                      {x}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <div className="p-4">
+              <p className="text-[11.5px] leading-relaxed text-gray-500">
+                Runs use Codex&apos;s workspace-write sandbox and never ask for approval: commands
+                can write only in the analysis&apos; workspace (and the temp folder), so the dump
+                stays as it is, and they have no network. The app&apos;s own tools are approved for
+                it. Your ~/.codex/config.toml is not loaded (its MCP servers, plugins and default
+                model), except the Windows sandbox it sets up. Codex reports no cost.
+              </p>
+            </div>
+          </SettingsCard>
+
           <SettingsCard
             title="Log library"
             description="Each location has its own library folder configured on the Locations page."
@@ -648,9 +733,17 @@ function refreshLabel(seconds: number): string {
   return seconds % 60 ? `Every ${seconds} seconds` : `Every ${seconds / 60} minutes`
 }
 
+/** The setting that holds each agent's path. */
+const PATH_SETTING = {
+  claude: 'claudePath',
+  agy: 'agyPath',
+  codex: 'codexPath'
+} as const satisfies Record<AgentKind, keyof Settings>
+
 /** The settings that change only the agent's path, saved without the rest of the form. */
-const pathPatch = (kind: AgentKind, path: string): Partial<Settings> =>
-  kind === 'claude' ? { claudePath: path } : { agyPath: path }
+const pathPatch = (kind: AgentKind, path: string): Partial<Settings> => ({
+  [PATH_SETTING[kind]]: path
+})
 
 /** What to say about the path: set here, found, being looked for, or nowhere. */
 function pathHelp(kind: AgentKind, set: boolean, found: string | null | undefined): string {
@@ -736,7 +829,7 @@ function AgentPathField({
   const store = async (path: string): Promise<void> => {
     try {
       const saved = await api.saveSettings(pathPatch(kind, path))
-      onSaved(kind === 'claude' ? saved.claudePath : saved.agyPath)
+      onSaved(saved[PATH_SETTING[kind]])
       stopEditing()
     } catch (e) {
       setNote(`Not saved: ${ipcError(e)}`)

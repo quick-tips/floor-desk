@@ -2,16 +2,19 @@
 //
 // `agy --print= --input-format stream-json --output-format stream-json` reads the user message as
 // one NDJSON line on stdin and prints its steps as stream-json, which agent-harness's
-// agyStreamReader reads (as LitPath's does). The converter below turns its events into the
-// Claude Code stream-json shapes the app already stores and renders (system/init, assistant
-// text + tool_use, user tool_result, result, stream_event).
+// agyStreamReader reads (as LitPath's does). agyConverter turns its events into the Claude Code
+// stream-json shapes the app already stores and renders (see convert.ts).
 
-import { randomUUID } from "crypto";
-import { promises as fsp } from "fs";
-import { join } from "path";
-import { type AgentEvent, type AgentToolCall, agyOrchestrator, agyRule, agyStreamReader } from "@dawnlit/agent-harness";
-import type { AnalysisEvent } from "../shared/types";
-import { AGY_MCP_PLUGIN, AGY_MCP_SERVER, MCP_SERVER } from "./mcp/names";
+import { promises as fsp } from 'fs'
+import { join } from 'path'
+import {
+  type AgentToolCall,
+  agyOrchestrator,
+  agyRule,
+  agyStreamReader
+} from '@dawnlit/agent-harness'
+import { StreamConverter } from './convert'
+import { AGY_MCP_PLUGIN, AGY_MCP_SERVER, MCP_SERVER } from './mcp/names'
 
 /** agy reads its rules from AGENTS.md; it truncates a rule file above this size. */
 export const AGY_RULE_FILE_LIMIT = 24_000
@@ -91,131 +94,17 @@ export function agyInput(text: string): string {
 }
 
 /** Converts one agy run's output. Create one per process. */
-export class AgyConverter {
-  private readonly reader = agyStreamReader()
-  private responses = 0
-  private readonly startedAt = Date.now()
-
-  constructor(
-    /** Shown as the model when agy uses its configured default (init omits it then). */
-    private readonly modelHint: string,
-    /** Skill installed in the workspace (agy's init does not list skills). */
-    private readonly skills: string[]
-  ) {}
-
-  /** The events one line of agy's stdout holds (none for a line that is not one of its events). */
-  convert(line: string): AnalysisEvent[] {
-    return this.reader.read(line).flatMap((e) => this.event(e))
-  }
-
-  /** An id for agy's step, unique within the analysis. */
-  private id(step: string): string {
-    return `agy-${this.reader.sessionId}-${step}`
-  }
-
-  private event(e: AgentEvent): AnalysisEvent[] {
-    switch (e.type) {
-      case 'init':
-        return [
-          {
-            type: 'system',
-            subtype: 'init',
-            uuid: randomUUID(),
-            model: e.model || this.modelHint || 'agy default model',
-            session_id: e.sessionId,
-            skills: this.skills,
-            tools: e.tools,
-            cwd: e.cwd
-          }
-        ]
-      case 'delta':
-        // agy streams its replies' text alone
-        if (e.block !== 'text') return []
-        return [
-          // the first delta of a reply opens its block
-          ...(e.text === e.delta
-            ? [liveEvent({ type: 'content_block_start', content_block: { type: 'text' } })]
-            : []),
-          liveEvent({ type: 'content_block_delta', delta: { type: 'text_delta', text: e.delta } })
-        ]
-      case 'text':
-        this.responses++
-        if (!e.text.trim()) return []
-        return [
-          {
-            type: 'assistant',
-            uuid: randomUUID(),
-            message: {
-              id: this.id(e.id),
-              role: 'assistant',
-              content: [{ type: 'text', text: e.text }]
-            },
-            usage: e.usage
-          }
-        ]
-      case 'thinking':
-        // agy shows none
-        return []
-      case 'tool-call':
-        return [
-          {
-            type: 'assistant',
-            uuid: randomUUID(),
-            message: {
-              id: `${this.id(e.call.id)}-call`,
-              role: 'assistant',
-              content: [
-                {
-                  type: 'tool_use',
-                  id: this.id(e.call.id),
-                  ...toolName(e.call)
-                }
-              ]
-            }
-          }
-        ]
-      case 'tool-result':
-        return [
-          {
-            type: 'user',
-            uuid: randomUUID(),
-            message: {
-              role: 'user',
-              content: [
-                {
-                  type: 'tool_result',
-                  tool_use_id: this.id(e.call.id),
-                  content: e.output,
-                  is_error: e.isError
-                }
-              ]
-            }
-          }
-        ]
-      case 'result': {
-        const r = e.result
-        const status = r.status ?? 'ERROR'
-        return [
-          {
-            type: 'result',
-            uuid: randomUUID(),
-            subtype: r.ok ? 'success' : status.toLowerCase(),
-            is_error: !r.ok,
-            result: r.ok ? r.response : r.error || r.response || status,
-            // agy reports totals for the whole conversation; the app counts per run
-            duration_ms: Date.now() - this.startedAt,
-            num_turns: this.responses,
-            session_id: r.sessionId,
-            usage: r.usage,
-            // agy reports no cost
-            cost_unknown: true
-          }
-        ]
-      }
-    }
-  }
-}
-
-function liveEvent(event: Record<string, unknown>): AnalysisEvent {
-  return { type: 'stream_event', event }
+export function agyConverter(
+  /** Shown as the model when agy uses its configured default (init omits it then). */
+  modelHint: string,
+  /** Skill installed in the workspace (agy's init does not list skills). */
+  skills: string[]
+): StreamConverter {
+  return new StreamConverter(agyStreamReader(), {
+    modelHint: modelHint || 'agy default model',
+    skills,
+    // agy numbers its steps through the conversation
+    idOf: (step, sessionId) => `agy-${sessionId}-${step}`,
+    toolName
+  })
 }

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import {
   AGENT_LABELS,
+  agentKindOf,
   type AgentLimit,
   ALL_LOCATIONS,
   type AnalysisEvent,
@@ -363,7 +364,7 @@ function AnalysisView({
               </button>
               {locationName && <Badge>{locationName}</Badge>}
               <span>· {meta.robotTypeName}</span>
-              <span>· {AGENT_LABELS[meta.agent ?? 'claude']}</span>
+              <span>· {AGENT_LABELS[agentKindOf(meta.agent)]}</span>
               {meta.model && <span>· {meta.model}</span>}
               {meta.effort && <span>· effort {meta.effort}</span>}
               {meta.agyPlanner && (
@@ -414,7 +415,7 @@ function AnalysisView({
                 icon={<SlidersHorizontal size={12} />}
                 disabled={continuing}
                 onClick={() => setChoosing(true)}
-                title="Continue on another model or agent: any model agy or Claude Code offers"
+                title="Continue on another model or agent: any model Claude Code, agy or Codex offers"
               >
                 Continue with…
               </Button>
@@ -488,10 +489,10 @@ function AnalysisView({
             ]}
           />
           <div className="flex-1" />
-          {meta.agent === 'agy' ? (
+          {agentKindOf(meta.agent) !== 'claude' ? (
             <div
               className="text-[11.5px] text-gray-400 tabular-nums"
-              title="agy does not report a cost"
+              title={`${AGENT_LABELS[agentKindOf(meta.agent)]} does not report a cost`}
             >
               {meta.turns} turns · {formatDuration(meta.durationMs)}
             </div>
@@ -795,7 +796,7 @@ function LimitNotice({
   const gemini = limit.thirdParty && meta.agent === 'agy'
   const what = limit.thirdParty
     ? "agy's quota for its Claude and GPT models is used up."
-    : `${AGENT_LABELS[meta.agent ?? 'claude']} reached its usage limit.`
+    : `${AGENT_LABELS[agentKindOf(meta.agent)]} reached its usage limit.`
   const when =
     resetsAt === null || !limit.resetsAt
       ? 'It did not say when the limit lifts.'
@@ -826,7 +827,7 @@ function LimitNotice({
         icon={<SlidersHorizontal size={12} />}
         disabled={busy}
         onClick={onChoose}
-        title="Continue on another model or agent: any model agy or Claude Code offers"
+        title="Continue on another model or agent: any model Claude Code, agy or Codex offers"
       >
         Continue with…
       </Button>

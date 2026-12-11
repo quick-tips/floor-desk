@@ -1,6 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Download, FileText, Languages, Loader2, RefreshCw, Square, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  AlertTriangle,
+  Download,
+  FileText,
+  Languages,
+  Loader2,
+  RefreshCw,
+  Square,
+  Trash2
+} from 'lucide-react'
+import {
+  AGENT_LABELS,
+  agentKindOf,
   type AnalysisMeta,
   REPORT_LANGUAGES,
   type ReportLanguage,
@@ -8,13 +19,13 @@ import {
   type ReportTranslations,
   resolveReportLanguage,
   type TranslationEvent
-} from "../../../shared/types";
-import { Markdown } from "./Markdown";
-import { Button, Empty } from "./ui";
-import { cx, inputBase } from "../lib/cls";
-import { api } from "../lib/hooks";
-import { usePrompt } from "../lib/prompt";
-import { ipcError, timeAgo } from "../lib/format";
+} from '../../../shared/types'
+import { Markdown } from './Markdown'
+import { Button, Empty } from './ui'
+import { cx, inputBase } from '../lib/cls'
+import { api } from '../lib/hooks'
+import { usePrompt } from '../lib/prompt'
+import { ipcError, timeAgo } from '../lib/format'
 
 /** The language last picked for reading reports; opened first when an analysis has it. */
 const PREF_KEY = 'rla.reportLanguage'
@@ -299,8 +310,8 @@ export function ReportPane({
         <div className="flex items-center gap-2 rounded-[10px] border border-brand-500/20 bg-brand-500/[0.07] px-3.5 py-2.5 text-[13px] text-brand-700">
           <Loader2 size={14} className="animate-spin text-brand-500" />
           <span className="flex-1">
-            Translating to {viewing?.label}… The {meta.agent === 'agy' ? 'agy' : 'Claude'} agent
-            translates outside the conversation.
+            Translating to {viewing?.label}… {AGENT_LABELS[agentKindOf(meta.agent)]} translates
+            outside the conversation.
           </span>
           <Button
             size="sm"
