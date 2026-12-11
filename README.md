@@ -26,7 +26,8 @@ computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the pho
   thumbnails (Explorer's / Quick Look's, so videos get a frame); click one to view it full size or
   play it (← → between them, Esc closes), open it in the system's viewer, or move it to the
   Recycle Bin. Files are dated when they were taken. An analysis of the dump lists them for the
-  agent, which can look at the photos. A video whose codec the app can't play (HEVC without
+  agent, which can look at the photos; it is also given their folder and told to look there again
+  before it finishes its report, for any added while it works. A video whose codec the app can't play (HEVC without
   Windows' HEVC extension, say) opens in the system's player.
 - **Export 7z:** a dump's panel saves the dump folder as a `.7z` (to Downloads by default, named
   after its `<ip>_<yymmddhhmmss>` folder), packed as small as the system's `tar` (bsdtar) makes it:
@@ -468,10 +469,15 @@ phone ──(Wi-Fi or Tailscale, sealed requests)──> this app ──(VOS log
   (with thumbnails from `media.thumbs` and the `jobId`). As soon as the download is extracted into
   the library they move into the new dump's `_media` folder, before its VOS errors are fetched and
   the analysis starts, so the agent sees them; the job then carries the `dumpId`, and one still
-  being sent goes straight into the dump. If the logs don't reach the library (the download or the
+  being sent goes straight into the dump. While the phone is still sending (a file began, sent a
+  piece or finished in the last 10 s), the analysis waits for them, at most 3 minutes; the jobs
+  list says so. If the logs don't reach the library (the download or the
   extraction fails), they go into a `FloorPilot photos - <robot> <time>` folder in Downloads, which
   the phone is told; so do any left from a download that the app was closed during, when it next
-  starts.
+  starts. Logs only downloaded (an event's Download logs, saved into Downloads and no dump) take
+  photos and videos too: staged the same way while they download, then moved into that folder
+  beside the saved logs, where later ones go straight in. The job's `takesMedia` tells the phone
+  when it can send them.
 - **Downloads on this computer:** FloorPilot's Logs tab shows what this computer is downloading or
   adding to its library, from the jobs list (`library.jobs`): robot logs from VOS, whether started
   here or from a phone, archives being extracted and folders being copied in, with how far each

@@ -11,6 +11,9 @@ import type {
 } from '../shared/types'
 import { createAnalysis } from './agent'
 import { importArchive, runJob, setJobProgress, setJobStep } from './library'
+
+/** Runs once the logs are a dump, before its analysis starts; `step` says what it is doing. */
+type OnDump = (dumpId: string, step: (detail: string) => void) => Promise<void>
 import { getSettings, resolveLocation } from './settings'
 import { broadcast, errMsg, formatBytes, mainEvents } from './util'
 import * as vos from './vos'
@@ -30,11 +33,12 @@ const STAGE_TEXT: Record<RobotLogStage, string> = {
  * stages after) whether or not the window that asked for it is still open.
  *
  * `onDump` runs once the logs are a dump in the library, before the analysis starts (the phone
- * moves the photos and videos taken meanwhile into it); what it throws stops nothing.
+ * moves the photos and videos taken meanwhile into it, and waits for those still coming); what it
+ * throws stops nothing.
  */
 export async function downloadRobotLogs(
   req: VosRobotLogRequest,
-  { onDump }: { onDump?: (dumpId: string) => Promise<void> } = {}
+  { onDump }: { onDump?: OnDump } = {}
 ): Promise<VosRobotLogResult> {
   const settings = await getSettings()
   const loc = resolveLocation(settings, req.locationId)
@@ -72,7 +76,7 @@ async function analyze(
   locationId: string,
   saved: VosDownload,
   job: Job,
-  onDump?: (dumpId: string) => Promise<void>
+  onDump?: OnDump
 ): Promise<VosRobotLogResult> {
   const stage = (s: RobotLogStage): void => {
     setJobStep(job, STAGE_TEXT[s])
@@ -91,7 +95,7 @@ async function analyze(
       )
     }
     // its own problems are its to tell: the analysis starts anyway
-    await onDump?.(dump.id).catch(() => undefined)
+    await onDump?.(dump.id, (detail) => setJobStep(job, detail)).catch(() => undefined)
     stage('analyzing')
     // as for any new dump: its VOS errors around the collection go into the agent's instructions
     if ((await getSettings()).vosAutoFetch) await vos.fetchDumpErrors(dump.id)

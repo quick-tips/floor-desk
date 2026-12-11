@@ -1,7 +1,7 @@
 // Photos and videos attached to log dumps (src/shared/media.ts): listing them, adding them from this
 // computer, uploads from FloorPilot in pieces (the phone link), also for logs still downloading
-// (staged until their dump is in the library), thumbnails, and the rla-media: protocol the window
-// shows them through.
+// (staged until their dump is in the library, or their folder in Downloads), thumbnails, and the
+// rla-media: protocol the window shows them through.
 //
 // They are files in the dump's _media folder, so they stay with the dump: Export 7z takes them
 // along, deleting the dump from the library deletes them, and the agent can open the photos.
@@ -197,8 +197,11 @@ const UPLOAD_IDLE_MS = 30 * 60e3
 const FINISHED_MS = 10 * 60e3
 const PART_PREFIX = '.upload-'
 
-/** Where an upload goes: a dump, or the photos staged under a key for logs still on their way. */
-export type UploadTarget = { dumpId: string } | { staged: string }
+/**
+ * Where an upload goes: a dump, a folder (photos for logs saved into Downloads), or the photos
+ * staged under a key for logs still on their way.
+ */
+export type UploadTarget = StagedTarget | { staged: string }
 
 interface Upload {
   id: string
@@ -218,6 +221,22 @@ interface Upload {
 const uploads = new Map<string, Upload>()
 const finished = new Map<string, { device: string; media: DumpMedia; at: number }>()
 
+/**
+ * The phone sends one file after another, a moment apart: uploads for logs are over once none has
+ * begun, sent a piece or finished for this long.
+ */
+const UPLOAD_QUIET_MS = 10e3
+/** When uploads last moved, by where they go (see activityKey). */
+const lastActivity = new Map<string, number>()
+
+const activityKey = (to: UploadTarget): string =>
+  'staged' in to ? `staged:${to.staged}` : 'dumpId' in to ? `dump:${to.dumpId}` : `dir:${to.dir}`
+
+function touch(u: Upload): void {
+  u.touchedAt = Date.now()
+  lastActivity.set(activityKey(u.to), u.touchedAt)
+}
+
 /** Unfinished uploads from before the app last started: nothing will send the rest of them. */
 async function dropStaleParts(dir: string): Promise<void> {
   for (const n of await fsp.readdir(dir).catch(() => [] as string[])) {
@@ -235,7 +254,7 @@ export async function beginUpload(
   if ('staged' in to) {
     staging.add(to.staged)
     dir = stagedDir(to.staged)
-  } else dir = dirOf(await dumpOf(to.dumpId))
+  } else dir = await targetDir(to)
   const name = cleanName(p.name)
   if (!mediaKind(name)) throw new Error('Only photos and videos can be added to a log dump')
   const id = randomBytes(8).toString('hex')
@@ -247,7 +266,7 @@ export async function beginUpload(
   } catch (e) {
     throw new Error(`Can't add files to ${dir}: ${(e as Error).message}`, { cause: e })
   }
-  uploads.set(id, {
+  const u: Upload = {
     id,
     device,
     to,
@@ -258,7 +277,9 @@ export async function beginUpload(
     received: 0,
     takenAt: p.takenAt,
     touchedAt: Date.now()
-  })
+  }
+  uploads.set(id, u)
+  touch(u)
   return { uploadId: id, chunk: UPLOAD_CHUNK }
 }
 
@@ -284,7 +305,7 @@ export async function uploadChunk(
   const buf = Buffer.from(data, 'base64')
   if (offset > u.received) throw new Error('A piece of the upload is missing: send the file again')
   if (offset + buf.length > u.size) throw new Error('The upload is larger than the phone said')
-  u.touchedAt = Date.now()
+  touch(u)
   const fh = await fsp.open(u.part, 'r+')
   try {
     await fh.write(buf, 0, buf.length, offset)
@@ -292,7 +313,7 @@ export async function uploadChunk(
     await fh.close()
   }
   u.received = Math.max(u.received, offset + buf.length)
-  u.touchedAt = Date.now()
+  touch(u)
   return { received: u.received }
 }
 
@@ -308,6 +329,7 @@ export async function finishUpload(device: string, id: string): Promise<DumpMedi
     throw new Error(`Only ${u.received} of ${u.size} bytes came: send the file again`)
   }
   uploads.delete(id)
+  touch(u)
   const { media, dumpId } = await serial(async () => {
     // where staged photos go is settled inside `serial`, so none is left behind in the staging folder
     const to = 'staged' in u.to ? settled.get(u.to.staged) : u.to
@@ -381,6 +403,25 @@ export function stillSending(key: string): boolean {
   return [...uploads.values()].some((u) => 'staged' in u.to && u.to.staged === key)
 }
 
+/** A phone is sending photos or videos for logs staged under `key` that became `dumpId`. */
+export function phoneSending(key: string, dumpId: string): boolean {
+  const now = Date.now()
+  return [`staged:${key}`, `dump:${dumpId}`].some(
+    (k) => now - (lastActivity.get(k) ?? 0) < UPLOAD_QUIET_MS
+  )
+}
+
+/**
+ * Waits while a phone sends photos or videos for logs staged under `key` that became `dumpId`
+ * (see phoneSending), at most `maxMs`, so they are in the dump before its analysis starts.
+ */
+export async function waitForPhone(key: string, dumpId: string, maxMs: number): Promise<void> {
+  const until = Date.now() + maxMs
+  while (Date.now() < until && phoneSending(key, dumpId)) {
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+}
+
 /**
  * Moves the photos and videos staged under `key` to `to`: the dump their logs became, or a folder
  * when the logs didn't reach the library. Those still being sent follow when they are complete.
@@ -400,6 +441,19 @@ export async function settleStaged(key: string, to: StagedTarget): Promise<numbe
   return moved
 }
 
+/** The photos and videos in a folder (one of setAsideFolder's), oldest first. */
+export function listFolder(dir: string): Promise<DumpMedia[]> {
+  return listIn(dir)
+}
+
+/** Thumbnails of photos and videos in a folder (one of setAsideFolder's), as thumbsForPhone. */
+export function folderThumbsForPhone(
+  dir: string,
+  names: string[]
+): Promise<Record<string, string | null>> {
+  return thumbsIn(dir, names)
+}
+
 /** Thumbnails of photos and videos staged under `key`, as thumbsForPhone. */
 export function stagedThumbsForPhone(
   key: string,
@@ -409,8 +463,8 @@ export function stagedThumbsForPhone(
 }
 
 /**
- * A folder in Downloads for photos and videos whose logs never reached the library, named after
- * them ("FloorPilot photos - RC123 2026-12-09 1412").
+ * A folder in Downloads for photos and videos whose logs are no dump there (saved into Downloads,
+ * or never reached the library), named after them ("FloorPilot photos - RC123 2026-12-09 1412").
  */
 export function setAsideFolder(about: string): string {
   const name = `FloorPilot photos - ${about}`
@@ -447,6 +501,7 @@ setInterval(() => {
     if (now - u.touchedAt > UPLOAD_IDLE_MS) void cancelUpload(u.device, u.id)
   }
   for (const [id, f] of finished) if (now - f.at > FINISHED_MS) finished.delete(id)
+  for (const [k, at] of lastActivity) if (now - at > UPLOAD_QUIET_MS) lastActivity.delete(k)
 }, 60e3).unref()
 
 // ---------------------------------------------------------------- pictures
@@ -626,20 +681,26 @@ function localTime(iso: string): string {
 
 /** The analysis prompt's section on the photos and videos attached to the dump; none without any. */
 export async function mediaPromptLines(dump: Dump): Promise<string[]> {
-  const items = await listIn(dirOf(dump))
-  if (!items.length) return []
+  const dir = dirOf(dump)
+  const items = await listIn(dir)
+  // the phone may still be sending some, and the user may add more while the agent works
+  const more = `The user may add more while you work, from this app or from the FloorPilot phone app: list ${dir} again before you finish report.md, and look at any new photos.`
+  if (!items.length) {
+    return ['', '## Photos and videos from the site', `None are attached to the dump yet. ${more}`]
+  }
   const shown = items.slice(0, 40)
   const photos = items.some((m) => m.kind === 'photo')
   return [
     '',
     '## Photos and videos from the site',
-    `The user attached these to the dump, in ${dirOf(dump)}. The times are when they were taken, on the clock of the phone or computer that took them, not the robot's:`,
+    `The user attached these to the dump, in ${dir}. The times are when they were taken, on the clock of the phone or computer that took them, not the robot's:`,
     ...shown.map((m) => `- ${m.name}: ${m.kind}, ${localTime(m.takenAt)}`),
     ...(items.length > shown.length ? [`- and ${items.length - shown.length} more`] : []),
     ...(photos
       ? [
           'Look at the photos when they can help: they may show the robot, its screen or lights, the floor and its QR codes, an obstacle or damage.'
         ]
-      : [])
+      : []),
+    more
   ]
 }

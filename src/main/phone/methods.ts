@@ -25,7 +25,7 @@ import { effectiveTypeId, getRobotTypes } from '../robotTypes'
 import { getSettings } from '../settings'
 import * as vos from '../vos'
 import { cameraFrame, closeCamera, listCameras, openCamera, showCamera } from './camera'
-import { listJobs, startAnalyze, startLogs, uploadTarget } from './jobs'
+import { jobThumbs, listJobs, startAnalyze, startLogs, uploadTarget } from './jobs'
 import * as robots from './robotLink'
 
 const sid = z.string().min(1).max(40)
@@ -291,9 +291,7 @@ const handlers: Handlers = {
     }
   },
   'media.thumbs': async (p) =>
-    p.jobId
-      ? media.stagedThumbsForPhone(p.jobId, p.names)
-      : media.thumbsForPhone(p.dumpId!, p.names),
+    p.jobId ? jobThumbs(p.jobId, p.names) : media.thumbsForPhone(p.dumpId!, p.names),
   'media.view': async (p) => media.viewForPhone(p.dumpId, p.name),
   'media.begin': async ({ dumpId, jobId, ...file }, device) =>
     media.beginUpload(device, jobId ? uploadTarget(jobId) : { dumpId: dumpId! }, file),

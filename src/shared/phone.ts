@@ -148,12 +148,22 @@ export interface PhoneJob {
   /** The log dump the logs became, once they are in the library (with `analyze`). */
   dumpId?: string
   /**
-   * Photos and videos sent for the logs (media.begin with jobId) before they were in the library,
-   * oldest first: they join the dump as soon as it is there, before the analysis starts. [] after
-   * that, and for logs that don't go into the library. Left out by older versions, which take none.
+   * Photos and videos sent for the logs (media.begin with jobId) while they are no dump, oldest
+   * first: staged while they download, then they join the dump as soon as it is there, before the
+   * analysis starts ([] after that), or are in `mediaFolder`. Left out by older versions, which
+   * take none.
    */
   media?: PhoneMedia[]
-  /** Where those photos and videos were put when the logs didn't reach the library. */
+  /**
+   * Photos and videos can be sent for the logs now (media.begin with jobId): while they download,
+   * and after into their dump, or for logs saved into Downloads their folder there. Left out by
+   * older versions, which take them only for logs going into the library.
+   */
+  takesMedia?: boolean
+  /**
+   * The folder in Downloads the photos and videos sent for the logs were put in, when the logs are
+   * no dump: saved into Downloads, or they didn't reach the library.
+   */
   mediaFolder?: string
   error?: string
   createdAt: string
@@ -345,7 +355,7 @@ export interface PhoneMethods {
   dump: [{ id: string }, PhoneDumpDetail]
   /**
    * Small JPEGs (base64) of some of a dump's photos and videos (12 at most), or of those sent for a
-   * download's logs not yet in the library (jobId, PhoneJob.media); null where none.
+   * download's logs that are no dump (jobId, PhoneJob.media); null where none.
    */
   'media.thumbs': [
     ({ dumpId: string } | { jobId: string }) & { names: string[] },
@@ -354,8 +364,9 @@ export interface PhoneMethods {
   /** A photo, or a video's frame, as a JPEG at most 1600 px on its longer side (base64). */
   'media.view': [{ dumpId: string; name: string }, { jpeg: string }]
   /**
-   * Starts adding a photo or video to a dump, or to the dump a download's logs become (jobId: a
-   * PhoneJob with `analyze`, also while they are downloading). The file follows in media.chunk
+   * Starts adding a photo or video to a dump, or to a download's logs (jobId: a PhoneJob that
+   * `takesMedia`, also while they are downloading): the dump they become, or for logs saved into
+   * Downloads a folder beside them there (PhoneJob.mediaFolder). The file follows in media.chunk
    * calls of `chunk` bytes, in order, then media.finish. `takenAt` (epoch ms) dates it; else it is
    * dated when it arrives. An upload the phone stops sending for 30 minutes is dropped.
    */
@@ -367,7 +378,7 @@ export interface PhoneMethods {
   'media.chunk': [{ uploadId: string; offset: number; data: string }, { received: number }]
   /**
    * Ends an upload once every byte came: it joins the dump's photos and videos (named as free), or
-   * waits for the download's logs to be in the library (PhoneJob.media).
+   * waits for the download's logs to be in the library or saved (PhoneJob.media).
    */
   'media.finish': [{ uploadId: string }, PhoneMedia]
   'media.cancel': [{ uploadId: string }, null]
