@@ -520,11 +520,15 @@ phone ──(Wi-Fi or Tailscale, sealed requests)──> this app ──(VOS log
   starts. Logs only downloaded (an event's Download logs, saved into Downloads and no dump) take
   photos and videos too: staged the same way while they download, then moved into that folder
   beside the saved logs, where later ones go straight in. The job's `takesMedia` tells the phone
-  when it can send them.
+  when it can send them. Robot logs downloaded from this window (Robot Logs → Download, with or
+  without analysis) are followed the same way, as a job the phone's `jobs` lists with
+  `byComputer`, so photos and videos can be taken for them as well (`src/main/phone/jobs.ts`).
 - **Downloads on this computer:** FloorPilot's Logs tab shows what this computer is downloading or
   adding to its library, from the jobs list (`library.jobs`): robot logs from VOS, whether started
   here or from a phone, archives being extracted and folders being copied in, with how far each
-  is, and those finished in the last hour (with their errors). Exports aren't listed.
+  is, and those finished in the last hour (with their errors). Exports aren't listed. Robot logs
+  carry the download as `jobs` lists it (`download`), for the phone to send photos and videos for
+  them from there.
 - **Robot cameras:** the robot's IPU camera picture for the phone's IPU and Drive tabs, as VOS's
   IPU debug page (and the Standalone Tool's IPU Image) gets it, for a phone that can't reach VOS
   itself (Expo Go, or off the site network): `camera.list` asks the robot's agent through VOS's

@@ -18,6 +18,13 @@ import * as vos from "./vos";
 /** Runs once the logs are a dump, before its analysis starts; `step` says what it is doing. */
 type OnDump = (dumpId: string, step: (detail: string) => void) => Promise<void>
 
+/** What follows a download from outside: see downloadRobotLogs. */
+export interface RobotLogHooks {
+  onDump?: OnDump
+  /** Gets the id of the job the download runs as in the jobs list, as it starts. */
+  onJob?: (jobId: string) => void
+}
+
 const STAGE_TEXT: Record<RobotLogStage, string> = {
   extracting: 'Extracting into the log library…',
   analyzing: 'Starting the analysis…'
@@ -34,17 +41,19 @@ const STAGE_TEXT: Record<RobotLogStage, string> = {
  *
  * `onDump` runs once the logs are a dump in the library, before the analysis starts (the phone
  * moves the photos and videos taken meanwhile into it, and waits for those still coming); what it
- * throws stops nothing.
+ * throws stops nothing. `onJob` is told the job's id, so the phone's list of the jobs can tell
+ * which download each is.
  */
 export async function downloadRobotLogs(
   req: VosRobotLogRequest,
-  { onDump }: { onDump?: OnDump } = {}
+  { onDump, onJob }: RobotLogHooks = {}
 ): Promise<VosRobotLogResult> {
   const settings = await getSettings()
   const loc = resolveLocation(settings, req.locationId)
   const out: { result?: VosRobotLogResult; failure?: unknown } = {}
   const label = `Robot logs · ${req.label} · ${req.at} ±${req.minutes} min`
   await runJob('vos', label, async (job) => {
+    onJob?.(job.id)
     const onDownload = (key: unknown, got: unknown, total: unknown): void => {
       if (key !== req.key) return
       const g = Number(got) || 0

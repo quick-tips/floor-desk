@@ -142,6 +142,11 @@ export interface PhoneJob {
   total: number
   /** The logs are analyzed once downloaded (left out by older versions, whose jobs all are). */
   analyze?: boolean
+  /**
+   * Started in this app's window (Robot Logs → Download), not from a phone: photos and videos can
+   * be sent for its logs all the same. Left out by older versions, which follow only the phone's.
+   */
+  byComputer?: boolean
   /** Where the download was saved (state `saved`). */
   file?: string
   analysisId?: string
@@ -189,6 +194,12 @@ export interface PhoneLibraryJob {
   progress?: number
   /** What it is doing now, while running ("12.3 MB of 40.1 MB", "Extracting into the log library…"). */
   detail?: string
+  /**
+   * Robot logs from VOS (`vos`), started here or from a phone, as `jobs` lists them: photos and
+   * videos can be sent for them (media.begin with its id), while they download and after. Left out
+   * by older versions, and for other jobs.
+   */
+  download?: PhoneJob
 }
 
 export interface PhoneAnalysisSummary {

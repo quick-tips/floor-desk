@@ -1,17 +1,23 @@
-// Robot logs downloaded for the phone: Download & analyze (the robot screen) and an event's logs
-// (the Errors tab), the same as the window's (robotLogs.ts), with every log module the robot
-// offers, and the question and message the window would give the agent. Photos and videos the phone
+// Robot logs downloaded from VOS, followed for the phone: those it starts, Download & analyze (the
+// robot screen) and an event's logs (the Errors tab), the same as the window's (robotLogs.ts), with
+// every log module the robot offers, and the question and message the window would give the agent;
+// and those the window starts (Robot Logs → Download, byComputer). Photos and videos the phone
 // sends while the logs download are staged under the job's id (media.ts): then they join the dump
 // the logs become, or, for logs saved into Downloads, go into a folder beside them there.
 
 import { randomBytes } from "crypto";
 import type { PhoneAnalyzeInput, PhoneJob, PhoneLogsInput } from "../../shared/phone";
 import { robotLogsAnalysis, TEMPLATES } from "../../shared/templates";
-import { type AutoAnalysis, normalizeReportLanguage } from "../../shared/types";
+import {
+  type AutoAnalysis,
+  normalizeReportLanguage,
+  type VosRobotLogRequest,
+  type VosRobotLogResult
+} from "../../shared/types";
 import { msToWall, wallMsOf } from "../../shared/vos";
 import * as media from "../media";
 import { downloadRobotLogs } from "../robotLogs";
-import { getSettings } from "../settings";
+import { getSettings, resolveLocation } from "../settings";
 import { errMsg, mainEvents, nowIso } from "../util";
 import * as vos from "../vos";
 
@@ -20,6 +26,8 @@ const KEEP = 30
 /** The longest an analysis waits for photos and videos the phone is still sending for its logs. */
 const PHONE_WAIT_MS = 3 * 60e3
 const jobs: PhoneJob[] = []
+/** The id each job's download runs as in the jobs list (library.ts), once it has started. */
+const libraryJobOf = new WeakMap<PhoneJob, string>()
 
 function update(job: PhoneJob, patch: Partial<PhoneJob>): void {
   Object.assign(job, patch, { updatedAt: nowIso() })
@@ -56,6 +64,19 @@ async function forPhone(j: PhoneJob): Promise<PhoneJob> {
 /** The jobs, with the photos and videos sent for each (see forPhone). */
 export async function listJobs(): Promise<PhoneJob[]> {
   return Promise.all(jobs.map(forPhone))
+}
+
+/**
+ * The downloads these jobs of the jobs list (library.ts) run, as the phone sees them (see forPhone),
+ * by the jobs list's id; those it no longer keeps are left out.
+ */
+export async function downloadsOf(ids: string[]): Promise<Map<string, PhoneJob>> {
+  const wanted = new Set(ids)
+  const found = jobs.flatMap((j) => {
+    const id = libraryJobOf.get(j)
+    return id && wanted.has(id) ? [[id, j] as const] : []
+  })
+  return new Map(await Promise.all(found.map(async ([id, j]) => [id, await forPhone(j)] as const)))
 }
 
 /** Thumbnails of the photos and videos sent for a job's logs (see forPhone). */
@@ -185,64 +206,113 @@ export async function startLogs(input: PhoneLogsInput): Promise<PhoneJob> {
       reportLanguage: normalizeReportLanguage(settings.reportLanguage)
     }
   }
-  const job: PhoneJob = {
-    id: randomBytes(6).toString('hex'),
+  const job = newJob({
     locationId: input.locationId,
     ip: input.ip,
-    label: input.label.trim().slice(0, 60) || input.ip,
+    label: input.label,
     at: time,
     minutes,
+    analyze: !!auto
+  })
+
+  void (async () => {
+    let req: VosRobotLogRequest
+    try {
+      const mods = await vos.getLogModules({ ip: input.ip, locationId: input.locationId })
+      const modules = mods.groups.flatMap((g) => g.items.map((i) => i.value))
+      if (!modules.length) throw new Error('VOS lists no log modules for this robot')
+      req = {
+        no: mods.no,
+        ip: input.ip,
+        locationId: input.locationId,
+        label: job.label,
+        at: time,
+        minutes,
+        modules,
+        key: `phone|${job.id}`,
+        analyze: auto
+      }
+    } catch (e) {
+      await end(job, { state: 'error', error: errMsg(e) })
+      return
+    }
+    // the job says what went wrong
+    await follow(job, req).catch(() => undefined)
+  })()
+
+  return forPhone(job)
+}
+
+/**
+ * Robot Logs → Download in the window: the same download, followed as a job the phone lists too
+ * (byComputer), so photos and videos can be taken for its logs as for one the phone started.
+ * Answers, or throws, as downloadRobotLogs.
+ */
+export async function downloadFromWindow(req: VosRobotLogRequest): Promise<VosRobotLogResult> {
+  const loc = resolveLocation(await getSettings(), req.locationId)
+  const job = newJob({
+    locationId: loc.id,
+    ip: req.ip ?? '',
+    label: req.label,
+    // as the phone's: "YYYY-MM-DD HH:mm:ss" (the window's time field may give a T)
+    at: req.at.replace('T', ' ').slice(0, 19),
+    minutes: req.minutes,
+    analyze: !!req.analyze,
+    byComputer: true
+  })
+  return follow(job, req)
+}
+
+/** A download the phone will list, newest first, as it starts. */
+function newJob(
+  p: Pick<PhoneJob, 'locationId' | 'ip' | 'label' | 'at' | 'minutes' | 'analyze' | 'byComputer'>
+): PhoneJob {
+  const job: PhoneJob = {
+    ...p,
+    id: randomBytes(6).toString('hex'),
+    label: p.label.trim().slice(0, 60) || p.ip,
     state: 'preparing',
     got: 0,
     total: 0,
-    analyze: !!auto,
     createdAt: nowIso(),
     updatedAt: nowIso()
   }
   jobs.unshift(job)
   jobs.splice(KEEP)
+  return job
+}
 
-  void (async () => {
-    const key = `phone|${job.id}`
-    const onDownload = (k: unknown, got: unknown, total: unknown): void => {
-      if (k !== key) return
-      update(job, { state: 'downloading', got: Number(got) || 0, total: Number(total) || 0 })
-    }
-    const onStage = (k: unknown, stage: unknown): void => {
-      if (k !== key) return
-      if (stage === 'extracting' || stage === 'analyzing') update(job, { state: stage })
-    }
-    mainEvents.on('vos:download', onDownload)
-    mainEvents.on('vos:robotLogs', onStage)
-    try {
-      const mods = await vos.getLogModules({ ip: input.ip, locationId: input.locationId })
-      const modules = mods.groups.flatMap((g) => g.items.map((i) => i.value))
-      if (!modules.length) throw new Error('VOS lists no log modules for this robot')
-      update(job, { state: 'downloading' })
-      const r = await downloadRobotLogs(
-        {
-          no: mods.no,
-          ip: input.ip,
-          locationId: input.locationId,
-          label: job.label,
-          at: time,
-          minutes,
-          modules,
-          key,
-          analyze: auto
-        },
-        { onDump: (dumpId, step) => intoDump(job, dumpId, step) }
-      )
-      if (!auto) await end(job, { state: 'saved', file: r.file })
-      else if (r.analysisId) await end(job, { state: 'started', analysisId: r.analysisId })
-      else await end(job, { state: 'error', error: r.analyzeError ?? 'No analysis was started' })
-    } catch (e) {
-      await end(job, { state: 'error', error: errMsg(e) })
-    } finally {
-      mainEvents.off('vos:download', onDownload)
-      mainEvents.off('vos:robotLogs', onStage)
-    }
-  })()
-
-  return forPhone(job)
+/**
+ * Runs the download for a job and follows it (bytes, the stages after, the end), photos and videos
+ * sent for its logs going where they belong (see intoDump and end). Answers, or throws, as
+ * downloadRobotLogs, once the job is over.
+ */
+async function follow(job: PhoneJob, req: VosRobotLogRequest): Promise<VosRobotLogResult> {
+  const onDownload = (k: unknown, got: unknown, total: unknown): void => {
+    if (k !== req.key) return
+    update(job, { state: 'downloading', got: Number(got) || 0, total: Number(total) || 0 })
+  }
+  const onStage = (k: unknown, stage: unknown): void => {
+    if (k !== req.key) return
+    if (stage === 'extracting' || stage === 'analyzing') update(job, { state: stage })
+  }
+  mainEvents.on('vos:download', onDownload)
+  mainEvents.on('vos:robotLogs', onStage)
+  try {
+    update(job, { state: 'downloading' })
+    const r = await downloadRobotLogs(req, {
+      onDump: (dumpId, step) => intoDump(job, dumpId, step),
+      onJob: (id) => libraryJobOf.set(job, id)
+    })
+    if (!req.analyze) await end(job, { state: 'saved', file: r.file })
+    else if (r.analysisId) await end(job, { state: 'started', analysisId: r.analysisId })
+    else await end(job, { state: 'error', error: r.analyzeError ?? 'No analysis was started' })
+    return r
+  } catch (e) {
+    await end(job, { state: 'error', error: errMsg(e) })
+    throw e
+  } finally {
+    mainEvents.off('vos:download', onDownload)
+    mainEvents.off('vos:robotLogs', onStage)
+  }
 }

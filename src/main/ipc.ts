@@ -23,7 +23,6 @@ import * as library from './library'
 import * as media from './media'
 import { PHOTO_EXTENSIONS, VIDEO_EXTENSIONS } from '../shared/media'
 import * as robotTypes from './robotTypes'
-import * as robotLogs from './robotLogs'
 import { agents } from './agents'
 import {
   deleteLocation,
@@ -37,6 +36,7 @@ import * as skillSuggestions from './skillSuggestions'
 import * as translate from './translate'
 import * as vos from './vos'
 import * as phone from './phone/server'
+import { downloadFromWindow } from './phone/jobs'
 import * as timeZoneCheck from './timeZoneCheck'
 import * as updater from './updater'
 import { errMsg } from './util'
@@ -201,7 +201,8 @@ export function registerIpc(): void {
   h('vos:events', (_e, q: VosEventQuery) => vos.getEvents(q))
   h('vos:exportEvents', (_e, q: VosEventQuery) => vos.exportEvents(q))
   h('vos:logModules', (_e, t: VosLogTarget) => vos.getLogModules(t))
-  h('vos:downloadRobotLogs', (_e, req: VosRobotLogRequest) => robotLogs.downloadRobotLogs(req))
+  // followed for the phone too, which can take photos and videos for the logs meanwhile
+  h('vos:downloadRobotLogs', (_e, req: VosRobotLogRequest) => downloadFromWindow(req))
 
   // ---- Tools: robot time zones
   h('timeZones:get', (_e, locationId: string) => timeZoneCheck.getTimeZoneReport(locationId))

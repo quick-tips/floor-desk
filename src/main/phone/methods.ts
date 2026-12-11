@@ -26,7 +26,7 @@ import { effectiveTypeId, getRobotTypes } from '../robotTypes'
 import { getSettings } from '../settings'
 import * as vos from '../vos'
 import { cameraFrame, closeCamera, listCameras, openCamera, showCamera } from './camera'
-import { jobThumbs, listJobs, startAnalyze, startLogs, uploadTarget } from './jobs'
+import { downloadsOf, jobThumbs, listJobs, startAnalyze, startLogs, uploadTarget } from './jobs'
 import * as robots from './robotLink'
 
 const sid = z.string().min(1).max(40)
@@ -193,13 +193,18 @@ const FINISHED_SHOWN_MS = 60 * 60e3
 const bringsLogs = (j: Job): j is Job & { kind: PhoneLibraryJob['kind'] } =>
   j.kind === 'vos' || j.kind === 'extract' || j.kind === 'copy'
 
-/** The jobs list's downloads and imports; where a job's file is on this computer stays here. */
-function libraryJobs(): PhoneLibraryJob[] {
+/**
+ * The jobs list's downloads and imports, robot logs with the download the phone follows (to send
+ * photos and videos for them); where a job's file is on this computer stays here.
+ */
+async function libraryJobs(): Promise<PhoneLibraryJob[]> {
   const since = Date.now() - FINISHED_SHOWN_MS
-  return getJobs()
+  const shown = getJobs()
     .filter(bringsLogs)
     .filter((j) => j.status === 'running' || Date.parse(j.finishedAt ?? j.startedAt) >= since)
-    .map(({ id, kind, label, status, error, startedAt, finishedAt, progress, detail }) => ({
+  const downloads = await downloadsOf(shown.filter((j) => j.kind === 'vos').map((j) => j.id))
+  return shown.map(
+    ({ id, kind, label, status, error, startedAt, finishedAt, progress, detail }) => ({
       id,
       kind,
       label,
@@ -208,8 +213,10 @@ function libraryJobs(): PhoneLibraryJob[] {
       startedAt,
       finishedAt,
       progress,
-      detail
-    }))
+      detail,
+      download: downloads.get(id)
+    })
+  )
 }
 
 type Handlers = {
