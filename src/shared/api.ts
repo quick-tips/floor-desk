@@ -37,9 +37,9 @@ import type {
   VosRobotLogResult,
   VosStatus,
   VosTestResult
-} from "./types";
-import type { PhoneLinkStatus } from "./phone";
-import type { DumpMedia } from "./media";
+} from './types'
+import type { PhoneLinkStatus } from './phone'
+import type { DumpMedia } from './media'
 
 /** The API exposed to the renderer as `window.api` (see src/preload/index.ts). */
 export interface RlaApi {
@@ -86,6 +86,18 @@ export interface RlaApi {
   openPath(path: string): Promise<void>
 
   showItem(path: string): Promise<void>
+
+  /**
+   * Where links and paths an agent wrote are on this computer (null: nowhere): file:// URLs and
+   * absolute paths as they are, relative ones in the analysis' workspace, skill snapshot or dump.
+   */
+  resolveLinks(analysisId: string | null, targets: string[]): Promise<(string | null)[]>
+
+  /**
+   * Opens what a link or path points at with its default app, or shows it in its folder (with
+   * `reveal`, and for programs and scripts, which would run); says so when it can't be found.
+   */
+  openLink(analysisId: string | null, target: string, reveal?: boolean): Promise<void>
 
   // the app's own updates (from this repository's GitHub releases)
   updateStatus(): Promise<UpdateStatus>

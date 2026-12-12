@@ -20,6 +20,7 @@ import {
 import * as agent from './agent'
 import * as dumpExport from './dumpExport'
 import * as library from './library'
+import * as links from './links'
 import * as media from './media'
 import { PHOTO_EXTENSIONS, VIDEO_EXTENSIONS } from '../shared/media'
 import * as robotTypes from './robotTypes'
@@ -113,6 +114,13 @@ export function registerIpc(): void {
   })
   // a downloaded archive may have been moved to the backup folder since (Settings)
   h('shell:showItem', async (_e, p: string) => shell.showItemInFolder(await library.whereNow(p)))
+  // links and paths in an analysis' conversation and report
+  h('links:resolve', (_e, analysisId: string | null, targets: string[]) =>
+    links.resolveLinks(analysisId, targets)
+  )
+  h('links:open', (_e, analysisId: string | null, target: string, reveal?: boolean) =>
+    links.openLink(analysisId, target, reveal)
+  )
 
   // ---- the app's own updates
   h('update:status', () => updater.getUpdateStatus())

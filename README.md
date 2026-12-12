@@ -103,6 +103,13 @@ computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the pho
     other), confidence, root cause, time, position or QR code, and the checks to make on site. They
     show as chips under the title and as a card above the report, the Analyses search finds them,
     and later analyses read them (see [The app's tools](#the-apps-tools-mcp)).
+  - **Links:** links in the conversation and the report open with a click: web pages in the
+    browser, files and folders (`file:///` links, `C:\…` paths, and code spans such as
+    `report.md`, `scripts/report.py` or `params-v9.json`) with their default app, or **Shift+click**
+    to show one in its folder. A path without its folder is looked for in the analysis' workspace,
+    then its skill snapshot, then anywhere in its dump; a code span becomes a link only once the
+    file is found, and hovering a link shows its full path. The analysis' own `report.md` opens in
+    the Report tab. Programs and scripts (`.py`, `.bat`, `.exe`, …) are shown in their folder, never run.
   - **Skill suggestions:** what the agent proposes to change in the diagnosis skill has its own
     tab next to Conversation and Report, and stays out of `report.md`. The tab shows the changes it
     filed or ran into (see Skill ideas below) as one Markdown document, with why, the change and how
@@ -647,6 +654,7 @@ src/main/        Electron main process
   skill.ts       robot-log-diagnosis skill (files, scripts, import/export, workspace snapshot)
   skillVersion.ts SKILL.md frontmatter: reading and bumping metadata.version
   settings.ts    settings (an empty CLI path means the installed one is found)
+  links.ts       links and paths in an analysis' conversation and report: found and opened
   translate.ts   one-shot report translation with the analysis' agent, cached per language
   updater.ts     the app's own updates, from this repository's GitHub releases (electron-updater)
   vos.ts         VOS client: login, pinned certificate, robot matching, Error History cache

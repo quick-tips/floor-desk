@@ -65,6 +65,7 @@ import {
   toolSummary,
   TranscriptItem
 } from '../lib/transcript'
+import { type LinkScope, LinkScopeContext } from '../lib/links'
 import { useNav } from '../lib/nav'
 import { StatusDot } from './LogsPage'
 
@@ -235,6 +236,15 @@ function AnalysisView({
   const [choosing, setChoosing] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
+  // links and paths in the conversation and the report: looked for where this analysis worked
+  const linkScope = useMemo<LinkScope>(
+    () => ({
+      analysisId: meta.id,
+      reportPath: `${meta.workspace}${api.platform === 'win32' ? '\\' : '/'}report.md`,
+      showReport: () => setTab('report')
+    }),
+    [meta.id, meta.workspace]
+  )
 
   // subscribe first, then load persisted events, then merge anything that arrived in between
   useEffect(() => {
@@ -321,284 +331,286 @@ function AnalysisView({
   }
 
   return (
-    <div className="flex h-full flex-col">
-      {choosing && (
-        <ContinueDialog
-          meta={meta}
-          onClose={() => setChoosing(false)}
-          onContinued={() => {
-            setChoosing(false)
-            setSendError('')
-            stickToBottom.current = true
-          }}
-        />
-      )}
-      <header className="app-drag border-b border-black/[0.08] bg-white/90 px-5 py-3.5 backdrop-blur-xl">
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <h2 className="truncate text-[16px] font-semibold tracking-[-0.015em] text-gray-900">
-                {meta.title}
-              </h2>
-              <button
-                className="rounded-md p-1 text-gray-400 transition-colors hover:bg-black/[0.05] hover:text-gray-800"
-                title="Rename"
-                onClick={async () => {
-                  const t = await prompt('Rename analysis', {
-                    defaultValue: meta.title,
-                    label: 'Title'
-                  })
-                  if (t) await api.renameAnalysis(meta.id, t)
-                }}
-              >
-                <Pencil size={13} />
-              </button>
-            </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[12px] text-gray-500">
-              <StatusBadge status={meta.status} />
-              <button
-                className="font-mono text-[12px] font-medium text-brand-600 hover:underline"
-                onClick={() => go({ page: 'logs', dumpId: meta.dumpId })}
-              >
-                {meta.dumpName}
-              </button>
-              {locationName && <Badge>{locationName}</Badge>}
-              <span>· {meta.robotTypeName}</span>
-              <span>· {AGENT_LABELS[agentKindOf(meta.agent)]}</span>
-              {meta.model && <span>· {meta.model}</span>}
-              {meta.effort && <span>· effort {meta.effort}</span>}
-              {meta.agyPlanner && (
-                <span title="This analysis' own Orchestrator planner, over Settings'">
-                  · planner {meta.agyPlanner}
-                </span>
-              )}
-              {meta.agyExecutor && (
-                <span title="This analysis' own Orchestrator executor, over Settings'">
-                  · executor {meta.agyExecutor}
-                </span>
-              )}
-              {reportLang && <span>· report: {reportLang.label}</span>}
-              {meta.skillVersion && (
-                <span title="The skill snapshot this analysis ran with: SKILL.md version, then a fingerprint of the skill's files">
-                  · skill {skillVersionLabel(meta.skillVersion)}
-                </span>
-              )}
-            </div>
-            {meta.findings && <FindingsChips findings={meta.findings} className="mt-1.5" />}
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {running && (
-              <Button
-                size="sm"
-                variant="danger"
-                icon={<Square size={12} />}
-                onClick={() => api.stopAnalysis(meta.id)}
-              >
-                Stop
-              </Button>
-            )}
-            {(stopped || failed) && (
-              <Button
-                size="sm"
-                variant="primary"
-                icon={<Play size={12} />}
-                disabled={continuing}
-                onClick={() => void resume()}
-                title={`Resume the agent where it ${stopped ? 'stopped' : 'ended'}, in the same session`}
-              >
-                Continue
-              </Button>
-            )}
-            {(stopped || failed) && (
-              <Button
-                size="sm"
-                icon={<SlidersHorizontal size={12} />}
-                disabled={continuing}
-                onClick={() => setChoosing(true)}
-                title="Continue on another model or agent: any model Claude Code, agy or Codex offers"
-              >
-                Continue with…
-              </Button>
-            )}
-            <Button
-              size="sm"
-              icon={<FolderOpen size={13} />}
-              onClick={() => api.openWorkspace(meta.id)}
-              title="Open the agent's working folder"
-            >
-              Workspace
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-gray-500 hover:text-red-600"
-              icon={<Trash2 size={14} />}
-              title="Delete analysis"
-              onClick={async () => {
-                if (
-                  await api.confirm(
-                    `Delete "${meta.title}"?`,
-                    'The transcript, report and workspace files are deleted.',
-                    'Delete'
-                  )
-                ) {
-                  await api.deleteAnalysis(meta.id)
-                  go({ page: 'analyses' })
-                }
-              }}
-            />
-          </div>
-        </div>
-        <div className="mt-3 flex items-center gap-3">
-          <SegmentedControl
-            value={tab}
-            onChange={setTab}
-            ariaLabel="Analysis view"
-            options={[
-              {
-                value: 'chat',
-                label: 'Conversation',
-                icon: <MessageSquare size={13} />
-              },
-              {
-                value: 'report',
-                icon: <FileText size={13} />,
-                label: (
-                  <span className="inline-flex items-center gap-1.5">
-                    Report
-                    {report !== null && (
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    )}
-                  </span>
-                )
-              },
-              {
-                value: 'skill',
-                icon: <Lightbulb size={13} />,
-                title:
-                  'Changes to the diagnosis skill this analysis suggested, apart from the report',
-                label: (
-                  <span className="inline-flex items-center gap-1.5">
-                    Skill suggestions
-                    {suggestions.length > 0 && (
-                      <span className="tabular-nums text-gray-400">{suggestions.length}</span>
-                    )}
-                  </span>
-                )
-              }
-            ]}
-          />
-          <div className="flex-1" />
-          {agentKindOf(meta.agent) !== 'claude' ? (
-            <div
-              className="text-[11.5px] text-gray-400 tabular-nums"
-              title={`${AGENT_LABELS[agentKindOf(meta.agent)]} does not report a cost`}
-            >
-              {meta.turns} turns · {formatDuration(meta.durationMs)}
-            </div>
-          ) : (
-            <div
-              className="text-[11.5px] text-gray-400 tabular-nums"
-              title="Cost as reported by Claude Code (API-equivalent when on a subscription plan)"
-            >
-              {meta.turns} turns · {formatDuration(meta.durationMs)} · {formatCost(meta.costUsd)}
-            </div>
-          )}
-        </div>
-      </header>
-
-      {tab === 'chat' ? (
-        <>
-          <div
-            ref={scrollRef}
-            className="min-h-0 flex-1 overflow-y-auto px-6 py-5"
-            onScroll={(e) => {
-              const el = e.currentTarget
-              stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    <LinkScopeContext.Provider value={linkScope}>
+      <div className="flex h-full flex-col">
+        {choosing && (
+          <ContinueDialog
+            meta={meta}
+            onClose={() => setChoosing(false)}
+            onContinued={() => {
+              setChoosing(false)
+              setSendError('')
+              stickToBottom.current = true
             }}
-          >
-            <div className="mx-auto max-w-4xl space-y-3.5">
-              {items.map((it) => (
-                <TranscriptRow key={it.key} item={it} />
-              ))}
-              {failed && meta.limit && (
-                <LimitNotice
-                  meta={meta}
-                  limit={meta.limit}
-                  busy={continuing}
-                  onGemini={() => void resume(true)}
-                  onChoose={() => setChoosing(true)}
-                />
-              )}
-              {running && liveText && (
-                <div className="rounded-xl">
-                  <Markdown text={liveText} />
-                </div>
-              )}
-              {running && (
-                <div className="inline-flex items-center gap-2 rounded-full bg-brand-500/[0.08] px-3 py-1.5 text-[12.5px] font-medium text-brand-700">
-                  <Loader2 size={13} className="animate-spin text-brand-500" />
-                  {liveTool
-                    ? `Calling ${toolLabel(liveTool)}…`
-                    : liveText
-                      ? 'Writing…'
-                      : 'Working…'}
-                </div>
-              )}
+          />
+        )}
+        <header className="app-drag border-b border-black/[0.08] bg-white/90 px-5 py-3.5 backdrop-blur-xl">
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <h2 className="truncate text-[16px] font-semibold tracking-[-0.015em] text-gray-900">
+                  {meta.title}
+                </h2>
+                <button
+                  className="rounded-md p-1 text-gray-400 transition-colors hover:bg-black/[0.05] hover:text-gray-800"
+                  title="Rename"
+                  onClick={async () => {
+                    const t = await prompt('Rename analysis', {
+                      defaultValue: meta.title,
+                      label: 'Title'
+                    })
+                    if (t) await api.renameAnalysis(meta.id, t)
+                  }}
+                >
+                  <Pencil size={13} />
+                </button>
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[12px] text-gray-500">
+                <StatusBadge status={meta.status} />
+                <button
+                  className="font-mono text-[12px] font-medium text-brand-600 hover:underline"
+                  onClick={() => go({ page: 'logs', dumpId: meta.dumpId })}
+                >
+                  {meta.dumpName}
+                </button>
+                {locationName && <Badge>{locationName}</Badge>}
+                <span>· {meta.robotTypeName}</span>
+                <span>· {AGENT_LABELS[agentKindOf(meta.agent)]}</span>
+                {meta.model && <span>· {meta.model}</span>}
+                {meta.effort && <span>· effort {meta.effort}</span>}
+                {meta.agyPlanner && (
+                  <span title="This analysis' own Orchestrator planner, over Settings'">
+                    · planner {meta.agyPlanner}
+                  </span>
+                )}
+                {meta.agyExecutor && (
+                  <span title="This analysis' own Orchestrator executor, over Settings'">
+                    · executor {meta.agyExecutor}
+                  </span>
+                )}
+                {reportLang && <span>· report: {reportLang.label}</span>}
+                {meta.skillVersion && (
+                  <span title="The skill snapshot this analysis ran with: SKILL.md version, then a fingerprint of the skill's files">
+                    · skill {skillVersionLabel(meta.skillVersion)}
+                  </span>
+                )}
+              </div>
+              {meta.findings && <FindingsChips findings={meta.findings} className="mt-1.5" />}
             </div>
-          </div>
-          <div className="border-t border-black/[0.07] bg-white/90 px-6 py-3.5 backdrop-blur-xl">
-            <div className="mx-auto flex max-w-4xl items-end gap-2 rounded-[12px] border border-black/[0.12] bg-canvas/55 p-2 shadow-[inset_0_0.5px_1px_rgba(0,0,0,0.03)] transition focus-within:border-brand-500 focus-within:bg-white focus-within:ring-3 focus-within:ring-brand-500/20">
-              <textarea
-                className="h-14 min-w-0 flex-1 resize-none bg-transparent px-2 py-1 text-[13px] text-gray-900 placeholder:text-gray-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-                placeholder={
-                  running
-                    ? 'The agent is working…'
-                    : stopped || failed
-                      ? `${stopped ? 'Stopped' : 'Ended with an error'}. Click Continue to resume, or ask a follow-up (Enter to send)`
-                      : 'Ask a follow-up (Enter to send, Shift+Enter for a new line)'
-                }
-                value={draft}
-                disabled={running}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault()
-                    void send()
+            <div className="flex shrink-0 items-center gap-1.5">
+              {running && (
+                <Button
+                  size="sm"
+                  variant="danger"
+                  icon={<Square size={12} />}
+                  onClick={() => api.stopAnalysis(meta.id)}
+                >
+                  Stop
+                </Button>
+              )}
+              {(stopped || failed) && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<Play size={12} />}
+                  disabled={continuing}
+                  onClick={() => void resume()}
+                  title={`Resume the agent where it ${stopped ? 'stopped' : 'ended'}, in the same session`}
+                >
+                  Continue
+                </Button>
+              )}
+              {(stopped || failed) && (
+                <Button
+                  size="sm"
+                  icon={<SlidersHorizontal size={12} />}
+                  disabled={continuing}
+                  onClick={() => setChoosing(true)}
+                  title="Continue on another model or agent: any model Claude Code, agy or Codex offers"
+                >
+                  Continue with…
+                </Button>
+              )}
+              <Button
+                size="sm"
+                icon={<FolderOpen size={13} />}
+                onClick={() => api.openWorkspace(meta.id)}
+                title="Open the agent's working folder"
+              >
+                Workspace
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-gray-500 hover:text-red-600"
+                icon={<Trash2 size={14} />}
+                title="Delete analysis"
+                onClick={async () => {
+                  if (
+                    await api.confirm(
+                      `Delete "${meta.title}"?`,
+                      'The transcript, report and workspace files are deleted.',
+                      'Delete'
+                    )
+                  ) {
+                    await api.deleteAnalysis(meta.id)
+                    go({ page: 'analyses' })
                   }
                 }}
               />
-              <Button
-                size="sm"
-                variant="primary"
-                icon={<Send size={13} />}
-                disabled={running || !draft.trim()}
-                onClick={send}
-                className="mb-0.5 mr-0.5"
-              >
-                Send
-              </Button>
             </div>
-            {sendError && (
-              <p className="mx-auto mt-1.5 max-w-4xl text-[12px] text-red-600">{sendError}</p>
+          </div>
+          <div className="mt-3 flex items-center gap-3">
+            <SegmentedControl
+              value={tab}
+              onChange={setTab}
+              ariaLabel="Analysis view"
+              options={[
+                {
+                  value: 'chat',
+                  label: 'Conversation',
+                  icon: <MessageSquare size={13} />
+                },
+                {
+                  value: 'report',
+                  icon: <FileText size={13} />,
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      Report
+                      {report !== null && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      )}
+                    </span>
+                  )
+                },
+                {
+                  value: 'skill',
+                  icon: <Lightbulb size={13} />,
+                  title:
+                    'Changes to the diagnosis skill this analysis suggested, apart from the report',
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      Skill suggestions
+                      {suggestions.length > 0 && (
+                        <span className="tabular-nums text-gray-400">{suggestions.length}</span>
+                      )}
+                    </span>
+                  )
+                }
+              ]}
+            />
+            <div className="flex-1" />
+            {agentKindOf(meta.agent) !== 'claude' ? (
+              <div
+                className="text-[11.5px] text-gray-400 tabular-nums"
+                title={`${AGENT_LABELS[agentKindOf(meta.agent)]} does not report a cost`}
+              >
+                {meta.turns} turns · {formatDuration(meta.durationMs)}
+              </div>
+            ) : (
+              <div
+                className="text-[11.5px] text-gray-400 tabular-nums"
+                title="Cost as reported by Claude Code (API-equivalent when on a subscription plan)"
+              >
+                {meta.turns} turns · {formatDuration(meta.durationMs)} · {formatCost(meta.costUsd)}
+              </div>
             )}
           </div>
-        </>
-      ) : tab === 'report' ? (
-        <div className="min-h-0 flex-1 overflow-y-auto bg-canvas/50 px-6 py-5">
-          <div className="mx-auto max-w-4xl space-y-4">
-            {meta.findings && <FindingsCard findings={meta.findings} />}
-            <ReportPane meta={meta} report={report} />
+        </header>
+
+        {tab === 'chat' ? (
+          <>
+            <div
+              ref={scrollRef}
+              className="min-h-0 flex-1 overflow-y-auto px-6 py-5"
+              onScroll={(e) => {
+                const el = e.currentTarget
+                stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+              }}
+            >
+              <div className="mx-auto max-w-4xl space-y-3.5">
+                {items.map((it) => (
+                  <TranscriptRow key={it.key} item={it} />
+                ))}
+                {failed && meta.limit && (
+                  <LimitNotice
+                    meta={meta}
+                    limit={meta.limit}
+                    busy={continuing}
+                    onGemini={() => void resume(true)}
+                    onChoose={() => setChoosing(true)}
+                  />
+                )}
+                {running && liveText && (
+                  <div className="rounded-xl">
+                    <Markdown text={liveText} />
+                  </div>
+                )}
+                {running && (
+                  <div className="inline-flex items-center gap-2 rounded-full bg-brand-500/[0.08] px-3 py-1.5 text-[12.5px] font-medium text-brand-700">
+                    <Loader2 size={13} className="animate-spin text-brand-500" />
+                    {liveTool
+                      ? `Calling ${toolLabel(liveTool)}…`
+                      : liveText
+                        ? 'Writing…'
+                        : 'Working…'}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="border-t border-black/[0.07] bg-white/90 px-6 py-3.5 backdrop-blur-xl">
+              <div className="mx-auto flex max-w-4xl items-end gap-2 rounded-[12px] border border-black/[0.12] bg-canvas/55 p-2 shadow-[inset_0_0.5px_1px_rgba(0,0,0,0.03)] transition focus-within:border-brand-500 focus-within:bg-white focus-within:ring-3 focus-within:ring-brand-500/20">
+                <textarea
+                  className="h-14 min-w-0 flex-1 resize-none bg-transparent px-2 py-1 text-[13px] text-gray-900 placeholder:text-gray-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                  placeholder={
+                    running
+                      ? 'The agent is working…'
+                      : stopped || failed
+                        ? `${stopped ? 'Stopped' : 'Ended with an error'}. Click Continue to resume, or ask a follow-up (Enter to send)`
+                        : 'Ask a follow-up (Enter to send, Shift+Enter for a new line)'
+                  }
+                  value={draft}
+                  disabled={running}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault()
+                      void send()
+                    }
+                  }}
+                />
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<Send size={13} />}
+                  disabled={running || !draft.trim()}
+                  onClick={send}
+                  className="mb-0.5 mr-0.5"
+                >
+                  Send
+                </Button>
+              </div>
+              {sendError && (
+                <p className="mx-auto mt-1.5 max-w-4xl text-[12px] text-red-600">{sendError}</p>
+              )}
+            </div>
+          </>
+        ) : tab === 'report' ? (
+          <div className="min-h-0 flex-1 overflow-y-auto bg-canvas/50 px-6 py-5">
+            <div className="mx-auto max-w-4xl space-y-4">
+              {meta.findings && <FindingsCard findings={meta.findings} />}
+              <ReportPane meta={meta} report={report} />
+            </div>
           </div>
-        </div>
-      ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto bg-canvas/50 px-6 py-5">
-          <div className="mx-auto max-w-4xl">
-            <AnalysisSkillSuggestions meta={meta} suggestions={suggestions} />
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto bg-canvas/50 px-6 py-5">
+            <div className="mx-auto max-w-4xl">
+              <AnalysisSkillSuggestions meta={meta} suggestions={suggestions} />
+            </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </LinkScopeContext.Provider>
   )
 }
 

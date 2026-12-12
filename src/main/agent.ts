@@ -83,7 +83,7 @@ const mcpConfigFile = (id: string): string => join(dirOf(id), 'mcp.json')
 const agentOf = (m: AnalysisMeta): AgentKind => agentKindOf(m.agent)
 
 /** Where each agent CLI loads workspace skills from: agy and Codex share .agents/skills. */
-const skillsDirFor = (workspace: string, agent: AgentKind): string =>
+export const skillsDirFor = (workspace: string, agent: AgentKind): string =>
   agent === 'claude' ? join(workspace, '.claude', 'skills') : join(workspace, '.agents', 'skills')
 
 /** What each agent says when it is not installed. */
