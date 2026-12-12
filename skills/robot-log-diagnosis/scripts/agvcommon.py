@@ -29,6 +29,10 @@ except Exception:
     pass
 
 UTC = dt.timezone.utc
+FUTURE = (
+    {}
+)  # path -> date in its name, for log files dated after the collection (Dump.is_future)
+RX_NAME_DATE = re.compile(r"(20\d\d)-(\d\d)-(\d\d)")
 
 # --------------------------------------------------------------------------- dump
 
@@ -83,10 +87,39 @@ class Dump:
         out, seen = [], set()
         for g in globs:
             for f in sorted(glob.glob(os.path.join(self.inner, g))):
-                if f not in seen and os.path.isfile(f) and os.path.getsize(f) > 0:
+                if (
+                    f not in seen
+                    and os.path.isfile(f)
+                    and os.path.getsize(f) > 0
+                    and not self.is_future(f)
+                ):
                     seen.add(f)
                     out.append(f)
         return out
+
+    def is_future(self, f):
+        """True for a log file whose name dates it more than 2 days after the collection: left over
+        from a robot clock jump (the robot's log cleanup keeps it, as it looks new). The scripts leave
+        it out, as it would stretch every time span; it is listed in FUTURE, with one warning.
+        """
+        if not self.collected:
+            return False
+        m = RX_NAME_DATE.search(os.path.basename(f))
+        if not m:
+            return False
+        try:
+            t = dt.datetime(*map(int, m.groups()))
+        except ValueError:
+            return False
+        if t <= self.collected + dt.timedelta(days=2):
+            return False
+        if not FUTURE:
+            sys.stderr.write(
+                "[warn] left out log files dated after the collection (%s), e.g. %s: a robot clock jump\n"
+                % (self.collected.date(), os.path.relpath(f, self.inner))
+            )
+        FUTURE[f] = t
+        return True
 
     def nav(self, module):
         """Files of a nav_process module: rotated nav_process/<module>_gz/*.gz, then the current .log."""
@@ -592,6 +625,23 @@ KNOWN_NOISE = [
     (
         r"\[ContextSetData\] type:bool key:(?:MOC|NAV|QSH|CAM|UWB|OBS)[0-9A-FN]+ set to (?:true|false)",
         "nav_default loads one flag per error code at boot: the code name here is not an occurrence",
+    ),
+    # M5F at every boot and while idle, on healthy robots too (seen on four M5F, 2026-12)
+    (
+        r"is_ql_tray_lift_disable\.h:(?:\d+|N)\] Failed to get axis info for axis: tray_lift",
+        "nav_default asks for the tray_lift axis before the MCU is up (M5F boot)",
+    ),
+    (
+        r"possible EventEmitter memory leak detected",
+        "nav_default script listeners registered at boot (cosmetic)",
+    ),
+    (
+        r"connect touch screen error:'PanelManage' object has no attribute 'ID'",
+        "nav_client touch_panel polling on a robot without a touch screen",
+    ),
+    (
+        r"parse_io_config (?:\d+|N)\] IO \S+ don't have key 'filter_cnt'",
+        "MCU IO config without the optional filter_cnt at boot (cosmetic)",
     ),
 ]
 

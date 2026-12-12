@@ -7,6 +7,9 @@ when nav_info does not cover the window (it usually holds only the current hour)
 
 A row is printed whenever something changes, and at least every --step seconds.
 nav_info `qr` is the code the nav stack associates with the position, not proof it was decoded.
+Columns: pt = map point, conf = position/heading confidence, loc = location_state/status (0/64 =
+lost), v (m/s), w (angular speed), st = robot_state, obs = obstacle_avoidance, bd = barrier_distance
+(m to the obstacle ahead, 0 = none), err = active codes.
 Times are robot-local log time, "HH:MM:SS[.fff]" (date = collection date) or "YYYY-MM-DD HH:MM:SS".
 """
 
@@ -66,11 +69,33 @@ def nav_info_rows(d, start, end):
     return rows
 
 
-def print_nav_rows(rows, step=1.0, limit=80):
-    out, prev, lastt = [], None, None
+def print_nav_rows(rows, step=1.0, limit=80, collapse_still=False):
+    """collapse_still: while the robot stands still and nothing in the row changes, leave out the
+    rows due every `step` and say how many."""
+    out, prev, lastt, lastr, held = [], None, None, None, []
     for r in rows:
         key = (r["qr"], r["err"], r["st"], r["lst"], r["lstat"], r["obs"])
         if key != prev or lastt is None or (r["t"] - lastt).total_seconds() >= step:
+            if (
+                collapse_still
+                and key == prev
+                and lastr
+                and abs(r["v"]) < 0.005
+                and abs(r["x"] - lastr["x"]) < 0.005
+                and abs(r["y"] - lastr["y"]) < 0.005
+                and abs(r["h"] - lastr["h"]) < 0.3
+                and r["conf"] == lastr["conf"]
+            ):
+                held.append(r["t"])
+                lastt = r["t"]
+                continue
+            if held:
+                out.append(
+                    "   ... standing still, no change (%d rows) until %s"
+                    % (len(held), fmt_t(held[-1]))
+                )
+                held = []
+            lastr = r
             out.append(
                 "%s qr=%-6s pt=%-6s x=%9.3f y=%8.3f hdg=%7.2f conf=%5.1f/%5.1f loc=%s/%s v=%5.2f w=%6.1f st=%s obs=%s bd=%.2f err=%s"
                 % (
@@ -93,6 +118,11 @@ def print_nav_rows(rows, step=1.0, limit=80):
                 )
             )
             prev, lastt = key, r["t"]
+    if held:
+        out.append(
+            "   ... standing still, no change (%d rows) until %s"
+            % (len(held), fmt_t(held[-1]))
+        )
     if len(out) > limit:
         out = (
             out[: limit // 2]

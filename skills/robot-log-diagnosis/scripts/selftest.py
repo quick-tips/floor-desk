@@ -8,7 +8,7 @@ output contains the expected facts (regexes), that the script exits 0 and prints
 The dumps are looked up by folder name in --library (default: the FloorDesk library,
 %APPDATA%/robot-log-analyzer/library); missing dumps are skipped, not failed. Exit code 1 when a
 check fails. Run it after changing a script, and add a check for each new finding a script
-should keep producing. About 30-60 s.
+should keep producing. About 1-2 min.
 """
 
 import os
@@ -51,6 +51,33 @@ DUMPS = {
     "m100_119": [
         "10.0.2.119_261128101833"
     ],  # MOC002520 by the robot's own rack after a guardrail hit (M100)
+    "m5f_vision": [
+        "10.158.72.105_261207175829"
+    ],  # NAV050067 + NAV030022 down-camera check before a rotation, MCU refused the fix (M5F)
+    "m5f_estop": [
+        "10.158.72.114_261208190644"
+    ],  # 700 s warn-level NAV020003 standstill, then MOC002520 from the e-stop button (M5F)
+    "m5f_contactor": [
+        "10.158.72.128_261208222504"
+    ],  # MOC002224 at the end while offline, power cut without shutdown (M5F)
+    "m5f_snag": [
+        "10.158.72.114_261208235230"
+    ],  # NAV050067 after a slot snag; future-dated files from a clock jump; serial garbage in mcu_logger (M5F)
+    "m5f_515": [
+        "10.158.72.114_261210182737"
+    ],  # MOC002515: pulled off its line by a rack snag after an empty pick (M5F)
+    "m5f_plc": [
+        "10.158.72.101_261209115320"
+    ],  # NAV060097 remote e-stop from the site safety PLC, warn level (M5F)
+    "m5f_stuck": [
+        "10.158.72.105_261211174022"
+    ],  # stuck after a remote e-stop: QSH000001 / QSH000005, MOC002520 filtered for hours (M5F)
+    "c56v": [
+        "10.158.72.135_261209181656"
+    ],  # NAV070021 vacuum lost during the pull-back (C56 vacuum variant)
+    "c56v_34": [
+        "10.158.72.134_261210192134"
+    ],  # NAV070021 again; robot unregistered itself after its registration check (C56 vacuum)
 }
 
 # (case, script, args, [regexes that must all appear in stdout; "stderr:<regex>" checks stderr; "!<regex>"
@@ -358,7 +385,7 @@ CHECKS = [
         "report.py",
         ["--no-errors"],
         [
-            r"Deep-dives for 6 of 13 err-level episodes \(the latest",
+            r"Deep-dives for 6 of 13 episodes \(err-level, or warn lasting >= 60 s; the latest",
             r"### MOC002520 Emergency stop at 2026-11-28 10:16:25",
             r"load: rack PA 1\.34 x 1\.09 m",
             r"obstacle at x=0\.72 m, y=\+0\.27 m kept its place in the robot frame .* drove 0\.2\d m",
@@ -420,6 +447,152 @@ CHECKS = [
             r"OnPointOrLine\s+FAILURE",
             r"SearchAndConfirmPoint\s+FAILURE",
             r"add error:NAV060060",
+        ],
+    ),
+    (
+        "m5f_vision",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"### NAV050067 .* at 2026-12-07 17:57:19",
+            r"Same moment: NAV030022 .*; QSH000008",
+            r"ChassisRotate .* FAILED .* last failing step: `17:57:18\.\d+ CorrectionGetDownVisionData FAILURE x3",
+        ],
+    ),
+    (
+        # top-level folder names work in --module
+        "m5f_vision",
+        "window.py",
+        ["17:57:10", "+10", "--module", "camera_server_ipu,nosuch"],
+        [
+            r"camera_server\s+barcode_camera_observer",
+            r"stderr:--module 'nosuch' matches no module",
+        ],
+    ),
+    (
+        "m5f_estop",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"### NAV020003 .* at 2026-12-08 18:54:41 \(warn, 70\d s\)",
+            r"MCU e-stop source at 19:06:20\.759: .*panel/dbox.* not the obstacle detection",
+            r"Left out: \d+ log files whose names date them 2028-04-08",
+            r"!x=\[0\.00, 0\.00\]",
+        ],
+    ),
+    (
+        "m5f_estop",
+        "online.py",
+        [],
+        [r"span: 2026-12-0\d .* -> 2026-12-08", r"!-> 2028"],
+    ),
+    (
+        "m5f_contactor",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"Restarts without a logged shutdown .*22:32:30\.204 \(last line before it 22:27:42",
+            r"### MOC002224 .* at 2026-12-08 22:33:21",
+            r"From nav_default's own active-code list",
+        ],
+    ),
+    (
+        "m5f_contactor",
+        "errors.py",
+        ["--module", "nav_client"],
+        [r"PanelManage.*noise"],
+    ),
+    (
+        "m5f_snag",
+        "report.py",
+        ["--no-errors"],
+        [r"No active error codes", r"!HandManualAutomaticACT since"],
+    ),
+    (
+        # a serial-garbled "Pos:0.8V6925" must not show as a jump to 0.8 m
+        "m5f_snag",
+        "axis.py",
+        ["23:42:58", "+21", "--source", "mcu", "--axis", "tray_lift"],
+        [r"# tray_lift: .*pos 0\.6382 -> 0\.0171 \(min 0\.0171, max 0\.6382\)"],
+    ),
+    (
+        "m5f_515",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"MOC002515 still active.*the list also went empty once .*not a reset",
+            r"!ResetError cleared it",
+            r"Wheel current imbalance while driving straight .*: right wheel",
+        ],
+    ),
+    (
+        "m5f_plc",
+        "report.py",
+        ["--no-errors", "--at", "11:53:20"],
+        [r"### NAV060097 .* at 2026-12-09 11:50:25 \(warn"],
+    ),
+    (
+        "m5f_stuck",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"\*\*MOC002520\*\* x137723 2026-12-11 13:50:15",
+            r"registration_check\.py:N\] planner state not idle, forbid register",
+            r"E nav_context\.py:N\] Failed to send nav action after N count",
+            r"action ResetError rejected ,robot is in pause status",
+        ],
+    ),
+    (
+        "m5f_stuck",
+        "online.py",
+        ["13:40", "13:50"],
+        [
+            r"13:49:34\s+debug\s+RCS online -> False \(unregister_offline with no QS/VOS request .*BTN_4_Active"
+        ],
+    ),
+    (
+        "c56v",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"### NAV070021 .* at 2026-12-09 18:11:39",
+            r"Same moment: QSH000008",
+            r"WorkbinArmTake .* FAILED .* last failing step: `18:11:29\.337 CheckCanSignal FAILURE x201",
+            r"\.\.\. same pose x\d+ until",
+            r"\.\.\. standing still, no change",
+        ],
+    ),
+    (
+        "c56v",
+        "signals.py",
+        ["18:11:19", "+22", "--name", "suck"],
+        [r"18:11:26\.980 qcan\s+suckPressureSwitchDigitalState\s+1 -> 0"],
+    ),
+    (
+        "c56v",
+        "axis.py",
+        ["18:11:23", "+6.5", "--axis", "arm_rotate,arm_stretch"],
+        [r"shown: arm_rotate, arm_stretch"],
+    ),
+    (
+        "c56v",
+        "axis.py",
+        ["18:11:23", "+1", "--axis", "nosuch"],
+        [r"stderr:--axis 'nosuch' matched none of"],
+    ),
+    (
+        "c56v",
+        "params.py",
+        ["show", "/hardware/basic.robot_type", "/hardware/basic.model_tags"],
+        [r'== /hardware/basic\.robot_type\n"WORKBIN_VACUUM"', r"workbin_vacuum"],
+    ),
+    (
+        "c56v_34",
+        "online.py",
+        ["19:00", "19:19"],
+        [
+            r"19:15:38\s+debug\s+RCS online -> False \(unregister_offline: requested by QS/VOS\)",
+            r"19:18:28\s+debug\s+RCS online -> False \(unregister_offline with no QS/VOS request .*workbin_registration_check",
         ],
     ),
 ]

@@ -2,14 +2,18 @@
 """Triage report for a Quicktron log dump (markdown): robot and versions, data coverage,
 fault inventory with vendor descriptions and solutions, the state at the end of the logs (codes
 still active, signals, IO bits, power cycles, online), an automated deep-dive per err-level
-episode, QR/camera health, map integrity and per-module error patterns.
+episode (and warn-level ones lasting a minute or more), QR/camera health, map integrity and
+per-module error patterns.
 
     python -I report.py <dump> [--out report.md] [--no-errors] [--max-episodes 6] [--at HH:MM:SS]
 
 <dump> may be the outer folder (<ip>_<yymmddhhmmss>, holds params-v9.json) or the inner one
 (holds nav_client/, nav_process/ ...). Takes ~20-60 s; --no-errors skips the slowest part.
-Deep-dives cover the latest err-level episodes (nearest the collection) and every code still
-active at the end; --at picks the episodes around given times instead.
+Deep-dives cover the latest err-level episodes (nearest the collection), warn-level ones of 60 s or
+more, and every code still active at the end (from nav_default's own list when the robot was offline);
+codes that start within 2 s of each other share one. Each starts with the nav action running at the
+fault and, when it failed, its last failing behaviour-tree step. --at picks the episodes around given
+times instead, of any level.
 """
 
 import os
@@ -29,6 +33,7 @@ import statistics
 
 from agvcommon import (
     DAMAGED,
+    FUTURE,
     DEFAULT_YEAR,
     Dump,
     code_info,
@@ -43,11 +48,14 @@ from agvcommon import (
     runs,
     tail_lines,
 )
+from actions import RESULT, RX_UPD
 from axis import chip_samples
+from bt import CONTROL, executions, run_line, runs_of
+from bt import transitions as bt_transitions
 from errors import section_errors
 from images import image_index
 from mcu import mcu_window
-from online import online_transitions
+from online import hour_files, online_transitions
 from params import load_params
 from qr import (
     camera_window,
@@ -127,6 +135,7 @@ def episodes(pairs, gap_s=10):
 RX_ADD_ERR = re.compile(r"add error:([A-Z]+\d+) to cache")
 RX_ERRSET = re.compile(r"errors code changed new errors:\[(.*?)\]")
 RX_SIG_EDGE = re.compile(r"\] name : (\S+) (Active|InActive)\b")
+RX_FILTERED = re.compile(r"\[ReportErrorMsg\] filter (.*?), code=(\w+)")
 _ND = {}
 
 
@@ -137,7 +146,10 @@ def scan_nav_default(d):
     errsets: [(t, {codes})]    'errors code changed new errors:[...]' = the robot's own list of active codes
     edges:   [(t, name, Active/InActive)]   signal edges ('name : EdgeTouched Active')
     power_off: [t]  'roboot [Restart]' (power switch off / shutdown);  starts: [t]  nav_process start
+    start_gaps: [(start, last line before it)]  starts after a silence of >= 2 s
     resets:  [t]    'begin process action:ResetError'
+    filtered: {code: [count, first, last, why]}  '[ReportErrorMsg] filter ..., code=X': codes nav kept out
+             of its reports (never in the heartbeat or VOS), e.g. in remote e-stop mode
     last:    time of the last line"""
     if d.inner in _ND:
         return _ND[d.inner]
@@ -148,11 +160,15 @@ def scan_nav_default(d):
         "power_off": [],
         "starts": [],
         "resets": [],
+        "start_gaps": [],
+        "filtered": {},
         "last": None,
     }
+    prev_t = None
     for t, line in iter_window(
         d.nav("nav_default"), dt.datetime(2000, 1, 1), dt.datetime(2100, 1, 1)
     ):
+        before, prev_t = prev_t, t
         r["last"] = t if r["last"] is None or t > r["last"] else r["last"]
         if "add error:" in line:
             m = RX_ADD_ERR.search(line)
@@ -170,8 +186,16 @@ def scan_nav_default(d):
             r["power_off"].append(t)
         elif "init spdlog logger success" in line:
             r["starts"].append(t)
+            if before is not None and (t - before).total_seconds() >= 2:
+                r["start_gaps"].append((t, before))
         elif "begin process action:ResetError" in line:
             r["resets"].append(t)
+        elif "[ReportErrorMsg] filter" in line:
+            m = RX_FILTERED.search(line)
+            if m:
+                f = r["filtered"].setdefault(m.group(2), [0, t, t, m.group(1)])
+                f[0] += 1
+                f[2] = t
     _ND[d.inner] = r
     return r
 
@@ -441,18 +465,34 @@ def section_coverage(d, w):
 
 
 def damaged_note(d):
-    """Lines for the .gz files found damaged while the report read them (see agvcommon.DAMAGED)."""
-    if not DAMAGED:
-        return []
-    out = [
-        "Damaged .gz files (truncated or corrupt; read up to the damage, the rest of the file is lost):",
-        "",
-    ]
-    out += [
-        "- `%s` (%s)" % (os.path.relpath(p, d.inner), e)
-        for p, e in sorted(DAMAGED.items())
-    ]
-    out.append("")
+    """Lines for the .gz files found damaged while the report read them (see agvcommon.DAMAGED), and
+    for the files left out because their names date them after the collection (agvcommon.FUTURE).
+    """
+    out = []
+    if DAMAGED:
+        out += [
+            "Damaged .gz files (truncated or corrupt; read up to the damage, the rest of the file is lost):",
+            "",
+        ]
+        out += [
+            "- `%s` (%s)" % (os.path.relpath(p, d.inner), e)
+            for p, e in sorted(DAMAGED.items())
+        ]
+        out.append("")
+    if FUTURE:
+        ts = sorted(FUTURE.values())
+        folders = sorted(
+            {
+                os.path.dirname(os.path.relpath(p, d.inner)).replace("\\", "/")
+                for p in FUTURE
+            }
+        )
+        out += [
+            "Left out: %d log files whose names date them %s .. %s, after the collection: left over from a "
+            "robot clock jump (in %s)."
+            % (len(FUTURE), ts[0].date(), ts[-1].date(), ", ".join(folders)),
+            "",
+        ]
     return out
 
 
@@ -531,6 +571,27 @@ def section_faults(d, w):
         extra = sum(v - 6 for v in seen.values() if v > 6)
         if extra:
             w("- ... %d more similar records" % extra)
+    filtered = scan_nav_default(d)["filtered"] if d.nav("nav_default") else {}
+    if filtered:
+        w("")
+        w(
+            "Codes the robot kept out of its own reports (nav_default `[ReportErrorMsg] filter`): they never reach the "
+            "heartbeat above or VOS, however long they last: "
+            + "; ".join(
+                "**%s** x%d %s .. %s (%s)"
+                % (
+                    c,
+                    n,
+                    fmt_dt(t1),
+                    fmt_dt(t2) if t2.date() != t1.date() else fmt_t(t2),
+                    why,
+                )
+                for c, (n, t1, t2, why) in sorted(
+                    filtered.items(), key=lambda kv: kv[1][1]
+                )
+            )
+            + "."
+        )
     w("")
     return eps, stalls
 
@@ -541,7 +602,7 @@ def code_streak(
     """The code's last unbroken presence in the robot's active-code list. Not a break: an absence of
     up to merge_s (a ResetError the fault survives), or a power cycle after which the code is back
     within boot_s of the restart (the list is empty while the robot boots).
-    -> (start, [seconds absent each time a ResetError or similar cleared it and it came back])
+    -> (start, [(when it left the list, seconds absent) each time it left and came back])
     """
     start, gaps, present, absent_since = None, [], False, None
     for t, cs in errsets:
@@ -562,7 +623,7 @@ def code_streak(
                         )
                     elif (t - absent_since).total_seconds() <= merge_s:
                         cont = True
-                        gaps.append((t - absent_since).total_seconds())
+                        gaps.append((absent_since, (t - absent_since).total_seconds()))
                 if not cont:
                     start, gaps = t, []
                 present = True
@@ -684,13 +745,33 @@ def section_end_state(d, w, eps):
                     len(offs),
                     "" if len(offs) == 1 else "s",
                 )
-            if gaps:
+            # a clear counts only right after a ResetError; other blinks of the list (e.g. while nav_default
+            # reconnects to error_mapper) are not a reset
+            cleared = [
+                g
+                for g in gaps
+                if any(0 <= (g[0] - r).total_seconds() <= 15 for r in nd["resets"])
+            ]
+            blinks = [g for g in gaps if g not in cleared]
+            if cleared:
                 s += (
-                    "; cleared %d times in that time (%d ResetError requests), back within %.0f s each time -> the cause is still there"
-                    % (len(gaps), len(resets), math.ceil(max(gaps)))
+                    "; a ResetError cleared it %d times in that time (%d ResetError requests), back within %.0f s each time -> the cause is still there"
+                    % (
+                        len(cleared),
+                        len(resets),
+                        math.ceil(max(g[1] for g in cleared)),
+                    )
                 )
             elif resets:
                 s += "; %d ResetError in that time did not clear it" % len(resets)
+            if blinks:
+                s += (
+                    "; the list also went empty %s for up to %.0f s with no ResetError before (not a reset)"
+                    % (
+                        "once" if len(blinks) == 1 else "%d times" % len(blinks),
+                        math.ceil(max(g[1] for g in blinks)),
+                    )
+                )
             hb_last = max(
                 [e["end"] for e in eps if e["code"] == c] or [None],
                 key=lambda x: x or dt.datetime.min,
@@ -743,6 +824,8 @@ def section_end_state(d, w, eps):
             and 0 <= (off - rel).total_seconds() <= 120
         ) or len(after_boot[key]) >= 2
 
+    # a mode switch (hand-manual / automatic) is a position, not something left pressed
+    switch = re.compile(r"auto|manual", re.I)
     still = [
         (since[k][0], since[k][1])
         for k, (typ, _) in state.items()
@@ -751,6 +834,7 @@ def section_end_state(d, w, eps):
         and k not in stale
         and since[k][0] >= ref
         and not follows_power(k, since[k][0], since[k][2])
+        and not switch.search(k)
     ]
     if still:
         w(
@@ -799,6 +883,23 @@ def section_end_state(d, w, eps):
                 "- Power-offs in the last 24 h (nav_default `roboot [Restart]`; `last_reboot.log`/wtmp often misses them): %d: %s."
                 % (len(recent), "; ".join(parts))
             )
+    # starts with no `roboot [Restart]` before them: power cut, or nav_process restarted on its own
+    unclean = [
+        (t, prev)
+        for t, prev in nd["start_gaps"]
+        if (end - t).total_seconds() <= 24 * 3600
+        and not any(prev - dt.timedelta(seconds=120) <= o <= t for o in nd["power_off"])
+    ]
+    if unclean:
+        w(
+            "- Restarts without a logged shutdown (no `roboot [Restart]` before them: the power was cut, or nav_process "
+            "restarted on its own; `uptime.log` tells which for the last one): %s."
+            % "; ".join(
+                "%s (last line before it %s, silent %s)"
+                % (fmt_t(t), fmt_t(prev), dur_text((t - prev).total_seconds()))
+                for t, prev in unclean[-8:]
+            )
+        )
     # registered with the RCS?
     tr = online_transitions(d)
     if tr:
@@ -904,6 +1005,8 @@ def wheel_imbalance(wr, a, b):
     return best[0][0], best[0][1], best[-1][1], [(x[2], x[3]) for x in best]
 
 
+LONG_WARN_S = 60  # warn-level episodes at least this long get deep-dives too
+
 COLLISION_CODES = (
     "MOC002520",
     "NAV020002",
@@ -915,7 +1018,101 @@ COLLISION_CODES = (
 )
 
 
-def analyze_episode(d, e, w, before=20, after=10):
+def is_collision(code):
+    """Codes after which to look for something hitting or holding the robot (wheel current imbalance, up
+    camera): obstacle stops, bumpers, and the MCU's trajectory and e-stop codes (MOC0025xx).
+    """
+    return code in COLLISION_CODES or code.startswith("MOC0025")
+
+
+def actions_at(d, t0):
+    """Nav actions running at t0, or failed in the 15 s before it: [name, id, start, end, result], from
+    nav_default `update bt action` lines (start None = started more than 10 min before).
+    """
+    acts = {}
+    for t, line in iter_window(
+        d.nav("nav_default"),
+        t0 - dt.timedelta(minutes=10),
+        t0 + dt.timedelta(seconds=2),
+    ):
+        m = RX_UPD.search(line)
+        if not m:
+            continue
+        aid, name, st = m.groups()
+        act = acts.setdefault(aid, [name, aid, None, None, "running"])
+        if st == "1":
+            act[2] = act[2] or t
+        else:
+            act[3], act[4] = t, RESULT.get(st, "status " + st)
+    # running at t0, or failed shortly before or at it (a successful one that ended before is not it)
+    return [
+        x
+        for x in acts.values()
+        if (x[2] is None or x[2] <= t0 + dt.timedelta(seconds=2))
+        and (
+            x[3] is None
+            or x[3] >= t0
+            or (x[4] == "FAILED" and x[3] >= t0 - dt.timedelta(seconds=15))
+        )
+    ]
+
+
+def failed_step(d, a, b):
+    """The last innermost behaviour-tree step (not a control-flow node) that failed in [a, b], as bt.py
+    prints it."""
+    trans, _ = bt_transitions(d, a, b)
+    execs = [x for x in executions(trans) if x.node not in CONTROL]
+    fails = [x for x in execs if x.result == "FAILURE" and x.end]
+    # the innermost: a step whose run holds another failed step is its parent (Correction around
+    # CorrectionGetDownVisionData)
+    inner = [
+        x
+        for x in fails
+        if not any(
+            o is not x and x.start <= o.start and o.end <= x.end and o.node != x.node
+            for o in fails
+        )
+    ]
+    if not inner:
+        return None
+    last = max(inner, key=lambda x: x.end)
+    run = next((r for r in runs_of(execs) if last in r), [last])
+    return " ".join(run_line(run, 0)[1].split())
+
+
+def action_finding(d, t0):
+    """One line: the nav action(s) running at the fault, and for a failed one its last failing step."""
+    acts = actions_at(d, t0)
+    if not acts:
+        return None
+    # failed ones first, then the ones still running, then the latest
+    acts.sort(
+        key=lambda x: (x[4] != "FAILED", x[4] != "running", -(x[2] or t0).timestamp())
+    )
+    parts = []
+    for name, aid, start, end, res in acts[:3]:
+        txt = "%s (id %s) %s -> %s" % (
+            name,
+            aid,
+            fmt_t(start) if start else "before " + fmt_t(t0 - dt.timedelta(minutes=10)),
+            (
+                "%s at %s (%.1f s)" % (res, fmt_t(end), (end - start).total_seconds())
+                if end and start
+                else ("%s at %s" % (res, fmt_t(end)) if end else "still running")
+            ),
+        )
+        if res == "FAILED" and end:
+            a = max(
+                start or end - dt.timedelta(seconds=60), end - dt.timedelta(seconds=60)
+            )
+            step = failed_step(d, a, end + dt.timedelta(seconds=0.5))
+            if step:
+                txt += "; last failing step: `%s`" % step
+        parts.append(txt)
+    return "Nav action at the fault: %s (`bt.py` shows every step)." % "; ".join(parts)
+
+
+def analyze_episode(d, e, w, before=20, after=10, same=()):
     t0 = e["start"]
     a, b = t0 - dt.timedelta(seconds=before), t0 + dt.timedelta(seconds=after)
     lv, desc, sol = code_info(d, e["code"])
@@ -924,7 +1121,32 @@ def analyze_episode(d, e, w, before=20, after=10):
         % (e["code"], desc, fmt_dt(t0), lv, (e["end"] - t0).total_seconds())
     )
     w("")
+    if same:
+        w(
+            "Same moment: %s."
+            % "; ".join(
+                "%s %s at %s (%s, %.0f s)"
+                % (
+                    x["code"],
+                    code_info(d, x["code"])[1],
+                    fmt_t(x["start"]),
+                    x.get("level") or code_info(d, x["code"])[0],
+                    (x["end"] - x["start"]).total_seconds(),
+                )
+                for x in same
+            )
+        )
+        w("")
+    if e.get("source") == "nav_default":
+        w(
+            "_From nav_default's own active-code list: the code was still active at the end of the logs and came back "
+            "after the RCS heartbeat had stopped reporting it (robot offline), so the fault inventory has no record of it here._"
+        )
+        w("")
     findings = []
+    af = action_finding(d, t0)
+    if af:
+        findings.append(af)
 
     rows = nav_info_rows(d, a, b)
     fus_adds, fus_pubs, fus_stats, fus_events = fusion_window(
@@ -936,7 +1158,7 @@ def analyze_episode(d, e, w, before=20, after=10):
     mcu_ev, mcu_cal = mcu_window(d, a, b)
     wr = (
         wheel_rows(d, t0 - dt.timedelta(seconds=5), t0 + dt.timedelta(seconds=2))
-        if e["code"] in COLLISION_CODES
+        if is_collision(e["code"])
         else []
     )
 
@@ -1145,7 +1367,11 @@ def analyze_episode(d, e, w, before=20, after=10):
             if "set end: bbox" in line:
                 m = rx_bbox.search(line)
                 if m and t <= t0 + dt.timedelta(seconds=0.5):
-                    bbox = tuple(float(g) for g in m.groups())
+                    bb = tuple(float(g) for g in m.groups())
+                    if any(
+                        bb
+                    ):  # an all-zero box clears the zone (e.g. after a stop): keep the last real one
+                        bbox = bb
                 continue
             if t < a - dt.timedelta(seconds=5):
                 continue
@@ -1299,7 +1525,7 @@ def analyze_episode(d, e, w, before=20, after=10):
                 break
 
     up_frames = []
-    if e["code"] in COLLISION_CODES:
+    if is_collision(e["code"]):
         # one wheel pulling much harder than the other while both are set to the same speed
         imb = wheel_imbalance(
             wr, t0 - dt.timedelta(seconds=3), t0 + dt.timedelta(seconds=0.5)
@@ -1375,6 +1601,33 @@ def analyze_episode(d, e, w, before=20, after=10):
         aft = [x for x in ups if t0 < x["t"] <= t0 + dt.timedelta(minutes=30)][:2]
         up_frames = [("before", x) for x in bef] + [("after", x) for x in aft]
 
+    if e["code"] == "MOC002520":
+        # MOC002520 is the MCU's e-stop, whatever pressed it: its first EMCIoCheck line says which
+        for t, line in iter_window(
+            d.files("mcu_logger/default.log"),
+            t0 - dt.timedelta(seconds=3),
+            t0 + dt.timedelta(seconds=1),
+            carry=True,
+        ):
+            m = re.search(
+                r"MotionControl estop (signal from \S+|from \S+) triggered", line
+            )
+            if m:
+                src = m.group(1)
+                findings.append(
+                    "MCU e-stop source at %s: `MotionControl estop %s triggered` -> %s."
+                    % (
+                        fmt_t(t),
+                        src,
+                        (
+                            "obstacle EMC sent by the planner"
+                            if "planner" in src
+                            else "an e-stop input (button, panel or safety circuit), not the obstacle detection"
+                        ),
+                    )
+                )
+                break
+
     if e["code"] == "MOC002224":
         for t, line in iter_window(
             d.nav("nav_default"),
@@ -1411,7 +1664,7 @@ def analyze_episode(d, e, w, before=20, after=10):
         )
         w("")
         w("```")
-        for l in print_nav_rows(rows, 1.0, 70):
+        for l in print_nav_rows(rows, 1.0, 70, collapse_still=True):
             w(l)
         w("```")
         w("")
@@ -1430,16 +1683,31 @@ def analyze_episode(d, e, w, before=20, after=10):
                 "%s-%s add barcode id %-6d x%-3d (%.3f, %.3f, %.1f°)"
                 % (fmt_t(f0[0]), fmt_t(f1[0])[6:], f0[1], n, f0[2], f0[3], f0[4])
             )
-        lastp = None
+        lastp, prevp, same = None, None, []
         for p in fus_pubs:
             if show_from <= p[0] <= b and (
                 lastp is None or (p[0] - lastp).total_seconds() >= 0.5
             ):
+                lastp = p[0]
+                if (
+                    prevp
+                    and abs(p[1] - prevp[1]) < 0.005
+                    and abs(p[2] - prevp[2]) < 0.005
+                    and abs(p[3] - prevp[3]) < 0.3
+                    and p[4] == prevp[4]
+                ):
+                    same.append(p[0])
+                    continue
+                if same:
+                    w("   ... same pose x%d until %s" % (len(same), fmt_t(same[-1])))
+                    same = []
                 w(
                     "%s pub pose (%.3f, %.3f, %.1f°) conf %d"
                     % (fmt_t(p[0]), p[1], p[2], p[3], p[4])
                 )
-                lastp = p[0]
+                prevp = p
+        if same:
+            w("   ... same pose x%d until %s" % (len(same), fmt_t(same[-1])))
         prevk = None
         for s in fus_stats:
             k = (s[1], s[4], s[5], s[8])
@@ -1562,17 +1830,45 @@ def analyze_episode(d, e, w, before=20, after=10):
             "remote_control",
             ["nav_process/remote_control_gz/*.gz", "nav_process/remote_control.log"],
         ),
+        (
+            "nav_client",
+            [
+                "nav_client/ctx/*.log",
+                "nav_client/nav_com/*.log",
+                "nav_client/system_tcp/*.log",
+            ],
+        ),
     ):
         cnt = collections.Counter()
         first = {}
-        for t, line in iter_window(
-            d.files(*globs), a, e["end"] + dt.timedelta(seconds=15)
-        ):
+        a2 = e["end"] + dt.timedelta(seconds=15)
+        files = (
+            [f for g in globs for f in hour_files(d, g, a, a2)]
+            if label == "nav_client"
+            else d.files(*globs)
+        )
+        for t, line in iter_window(files, a, a2):
             if label == "nav_default" and not re.search(r"\[(error|warning)\]", line):
                 continue
             if label == "planner_control" and not re.search(
                 r"\[(error|warning)\]|manual control", line
             ):
+                continue
+            if label == "nav_client":
+                # warnings and errors, and the check before going online (the reason for a QSH000001)
+                if not (
+                    re.match(r"[EW]\d{8} ", line) or "registration_check.py" in line
+                ):
+                    continue
+                k = (
+                    line[0] + " " + norm_msg(line)
+                    if line[0] in "EW"
+                    else norm_msg(line)
+                )
+                if noise_tag(k):
+                    continue
+                cnt[k] += 1
+                first.setdefault(k, t)
                 continue
             k = norm_msg(line)
             if noise_tag(k):
@@ -1594,16 +1890,16 @@ def analyze_episode(d, e, w, before=20, after=10):
 # --------------------------------------------------------------------------- main
 
 
-def pick_episodes(d, deep, active, args):
-    """The episodes to deep-dive and the ones left out. --at: those around the given times. Otherwise
-    the latest ones (the incident that made someone pull the logs is usually the last one before
-    collection; the heartbeat can hold days of older faults), plus the latest episode of each code
-    still active at the end of the logs. Returned in time order."""
+def pick_episodes(d, deep, active, args, eps=None):
+    """The episodes to deep-dive and the ones left out. --at: those around the given times, of any level
+    (eps). Otherwise the latest ones (the incident that made someone pull the logs is usually the last
+    one before collection; the heartbeat can hold days of older faults), plus the latest episode of
+    each code still active at the end of the logs. Returned in time order."""
     if args.at:
         ats = [d.parse_when(x) for x in args.at]
         pick = [
             e
-            for e in deep
+            for e in (eps or deep)
             if any(
                 e["start"] - dt.timedelta(seconds=60)
                 <= x
@@ -1620,6 +1916,58 @@ def pick_episodes(d, deep, active, args):
                 pick.append(last)
     pick.sort(key=lambda e: e["start"])
     return pick, [e for e in deep if e not in pick]
+
+
+def last_added(errsets, code):
+    """When `code` last entered the robot's active-code list (nav_default)."""
+    t_add, prev = None, set()
+    for t, cs in errsets:
+        if code in cs and code not in prev:
+            t_add = t
+        prev = cs
+    return t_add
+
+
+def nav_default_episodes(d, eps, active):
+    """Codes still active at the end whose latest appearance in nav_default's own list came after the
+    heartbeat stopped reporting them (robot offline): an episode from that appearance, so the end of
+    the logs gets a deep-dive too."""
+    nd = scan_nav_default(d)
+    out = []
+    for c in sorted(active):
+        t_add = last_added(nd["errsets"], c)
+        hb_end = max(
+            [e["end"] for e in eps if e["code"] == c] or [None],
+            key=lambda x: x or dt.datetime.min,
+        )
+        if t_add and (hb_end is None or t_add > hb_end + dt.timedelta(seconds=60)):
+            out.append(
+                {
+                    "code": c,
+                    "start": t_add,
+                    "end": nd["last"],
+                    "n": 0,
+                    "level": code_info(d, c)[0],
+                    "source": "nav_default",
+                }
+            )
+    return out
+
+
+def same_moment(pick, within_s=2.0):
+    """Episodes that start within `within_s` of each other share one deep-dive (NAV070021 + QSH000008):
+    lists of episodes, the first one the main code (a QSH code, nav_client's generic report, last).
+    """
+    groups = []
+    for e in sorted(pick, key=lambda e: e["start"]):
+        if groups and (e["start"] - groups[-1][0]["start"]).total_seconds() <= within_s:
+            groups[-1].append(e)
+        else:
+            groups.append([e])
+    return [
+        sorted(g, key=lambda e: (e["code"].startswith("QSH"), e["start"]))
+        for g in groups
+    ]
 
 
 def main():
@@ -1639,7 +1987,7 @@ def main():
         "--max-episodes",
         type=int,
         default=6,
-        help="deep-dive the N latest err-level episodes (default 6)",
+        help="deep-dive the N latest episodes (err-level, or warn lasting >= 60 s; default 6)",
     )
     ap.add_argument(
         "--at",
@@ -1674,7 +2022,15 @@ def main():
     coverage_end = len(lines)
     eps, stalls = section_faults(d, w)
     active = section_end_state(d, w, eps)
-    deep = [e for e in eps if e.get("level") == "err"] or eps
+    # err-level episodes, and warn-level ones that lasted a minute or more (a robot left standing)
+    deep = [
+        e
+        for e in eps
+        if e.get("level") == "err"
+        or (e["end"] - e["start"]).total_seconds() >= LONG_WARN_S
+    ] or eps
+    extra = nav_default_episodes(d, eps, active) if d.nav("nav_default") else []
+    deep = sorted(deep + extra, key=lambda e: e["start"])
     if deep or stalls:
         w("## Fault deep-dives")
         w("")
@@ -1683,17 +2039,18 @@ def main():
             w("")
             print_stalls(stalls, w)
         if deep:
-            pick, rest = pick_episodes(d, deep, active, args)
+            pick, rest = pick_episodes(d, deep, active, args, eps + extra)
             if rest:
                 groups = collections.defaultdict(list)
                 for e in rest:
                     groups[e["code"]].append(e["start"])
                 w(
-                    "_Deep-dives for %d of %d err-level episodes (%s). Not shown: %s. If the incident you are after is one of "
+                    "_Deep-dives for %d of %d episodes (err-level, or warn lasting >= %d s; %s). Not shown: %s. If the incident you are after is one of "
                     "these (e.g. the dump was pulled days later), rerun with `--at HH:MM:SS`, or use timeline.py / mcu.py / images.py._"
                     % (
                         len(pick),
                         len(deep),
+                        LONG_WARN_S,
                         (
                             "around --at"
                             if args.at
@@ -1715,8 +2072,8 @@ def main():
                     )
                 )
                 w("")
-            for e in pick:
-                analyze_episode(d, e, w, args.before, args.after)
+            for group in same_moment(pick):
+                analyze_episode(d, group[0], w, args.before, args.after, group[1:])
     section_qr_health(d, w)
     section_map(d, w)
     if not args.no_errors:

@@ -55,6 +55,10 @@ specific sensor and gear codes (NAV0700xx, NAV020011, MOC002103) have their own 
 
 ## Facts seen so far (one robot each; verify on others)
 
+- The C56 comes in a clamp variant (`workbin_clamp_ce`; the facts below) and a vacuum variant
+  (`WORKBIN_VACUUM`: suction cup, no clamp beam or gears; `playbook_workbin_sensors.md`). Check
+  `params.py <dump> show /hardware/basic.robot_type` before applying the clamp facts.
+
 - C56 take (nav_process 356_00_533_02): camera adjust (`Take2DCameraAdjust`,
   `TakeAdjustBinCode`), then `WorkbinArmStretch_dynamic` to a target of about camera depth + bin
   length + offsets. nav_info `clamp_beam_sensor_state` goes 0 -> 1 when the arm tips reach the bin

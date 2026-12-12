@@ -8,7 +8,8 @@ happened around a fault without grepping module by module.
     --new [60]        only messages NOT seen in the 60 s before the window: what changed (start here).
                       It also hides a normal message that just runs too long (a retry loop that
                       times out): check the plain window, or --grep that step, for those.
-    --module a,b      only these modules (substring match; also includes skipped state dumps)
+    --module a,b      only these modules: a module name (substring) or a top-level folder of the dump
+                      (camera_server_ipu, nav_client); a skipped state dump only when named itself
     --exclude a,b     leave these modules out
     --grep RX         only lines matching the regex (-i: ignore case)
     --level warn      only warnings and errors (--level error: errors only). Many key events
@@ -124,6 +125,16 @@ def module_label(parts, fname):
     return top
 
 
+def top_folders(d, files):
+    """The dump's top-level folders that hold these files (e.g. camera_server_ipu for camera_server)."""
+    out = set()
+    for f in files:
+        rel = os.path.relpath(f.path, d.inner).split(os.sep)
+        if len(rel) > 1:
+            out.add(rel[0])
+    return out
+
+
 class LogFile:
     def __init__(self, path, first):
         self.path, self.first = path, first
@@ -157,7 +168,12 @@ def discover(d):
         for f in sorted(fn):
             p = os.path.join(dp, f)
             ext = os.path.splitext(f)[1].lower()
-            if ext in SKIP_EXT or f == "result.json" or os.path.getsize(p) == 0:
+            if (
+                ext in SKIP_EXT
+                or f == "result.json"
+                or os.path.getsize(p) == 0
+                or d.is_future(p)
+            ):
                 continue
             label = module_label(parts, f)
             first = None
@@ -384,7 +400,8 @@ def main():
         help="list the modules found in this dump and exit",
     )
     ap.add_argument(
-        "--module", help="comma-separated module names to include (substring match)"
+        "--module",
+        help="comma-separated module names (substring match) or top-level folders to include",
     )
     ap.add_argument(
         "--exclude", help="comma-separated module names to leave out (substring match)"
@@ -470,12 +487,30 @@ def main():
     end = parse_end(d, start, args.end)
     if end < start:
         sys.exit("end is before start")
-    inc = [x.strip() for x in args.module.split(",")] if args.module else []
-    exc = [x.strip() for x in args.exclude.split(",")] if args.exclude else []
+    inc = (
+        [x.strip() for x in args.module.split(",") if x.strip()] if args.module else []
+    )
+    exc = (
+        [x.strip() for x in args.exclude.split(",") if x.strip()]
+        if args.exclude
+        else []
+    )
+    tops = {k: top_folders(d, v) for k, v in mods.items()}
+
+    def named(x, label):
+        # a module label (substring) or a top-level folder of the dump (camera_server_ipu, nav_client)
+        return x in label or x in tops[label]
+
     if inc:
-        mods = {k: v for k, v in mods.items() if any(x in k for x in inc)}
+        for x in inc:
+            if not any(named(x, k) for k in mods):
+                sys.stderr.write(
+                    "# --module %r matches no module in this dump (--modules lists them)\n"
+                    % x
+                )
+        mods = {k: v for k, v in mods.items() if any(named(x, k) for x in inc)}
     if exc:
-        mods = {k: v for k, v in mods.items() if not any(x in k for x in exc)}
+        mods = {k: v for k, v in mods.items() if not any(named(x, k) for x in exc)}
     args.state_ok = lambda label: args.all or any(x in label for x in inc)
     skipped = sorted(
         k

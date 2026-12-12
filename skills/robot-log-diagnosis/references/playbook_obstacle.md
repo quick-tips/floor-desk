@@ -1,4 +1,4 @@
-# Playbook: obstacle stops (NAV0200xx and M100 MOC002520) and lidar faults (NAV020007)
+# Playbook: obstacle stops (NAV0200xx and MOC002520) and lidar faults (NAV020007)
 
 From the error-mapper rules: NAV020002 = obstacle emergency stop (err), NAV020003 = soft-stop
 warning, NAV020004 = approach warning, NAV020009 = long obstacle wait (err). Look at nav_info
@@ -7,6 +7,9 @@ warning, NAV020004 = approach warning, NAV020009 = long obstacle wait (err). Loo
 (`[DIAG] After detect: nearest=(x, y, z)`, ghost points), lidar `h100.log` fps (~30 pub fps normal)
 and any `nav_process/scan_*_png` / `obstacle_driver_png` images. Repeated warnings at the same pose
 point to a fixed object near the path; random poses point to people/forklifts or sensor noise.
+A warn-level NAV020003 can hold a robot for many minutes without becoming NAV020009 and without a
+VOS Error History record (warn codes are not recorded there); report.py deep-dives warn episodes
+of a minute or more.
 
 ## M100 (nav_process `356_00_429_01`, Pepperl+Fuchs R2000 lidars)
 
@@ -15,12 +18,15 @@ a guardrail (section 8) and several other `MOC002520` events. Which lidar a robo
 `obstacle` (`R2000Detect` / `[R2000][ID4]` vs `RNDetect` / `[RN][ID4]`), not in the module list:
 `sick_nano` and `scan` can exist with only connection errors.
 
-1. **`MOC002520` ("Emergency stop") is an obstacle-triggered EMC stop, NOT the e-stop button.**
-   Confirm the chain: `oa_detect_result` `start emc stop` -> `planner_control` `SendEmcStopCmd(0)`
-   -> `mcu_logger` `MotionControl estop from planner triggered` -> `PushError new err:0x2520` ->
-   `trigger stiff stop` -> `nav_default` `add error:MOC002520`, `EmcObstacle`,
-   `OBSEMC_NEED_RESET_LOCATION`. Check `signals.py` to confirm no physical e-stop button, bumper, or
-   `REMOTE_EMC_STOP_ACTIVE` edge fired.
+1. **`MOC002520` ("Emergency stop") is the MCU's e-stop, whatever triggered it.** On the M100s it
+   was always the obstacle EMC; on M5F the e-stop button raised it too. The first mcu_logger
+   `EMCIoCheck` line says which (report.py's deep-dive prints it): `MotionControl estop from planner
+   triggered` = obstacle EMC, `MotionControl estop signal from panel/dbox triggered` (after
+   `DevIOUpdate estop:...new:1`) = an e-stop input. For the obstacle EMC, confirm the chain:
+   `oa_detect_result` `start emc stop` -> `planner_control` `SendEmcStopCmd(0)` -> `PushError new
+   err:0x2520` -> `trigger stiff stop` -> `nav_default` `add error:MOC002520`, `EmcObstacle`,
+   `OBSEMC_NEED_RESET_LOCATION`. `signals.py` shows any e-stop button, bumper or
+   `REMOTE_EMC_STOP_ACTIVE` edge.
 2. **Stop decision formula (`oa_detect_result`):**
    `[ObstacleAvoidanceStrategy] cur_speed: v, cur_x: ..., cur_y: ..., agv_2_barrer_dis: d,
    agv_2_stop_dis: s, current_soft_acc_: a, cur_speed_soft_dis: sd, barrier_y: by, y_diff_dis: yd`

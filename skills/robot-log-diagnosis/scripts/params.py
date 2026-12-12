@@ -7,7 +7,7 @@
     python -I params.py <dump> axis [tray_lift]                      # axes and wheels: driver, CAN ids, current limit, sensors, speeds
     python -I params.py <dump> script onCE_BTN_5_INACT [--list]      # Lua scripts run on signals/events (regex on the name)
     python -I params.py <dump> find 'tray_lift|current_threshold'    # every key or value matching a regex, with its path
-    python -I params.py <dump> show '/system/nav/basic.axis.tray_lift' [--max 6000]
+    python -I params.py <dump> show '/system/nav/basic.axis.tray_lift' [more paths] [--max 6000]
     python -I params.py <dump> keys [regex]                          # top-level sections with sizes
 
 Paths: a top-level key ("/hardware/mcu/basic", "nav@failed_action_cache", ...) followed by
@@ -190,6 +190,7 @@ def axes(j):
 
 
 def cmd_signal(d, j, args):
+    args.name = "|".join(args.name)
     rx = re.compile(args.name, re.I)
     can = [c for blk in j.get("/system/nav/can", []) for c in blk.get("can_data", [])]
     io = j.get("/hardware/mcu/basic", {}).get("io", [])
@@ -411,14 +412,26 @@ def cmd_find(d, j, args):
 
 
 def cmd_show(d, j, args):
-    s = json.dumps(resolve(j, args.path), ensure_ascii=False, indent=1)
-    print(
-        s
-        if len(s) <= args.max
-        else s[: args.max]
-        + "\n... (%d more characters; --max to see more, or a deeper path)"
-        % (len(s) - args.max)
-    )
+    failed = 0
+    for path in args.path:
+        if len(args.path) > 1:
+            print("== %s" % unmangle(j, path))
+        try:
+            v = resolve(j, path)
+        except SystemExit as ex:  # a wrong path: say so and go on with the others
+            print(ex)
+            failed += 1
+            continue
+        s = json.dumps(v, ensure_ascii=False, indent=1)
+        print(
+            s
+            if len(s) <= args.max
+            else s[: args.max]
+            + "\n... (%d more characters; --max to see more, or a deeper path)"
+            % (len(s) - args.max)
+        )
+    if failed:
+        sys.exit(1)
 
 
 def cmd_keys(d, j, args):
@@ -444,8 +457,8 @@ def main():
     )
     p.add_argument("codes", nargs="+")
     p.set_defaults(fn=cmd_code)
-    p = sub.add_parser("signal", help="input/signal chain (regex)")
-    p.add_argument("name")
+    p = sub.add_parser("signal", help="input/signal chain (regex; several names = any)")
+    p.add_argument("name", nargs="+")
     p.set_defaults(fn=cmd_signal)
     p = sub.add_parser("axis", help="axes and wheels (regex)")
     p.add_argument("name", nargs="?")
@@ -458,8 +471,8 @@ def main():
     p.add_argument("regex")
     p.add_argument("--max", type=int, default=60)
     p.set_defaults(fn=cmd_find)
-    p = sub.add_parser("show", help="print one section")
-    p.add_argument("path")
+    p = sub.add_parser("show", help="print sections (one or more paths)")
+    p.add_argument("path", nargs="+")
     p.add_argument("--max", type=int, default=6000)
     p.set_defaults(fn=cmd_show)
     p = sub.add_parser("keys", help="top-level sections")

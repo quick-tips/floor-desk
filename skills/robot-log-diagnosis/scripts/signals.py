@@ -10,6 +10,8 @@ robot logs them, in one time-ordered list:
                events ("on event:ChassisError") and context variables (ContextSetData)
   mcu          mcu_logger IO updates (DevIOUpdate) and waits for an IO (WaitIoLimitTrigger)
   io           MCU IO bits in motion_control_chip status_update (estop, limit/zero switches)
+  qcan         CAN inputs as nav_qcan passes them after its frame filter ("[FrameFilter]
+               VALUE_UPDATED": suction / vacuum switches, load sensors, buttons, charge state)
 
     python -I signals.py <dump> <start> <end | +seconds> [--name RX] [--source nav_info,mcu]
                          [--initial] [--max-changes 10] [--all]
@@ -57,6 +59,7 @@ RX_CTX = re.compile(
 )
 RX_IOUPD = re.compile(r"DevIOUpdate \d+\] (\w+):filted:(-?\d+),new:(-?\d+)")
 RX_IOWAIT = re.compile(r"WaitIoLimitTrigger \d+\] io (\w+) value: (-?\d+)")
+RX_QCAN = re.compile(r"\[FrameFilter\] .*VALUE_UPDATED: (\w+) \| (-?\d+) -> (-?\d+)")
 
 
 def walk(v, path):
@@ -148,6 +151,11 @@ def collect(d, a, b, sources, all_ctx):
                 out.append(
                     (t, "mcu", "wait io " + m.group(1), "watch", int(m.group(2)), None)
                 )
+    if "qcan" in sources:
+        for t, line in iter_window(d.nav("nav_qcan"), a, b):
+            m = RX_QCAN.search(line)
+            if m:
+                out.append((t, "qcan", m.group(1), "state", m.group(3), m.group(2)))
     if "io" in sources:
         for t, data in chip_samples(d, a, b):
             for n, v in (data.get("io") or {}).items():
@@ -180,8 +188,8 @@ def main():
     ap.add_argument("--name", help="only names matching this regex")
     ap.add_argument(
         "--source",
-        default="nav_info,nav_default,mcu,io",
-        help="comma list of nav_info, nav_default, mcu, io",
+        default="nav_info,nav_default,mcu,io,qcan",
+        help="comma list of nav_info, nav_default, mcu, io, qcan",
     )
     ap.add_argument(
         "--initial",

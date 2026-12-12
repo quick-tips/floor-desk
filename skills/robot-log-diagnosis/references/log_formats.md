@@ -143,9 +143,10 @@ camera_server_ipu `356_01_12_01`.
     or 0-byte files on M100 and are often empty; live `nav_process/*.log` files can be 0 bytes while
     all data is in `*_gz`.
 - **`MOC002520` and `MOC002224` on M100:**
-  - `MOC002520` ("Emergency stop") is triggered by obstacle EMC (`start emc stop` -> `SendEmcStopCmd`
-    -> MCU `PushError 0x2520` -> stiff stop -> `EmcObstacle`, `OBSEMC_NEED_RESET_LOCATION` requiring
-    manual `ResetError`), not the physical e-stop button.
+  - `MOC002520` ("Emergency stop") came from the obstacle EMC on every M100 seen (`start emc stop`
+    -> `SendEmcStopCmd` -> MCU `PushError 0x2520` -> stiff stop -> `EmcObstacle`,
+    `OBSEMC_NEED_RESET_LOCATION` requiring manual `ResetError`). It is the MCU's e-stop, though: an
+    e-stop button raises it too (seen on M5F); mcu_logger `EMCIoCheck` says which.
   - `MOC002224` ("Motor power voltage too low") coinciding with `PowerSwitch InActive` and
     `roboot [Restart]` in `nav_default` is simply manual power-off.
 - **`nav_client/utils` (`vos_interface.py`) & `nav_client/debug` (`online.py`):**
@@ -154,8 +155,10 @@ camera_server_ipu `356_01_12_01`.
     `等待结束(...)，执行cancel下线`, `下发CancelAction清理残留任务`), and `handle vos command`
     (`ResetError`, `OneKeyStart`, `TrayHome`, `TrayLiftUp`, `TrayPutDown`, `UpCameraCheck`).
   - `debug`: `set rcs register online:True/False,traceback:[<FrameSummary ... in <func>>]` where
-    `unregister_offline` = explicit/operator offline, `_close_socket_clean` = RCS TCP socket drop
-    (or process start), `_msg_register_result_handle` = online with RCS.
+    `unregister_offline` = offline requested (by QS/VOS when `utils` logs their request just
+    before; otherwise by the robot itself: its RESET button, nav_com `NotifyOffline`, or a failed
+    `*registration_check.py` in system_tcp), `_close_socket_clean` = RCS TCP socket drop (or
+    process start), `_msg_register_result_handle` = online with RCS.
   - `system_tcp`: `[_recv] recv null > 20 times => reconnect...` / `reconnected successfully` = real
     socket drops **only while the robot is registered**; `Received duplicate messages, not
     processing!!` every ~10 s = benign RCS resend.
@@ -239,3 +242,49 @@ camera_server_ipu `356_01_12_01`.
 - **`nav_default` `zmq_port.cpp` (`tcp://0.0.0.0:25252`):** connection to `error_mapper`
   (`/system/error_mapper/basic.device_addr`); `ZMQ REQ recv failed after reconnect and resend` can
   affect fault reporting to VOS.
+
+
+## Learned from M5F and the C56 vacuum variant (one site, December 2026)
+
+M5F `M5F-CBDQS0N-82` (`robot_type QINGLUAN`, a fork-and-mast tote robot with `tray_lift`) and C56
+`WORKBIN_VACUUM`. Same layout as above; what was new:
+
+- **nav_client file names** can cover several hours each (`system_tcp-2026-12-11-12.log` holds
+  12:00-18:00). Files dated long after the collection (`nav_info-2028-04-08-03.log`) are left over
+  from a clock jump: the scripts leave them out and report.py lists them under Data coverage.
+- **nav_qcan `[FrameFilter]`**: `<name> | old:0 new:1 | cnt:2/3 | status:FILTERING` while a CAN input
+  settles, then `✓ VALUE_UPDATED: <name> | 0 -> 1 | after 4 frames`. The only place some inputs show
+  (suction switches, `chargeState`): `signals.py` lists them as source `qcan`.
+- **QSH000005** "NAV connection lost, command sending failed": nav_client sent one nav action 10
+  times, 4 s apart, without an accepted reply (`ctx` `Failed to send nav action after 10 count`,
+  then `nav_com` `report_error_code:QSH000005`). Usually nav_default rejected it (`action ResetError
+  rejected ,<reason>`), not a link loss.
+- **QSH000001** "Failed to check the robot's status before going online": the reason is in
+  system_tcp `*registration_check.py` (`planner state not idle, forbid register`, `workbin reset
+  error`); report.py's deep-dive prints those lines.
+- **Codes kept out of reports**: nav_default `[ReportErrorMsg] filter <why>, code=<CODE>` (e.g. in
+  remote e-stop mode) means the code is active but never reaches the heartbeat or VOS; report.py
+  lists them under the fault inventory. A filtered MOC002301 while jogging also blocks going online
+  (QSH000001) until ResetError + AssignLocation.
+- **MCU e-stop source** (mcu_logger): `EMCIoCheck ... MotionControl estop from planner triggered`
+  (obstacle EMC) or `... estop signal from panel/dbox triggered` after `DevIOUpdate estop:...new:1`
+  (an e-stop input). `ttGetInputParam ... Current x,y. Target x,y` before a 0x2515 is how far the
+  robot was from its target point.
+- **The CE buttons** (`CE_BTN_4` RESET, `CE_BTN_5` START) and the remote e-stop are handled by
+  built-in code on M5F (`nav_script.cc ... [BTN_4_Active]`, `[RemoteEMC]`; context `RESET_FLAG`,
+  `START_FLAG`, `PAUSE_FLAG`, `REMOTE_EMC_STOP_ACTIVE`): the Lua scripts that `params.py signal`
+  lists for those inputs are not what runs. Trust the log lines (`playbook_remote_estop.md`).
+- **mcu_logger in a dump is the requested time window, trimmed**: the robot keeps hourly
+  `mcu_logs/mcu_logger_<date>_<hour>.log` files, so an earlier incident may still be on the robot
+  for a new download. motion_control_chip keeps ~50 min. pm2_agent cleans the disk at 85 %.
+- **VOS times**: VOS Event Trace operation times (offline, clear errors, online) were 10-55 s off
+  the robot's log time on this site; the request's own `timestamp` / requestId (unix ms, in
+  pm2_agent and `utils`) matches the robot. Fault start times come from the robot and match.
+  VOS Error History has err-level codes only: a warn code such as NAV060097 or a long NAV020003
+  never shows there.
+- **Site photos and videos** attached to a dump (FloorDesk `_media`) can show what the logs cannot:
+  a load hanging off a rack, a bin sticking out. A VOS "fault recovered" with no operation in the
+  Event Trace does not mean the robot was freed or resumed work.
+- **Known noise on M5F** (tagged by the scripts): `is_ql_tray_lift_disable.h` axis queries at boot,
+  `possible EventEmitter memory leak detected`, `touch_panel.py` `'PanelManage' object has no
+  attribute 'ID'`, MCU `parse_io_config ... don't have key 'filter_cnt'`.

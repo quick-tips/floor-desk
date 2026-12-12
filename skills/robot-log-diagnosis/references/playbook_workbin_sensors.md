@@ -1,10 +1,15 @@
 # Playbook: C56 workbin sensor and gear codes (NAV0700xx, NAV0701xx, NAV020011, MOC002103)
 
-**Status: unverified.** Written from the fleet's VOS Error History (one C56 raised NAV070091 x9,
-NAV070013 x9, NAV070011 x7, NAV070107 x4, NAV070106 x2, NAV020011 x4 and MOC002103 x7 between
+**Status: mostly unverified.** Written from the fleet's VOS Error History (one C56 raised NAV070091
+x9, NAV070013 x9, NAV070011 x7, NAV070107 x4, NAV070106 x2, NAV020011 x4 and MOC002103 x7 between
 September and November 2026), that robot's params-v9.json and the behaviour-tree nodes in its
-logs. No dump so far covers one of these codes: the first one that does should confirm or correct
-the sensor mapping below (Suggested skill updates).
+logs. Verified in dumps: NAV070021 on the vacuum variant (below). For the other codes the first
+dump that covers one should confirm or correct the sensor mapping (Suggested skill updates).
+
+The C56 comes in two upper-structure variants: `params.py <dump> show /hardware/basic.robot_type`
+(and `model_tags`). The clamp variant (`workbin_clamp_ce`) has the clamp beam, gears and pawls in the
+table below; the vacuum variant (`WORKBIN_VACUUM`, `workbin_vacuum`) takes a bin with a suction cup
+and has no clamp beam or gears.
 
 These codes name the condition that failed, where QSH000007 only says that an action failed. The
 method is the one in `playbook_upper_structure_action.md` (`actions.py` -> `bt.py` -> `axis.py` ->
@@ -24,13 +29,33 @@ input each code checks is inferred from the names. Check it on your robot.
 | NAV070013 | Fork tip through-beam sensor triggered | probably `gearBeamSensorState` (0x251 reg 1 mask 0x1) = nav_info `clamp_beam_sensor_state` | the arm stretch (`CheckCanSignal` in its retry loop) |
 | NAV070106, NAV070087, NAV070098 | Load status error / abnormal | `leftRearLoadState`, `rightNearLoadState` (0x251 reg 0) -> signals `LoadSig`, `LeftRearNoLoad`, `RightNearNoLoad` (scripts `onLoadSig`, `onLeftRearNoLoad`, `onRightNearNoLoad`) | load checks before and after a take or put |
 | NAV070107 | Pre-action check for pickup and delivery failed | any of the above before a take or put | the checks before `WorkbinArmStretch*` |
-| NAV070021-24 | Load status / box not fully in or out / box sticks out of the beam | load sensors + clamp beam | end of a take or put |
+| NAV070021-24 | Load status / box not fully in or out / box sticks out of the beam | load sensors + clamp beam; vacuum variant: the suction switches (see *Vacuum variant*) | end of a take or put (`CheckCanSignal`) |
 | NAV020011 | Axis zeroing failed | the axis's home sensor (`params.py <dump> axis <name>`) | `WorkbinArmStretchHome`, `WorkbinGearHome` |
 | MOC002103 | Axis safety check error | MCU axis check (`axis.py` error lists) | any arm move |
 
 Healthy timings on a C56 (nav_process 356_00_533_02): `OperateGears` / `GearDown` ~0.34 s,
 `CheckGearState` succeeds within ~2 ms after it, `CollisionCheckBeforeFork` succeeds at once.
 `LoadSig` / `LeftRearNoLoad` flicker while the arm enters a bin, in good takes too.
+
+## Vacuum variant: a take and NAV070021 (verified, three dumps)
+
+A take: the arm stretches to the camera-computed depth (no sensor stops it, so actions.py has no
+margin for it), the pump starts, `suckContactSwitch1` then `suckPressureSwitchDigitalState` go
+0 -> 1 (~0.6 s apart), the arm pulls back, and only at home does the break valve open
+(`breakSolenoidValveState` 0 -> 1) and the pressure switch drop. Then `CheckCanSignal` checks the
+load sensors; on failure it retries ~200 times for ~10 s, then NAV070021 (+ QSH000008). The suction
+signals are in nav_qcan: `signals.py <dump> <take start> +25 --name 'suck|break|vacuum|Load'`.
+Event names are swapped: `AxisStretchBack` stretches out, `AxisStretchOut` pulls back.
+
+Classify a NAV070021 on a take:
+
+- the pressure switch never went to 1: no grip (cup, leak, pump, the bin's face);
+- **the pressure switch dropped during the pull-back, before the break valve opened**, with the
+  arm_stretch current well above good takes (`axis.py <dump> <pull-back> +3 --axis arm_stretch,arm_rotate`;
+  good pull-backs ~2-4 A, failed ones 6-8 A): the bin resisted more than the cup could hold
+  (stuck, snagged, heavy) and stayed in or half out of the slot. arm_rotate holding current or
+  twisting while it should stand still suggests the resistance was on one side (inferred, two takes);
+- the pressure held until home but the load check failed: the load sensors.
 
 ## Steps
 
@@ -56,7 +81,15 @@ Healthy timings on a C56 (nav_process 356_00_533_02): `OperateGears` / `GearDown
 5. **Recovery for the timeline.** `WorkbinGearClearError` then `WorkbinGearHome` (operator, seen in
    bt_status), `WorkbinArmStretchHome`, `ResetError` (`actions.py`).
 
-## Seen in the fleet (VOS only, one C56)
+## Seen in the fleet
+
+- **C56 vacuum, NAV070021 + QSH000008, three times on two robots** (dumps). Each time the grip was
+  normal, the arm_stretch current rose to 6-8 A in the pull-back (good takes up to ~4 A), both
+  suction switches dropped mid-pull before the break valve opened, the arm came home empty, and
+  `CheckCanSignal` failed for ~10 s. Each was the only such take among the 19-179 in its dump. The
+  bins resisted the pull: check the slots for a protruding or stuck bin.
+
+VOS only, one C56:
 
 - NAV070091 9 times over 10 days in October, NAV070013 9 times in two weeks, NAV070011 7 times:
   repeated on one robot, so check that robot's pawls, gear sensors and fork-tip beam alignment

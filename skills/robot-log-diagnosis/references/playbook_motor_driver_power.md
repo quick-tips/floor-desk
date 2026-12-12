@@ -1,4 +1,4 @@
-# Playbook: motor driver, power and charging (MOC0021xx / MOC0022xx, NAV030007)
+# Playbook: motor driver, power and charging (MOC0021xx / MOC0022xx, NAV030007, NAV030041)
 
 MCU error numbers map to MOC codes: 0x2102 -> MOC002102 "Axis motor driver error", 0x2103 "Axis
 safety check error", 0x2201 "Motor driver connection timed out", 0x2202 "speed control
@@ -53,7 +53,7 @@ is (`signals.py` and `window.py --new` around the onset, *State at the end of th
 | story | how to tell | meaning |
 |---|---|---|
 | manual power-off | nav_default `name : PowerSwitch InActive` within ~0.1 s, then `roboot [Restart]` | an operator switched it off; a consequence of whatever they were recovering from (often QSH000008 at the same moment) |
-| CE contactor still open after a boot or an e-stop (CE robots) | NAV060066 / NAV060067, `C14_4` until the CE reset/start button; MCU IO `Sta_48V=0` | part of the recovery; clears when someone presses CE reset/start |
+| CE contactor still open after a boot or an e-stop (CE robots) | NAV060066 / NAV060067, `C14_4` until the CE reset/start button; MCU IO `Sta_48V=0`. Not on every model: on M5F `Sta_48V` stayed 1 and the C14 inputs are not configured, so NAV060066/67 never fire; there the wheel drivers report `d2:0x898 = 2200` (mcu_logger `MDHLSCheck`) and nav_qcan logs `WaitResetBtnPress` | part of the recovery; clears when someone presses CE reset/start |
 | safety loop opened | `EMCStopDown`, `CE_BTN_4/5 *_INACT` or `EdgeTouched` just before | the safety circuit cut motor power; find why it opened (step 3, `playbook_safety_edge.md`) |
 | real supply problem | none of the above; battery low (heartbeat `batteryInfo`, HMI `RealPower`), several drivers time out together, or only under load (accelerating, lifting) | battery, power connector, fuse, DC-DC or contactor: on site |
 
@@ -61,10 +61,10 @@ A VOS record that pairs MOC002224 with MOC002520, MOC002521 or MOC002102 is usua
 recovery story; a long record with nothing else is usually a robot left switched off or waiting
 for a CE reset. Check `Sta_48V` and C14_4 before blaming the battery.
 
-## Overcurrent and internal driver errors: MOC002225, MOC002204, MOC002202 (unverified)
+## Overcurrent and internal driver errors: MOC002225, MOC002204, MOC002202 (mostly unverified)
 
-Not yet diagnosed from logs: in every dump so far the onset was outside nav_default and
-mcu_logger. Approach:
+Only one MOC002202 has been followed in the logs (M5F, *Seen in the fleet*: the safety contactor
+opened while driving); for the others the onset was outside nav_default and mcu_logger. Approach:
 
 1. **Which driver and when:** `axis.py --source mcu` (or `--axis wheel`) over the onset: current
    against `current_threshold` (`params.py <dump> axis`), driver state, `error_list`.
@@ -84,14 +84,29 @@ reset failed", until a reboot or CE reset) or when the MCU refuses (NAV010010 "F
 errors in the lower level control unit"; vendor: check the MCU version, FlashHoldMC in
 `versions-v9.csv`). NAV010010 seen twice on a C56 (unverified).
 
-## Charging: NAV030007 (unverified)
+## Charging: NAV030007, NAV030041, NAV030038 (verified on M5F)
 
-Seen once on an M5, for 4.7 h, with NAV030041 "Abnormal charging station installation position"
-(the robot rebounded while docking) and MOC002224 in the same record: the battery ran down after
-charging failed. Check `actions.py --name Charge` / `ExitCharge` and `bt.py` over the failed run
-(which step: docking, contact, current), heartbeat `batteryInfo` and HMI `ChargeState` /
-`RealPower` over time (did current flow?), and on site the charger's power, its e-stop, its
-position against the map and the contacts.
+The `Charge` action (`bt.py` over the failed run; report.py's deep-dive names the failing step):
+dock, `ChassisPowerOn(0)` then `(1)`, `ChargeOnOff(1)`, then wait up to 15 s for the charge contact
+(nav_qcan `[FrameFilter] ... chargeState`, `VALUE_UPDATED: chargeState | 0 -> 1` after ~3 s of
+steady contact; `signals.py --name chargeState`).
+
+- **Why it rebounds:** `ChassisPowerOn(0)` frees the wheels for about a second while the robot is
+  pressed against the charger's spring contacts; the springs push it back (mcu_logger `Robot may be
+  pushed`), and the wheels lock again there.
+- No contact within 15 s: NAV030038 (warn, "retrying") and a second try. After that,
+  `CheckChargeDockPoseOffset` measures the rebound (nav_default `charge dock pose offset: start=...,
+  current=..., distance=Dmm, threshold=20mm`): up to 20 mm the robot backs out and docks again;
+  more raises NAV030041 "Abnormal charging station installation position", then NAV030007
+  "Charging failure" and QSH000008.
+- `chargeState` counting up (e.g. 23/30 frames) and then dropping means the charger had power and
+  was not e-stopped: the contact was lost when the robot moved back. Compare the rebound at each
+  charger over the dump (nav_default offset lines, `agv_location` after docking): one charger with
+  a larger rebound every visit is that charger's position or springs.
+- VOS Event Trace can list only NAV030007: look for NAV030041 in VOS Error History.
+
+Also check heartbeat `batteryInfo` and HMI `ChargeState` / `RealPower` over time (did current
+flow?), and on site the charger's power, its e-stop, its position against the map and the contacts.
 
 ## On-site checks
 
@@ -113,3 +128,13 @@ states), then the drivers themselves.
   nav_default only started 7 min later, so the cause stayed open.
 - **M100, MOC002224 at `PowerSwitch InActive`** after a 21-min silent stall: manual power-off, not
   a power fault (`playbook_silent_stall.md`).
+- **M5, NAV030007 for 4.7 h** with NAV030041 and MOC002224 in the same VOS record: the battery ran
+  down after charging failed.
+- **M5F, NAV030041 + NAV030007 at one charger.** Rebound 22 mm against the 20 mm limit after
+  `chargeState` reached 23/30 frames. Every visit to that charger that day rebounded 18-22 mm and
+  needed a second try; two other chargers rebounded 13-16 mm and charged at once.
+- **M5F, MOC002202 while driving at 2.2 m/s, then MOC002224.** No e-stop or obstacle; the drives
+  lost torque and the robot coasted to a stop (MOC002202), and the first ResetError turned it into
+  MOC002224 (drivers `d2:0x898 = 2200`). `Sta_48V` stayed 1 and no NAV060066/67 fired (C14 not
+  configured on M5F); mcu_logger `DevIOUpdate ... id:261` showed the contactor bits. The safety
+  contactor opened by itself: on site, the CE circuit and contactor.

@@ -8,7 +8,9 @@ Sources:
 - nav_client/utils/*.log (vos_interface.py): QS/VOS register/unregister requests, wait/cancel
   outcomes, and operator commands (ResetError, OneKeyStart, TrayPutDown, ...);
 - nav_client/debug/*.log: `set rcs register online:True/False` with caller function
-  (`unregister_offline` = explicit/operator offline or pre-register reset;
+  (`unregister_offline` = offline requested: by QS/VOS when their request is logged just before,
+   otherwise by the robot itself (its RESET button, a failed check before registering), whose
+   reason the timeline shows from nav_com / system_tcp / nav_default;
    `_close_socket_clean` = RCS TCP socket closed/dropped or process restart;
    `_msg_register_result_handle` = RCS registration confirmed online).
   A `_close_socket_clean` while the robot is already offline is not a drop: while it is not
@@ -39,7 +41,15 @@ import collections
 import datetime as dt
 import re
 
-from agvcommon import DEFAULT_YEAR, Dump, fmt_dt, fmt_t, open_text, parse_ts
+from agvcommon import (
+    DEFAULT_YEAR,
+    Dump,
+    fmt_dt,
+    fmt_t,
+    iter_window,
+    open_text,
+    parse_ts,
+)
 
 EVER = (dt.datetime(2000, 1, 1), dt.datetime(2100, 1, 1))
 
@@ -51,6 +61,10 @@ RX_DBG_ON = re.compile(
     r"set rcs register online:(True|False),traceback:\[<FrameSummary file [^,]+, line \d+ in (\w+)>"
 )
 RX_TCP_CONN = re.compile(r"\[_connect\] connecting to (\([^)]+\))")
+RX_HOUR_FILE = re.compile(r"(20\d\d)-(\d\d)-(\d\d)-(\d\d)\.log$")
+# the robot taking itself offline: nav asks nav_client to (e.g. its RESET button), or the check
+# before registering failed (workbin_registration_check.py, qingluan_registration_check.py, ...)
+RX_SELF_OFF = re.compile(r"'name': 'NotifyOffline'|\w*registration_check\.py:\d+\]")
 
 
 def _in_win(t, a, b):
@@ -142,6 +156,47 @@ def parse_utils(d, a, b):
     return events, counts, restarts
 
 
+def hour_files(d, pattern, a, b):
+    """nav_client files named by the hour they start in (<name>-YYYY-MM-DD-HH.log; one per hour or per
+    few hours) that can hold [a, b]: those starting in (a, b], and the two last starting before, as a
+    file can run on past the next one's start."""
+    timed, out = [], []
+    for f in d.files(pattern):
+        m = RX_HOUR_FILE.search(f)
+        if m:
+            timed.append((dt.datetime(*map(int, m.groups())), f))
+        else:
+            out.append(f)
+    timed.sort()
+    out += [f for h, f in timed if h <= a][-2:] + [f for h, f in timed if a < h <= b]
+    return out
+
+
+def robot_side_cause(d, t):
+    """Why the robot took itself offline at `t`: the last nav_com / system_tcp line in the 15 s before
+    that says so, with the nav_default line that added the Offline action (e.g. the RESET button).
+    """
+    a = t - dt.timedelta(seconds=15)
+    hit = None
+    for pat in ("nav_client/nav_com/*.log", "nav_client/system_tcp/*.log"):
+        for ts, line in iter_window(hour_files(d, pat, a, t), a, t):
+            if RX_SELF_OFF.search(line) and (hit is None or ts >= hit[0]):
+                hit = (ts, line)
+    if not hit:
+        return "reason not found in nav_com / system_tcp"
+    ts, line = hit
+    if "NotifyOffline" in line:
+        why = "nav asked to go offline (NotifyOffline %s)" % fmt_t(ts)
+        for _, l2 in iter_window(
+            d.nav("nav_default"), ts - dt.timedelta(seconds=3), ts
+        ):
+            if "add action Offline" in l2:
+                why += ": " + l2.split("] ", 3)[-1].strip()[:120]
+        return why
+    m = re.search(r"\w*registration_check\.py:\d+\].*", line)
+    return "%s %s" % (fmt_t(ts), m.group(0)[:140])
+
+
 def online_transitions(d):
     """[(t, online True/False, caller)] for every `set rcs register online:` line in the dump, in time order."""
     out = []
@@ -158,7 +213,7 @@ def online_transitions(d):
     return out
 
 
-def parse_debug(d, a, b, restarts, transitions):
+def parse_debug(d, a, b, restarts, transitions, unreg_requests=()):
     """A `_close_socket_clean` counts as an RCS socket drop only while the robot was registered (or
     the state is unknown). While it is offline (after `unregister_offline`, or after a reboot until it
     registers) the idle socket is closed and reopened about every 60 s: that is not a network problem.
@@ -166,6 +221,7 @@ def parse_debug(d, a, b, restarts, transitions):
     events = []
     callers = collections.Counter()
     drop_after_restart = drop_while_offline = 0
+    lookups = 0
     state = None  # registered with the RCS before this line: True / False / None = not seen yet
     for t, on, caller in transitions:
         prev, state = state, on
@@ -174,7 +230,21 @@ def parse_debug(d, a, b, restarts, transitions):
         callers[("True" if on else "False", caller)] += 1
         if not on:
             if caller == "unregister_offline":
-                note = "RCS online -> False (unregister_offline: explicit/operator offline)"
+                if any(0 <= (t - r).total_seconds() <= 60 for r in unreg_requests):
+                    note = (
+                        "RCS online -> False (unregister_offline: requested by QS/VOS)"
+                    )
+                else:
+                    callers["robot_side"] += 1
+                    lookups += 1
+                    note = (
+                        "RCS online -> False (unregister_offline with no QS/VOS request before it: robot-side; %s)"
+                        % (
+                            robot_side_cause(d, t)
+                            if lookups <= 30
+                            else "see nav_com / system_tcp"
+                        )
+                    )
             elif caller == "_close_socket_clean":
                 if any(0 <= (t - rt).total_seconds() <= 15.0 for rt in restarts):
                     drop_after_restart += 1
@@ -356,7 +426,12 @@ def main():
     transitions = online_transitions(d)
     u_ev, u_cnt, restarts = parse_utils(d, a, b)
     d_ev, d_callers, drop_after_restart, drop_offline = parse_debug(
-        d, a, b, restarts, transitions
+        d,
+        a,
+        b,
+        restarts,
+        transitions,
+        [t for t, _, m in u_ev if "request: unregister" in m],
     )
     t_ev, t_stats = parse_tcp(d, a, b, transitions)
     ifaces = parse_ifconfig(d)
@@ -381,10 +456,11 @@ def main():
         % (qs_unreg, qs_reg)
     )
     print(
-        "  RCS register online transitions (debug): online->False unregister_offline=%d, _close_socket_clean=%d "
-        "(%d socket drop, %d post-restart, %d while already offline); online->True=%d"
+        "  RCS register online transitions (debug): online->False unregister_offline=%d (%d robot-side, without a "
+        "QS/VOS request), _close_socket_clean=%d (%d socket drop, %d post-restart, %d while already offline); online->True=%d"
         % (
             op_off,
+            d_callers["robot_side"],
             d_callers[("False", "_close_socket_clean")],
             real_drops,
             drop_after_restart,
@@ -401,7 +477,7 @@ def main():
         )
     if real_drops == 0 and t_stats["recv_null"] == 0:
         print(
-            "  Verdict: 0 RCS socket drops in logs (offline transitions were explicit/operator or restarts, not dropped connections)."
+            "  Verdict: 0 RCS socket drops in logs (offline transitions were requested, by QS/VOS or the robot itself, or restarts, not dropped connections)."
             + offline_note
         )
     else:

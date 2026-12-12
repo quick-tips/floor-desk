@@ -8,8 +8,8 @@ bits, error lists, e-stop flag and action states that changed.
 --source chip (default): nav_process/motion_control_chip `status_update` JSON, 20 Hz, all axes,
     IO bits and errors. --source mcu: mcu_logger DevAxisUpdate lines, ~100 Hz, position, RPM and
     current only (finer for spikes, e.g. a homing stall), plus DiffChassisModelMC wheel RPM/current.
---axis RX: axes to show (default: every axis that moved or changed state in the window; wheels
-    only when named, e.g. --axis wheel). --step: while moving, a row at least every STEP seconds.
+--axis RX: axes to show, a regex or a comma list (default: every axis that moved or changed state
+    in the window; wheels only when named, e.g. --axis wheel). --step: while moving, a row at least every STEP seconds.
     When stopped, rows only when something changes (state, errors, current by >= 0.5 A / 25%).
     --every: every sample.
 Columns: pos (m, or degrees for rotate axes), vel, rpm actual/set, I (A), T (deg C), st (axis
@@ -145,11 +145,16 @@ def chip_rows(d, a, b):
     return rows, events
 
 
+# Each number must end at a separator: serial garbage inside a number ("Pos:0.8V6925,Round:") then
+# drops the sample instead of reading a wrong prefix ("0.8").
+_N = r"(-?\d+(?:\.\d+)?)(?=[,;\s]|$)"
 RX_DEVAXIS = re.compile(
-    r"DevAxisUpdate \d+\] & Axis:(\w+) AxisId:\d+,Set_RPM:([-\d.]+),RPM:([-\d.]+),Curt:([-\d.]+),vel:([-\d.]+),Pos:([-\d.]+)"
+    r"DevAxisUpdate \d+\] & Axis:(\w+) AxisId:\d+,Set_RPM:%s,RPM:%s,Curt:%s,vel:%s,Pos:%s"
+    % ((_N,) * 5)
 )
 RX_WHEELS = re.compile(
-    r"DiffChassisModelMC_s.*?L_RPMSet:([-\d.]+),RPM:([-\d.]+),Curt:([-\d.]+),R_RPMSet:([-\d.]+),RPM:([-\d.]+),Curt:([-\d.]+)"
+    r"DiffChassisModelMC_s.*?L_RPMSet:%s,RPM:%s,Curt:%s,R_RPMSet:%s,RPM:%s,Curt:%s"
+    % ((_N,) * 6)
 )
 
 
@@ -276,7 +281,7 @@ def main():
     ap.add_argument("end", help="end time, or +SECONDS after start")
     ap.add_argument(
         "--axis",
-        help="regex of the axes to show (default: those that moved or changed state; wheels only when named)",
+        help="axes to show: a regex or a comma list, e.g. arm_rotate,arm_stretch (default: those that moved or changed state; wheels only when named)",
     )
     ap.add_argument(
         "--step",
@@ -311,7 +316,11 @@ def main():
             )
         )
         return
-    rx = re.compile(args.axis, re.I) if args.axis else None
+    rx = (
+        re.compile("|".join(x.strip() for x in args.axis.split(",") if x.strip()), re.I)
+        if args.axis
+        else None
+    )
 
     def wanted(name, rs):
         if rx:
@@ -321,6 +330,10 @@ def main():
         return any(moving(r) for r in rs) or len({r.state for r in rs}) > 1
 
     names = [n for n in rows if wanted(n, rows[n])]
+    if rx and not names:
+        sys.stderr.write(
+            "# --axis %r matched none of: %s\n" % (args.axis, ", ".join(rows))
+        )
     print(
         "# axes %s .. %s robot-local (UTC%+g h), source %s; shown: %s; not shown: %s"
         % (
