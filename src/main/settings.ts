@@ -40,6 +40,17 @@ const file = (): string => join(paths.data, 'settings.json')
 
 let cache: Settings | null = null
 
+/**
+ * Writes settings.json one save after another, so the last change made is the one on disk: Settings
+ * saves each change as it is made, and two writes at once could otherwise land out of order.
+ */
+let writing: Promise<void> = Promise.resolve()
+function store(next: Settings): Promise<void> {
+  const done = writing.then(() => writeJson(file(), next))
+  writing = done.catch(() => {})
+  return done
+}
+
 /** Default library folder for a location id (kept separate from the default library folder). */
 function defaultLocationLibraryDir(id: string): string {
   return id === DEFAULT_LOCATION_ID ? paths.defaultLibrary : join(paths.locationLibraries, id)
@@ -215,7 +226,7 @@ export async function getSettings(): Promise<Settings> {
   setDevToolsEnabled(loaded.devTools)
   applyUiLanguage(loaded)
 
-  if (firstRun || migrated) await writeJson(file(), loaded)
+  if (firstRun || migrated) await store(loaded)
   return loaded
 }
 
@@ -239,7 +250,7 @@ export async function saveSettings(patch: Partial<Settings>): Promise<Settings> 
   }
   const next: Settings = { ...current, ...rest }
   cache = next
-  await writeJson(file(), next)
+  await store(next)
   setDevToolsEnabled(next.devTools)
   applyUiLanguage(next)
   broadcast('settings:changed')
@@ -254,7 +265,7 @@ export async function setActiveLocation(id: string): Promise<Settings> {
   if (current.activeLocationId === id) return current
   const next: Settings = { ...current, activeLocationId: id }
   cache = next
-  await writeJson(file(), next)
+  await store(next)
   broadcast('settings:changed')
   return next
 }
@@ -295,7 +306,7 @@ export async function saveLocation(input: Location): Promise<{
     : [...current.locations, saved]
   const next: Settings = { ...current, locations }
   cache = next
-  await writeJson(file(), next)
+  await store(next)
   broadcast('settings:changed')
   return { settings: next, location: saved, vosChanged, libraryDirChanged }
 }
@@ -311,7 +322,7 @@ export async function deleteLocation(
   const activeLocationId = current.activeLocationId === id ? fallbackId : current.activeLocationId
   const next: Settings = { ...current, locations, activeLocationId }
   cache = next
-  await writeJson(file(), next)
+  await store(next)
   broadcast('settings:changed')
   return { settings: next, fallbackId }
 }

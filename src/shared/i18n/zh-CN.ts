@@ -26,11 +26,13 @@ const zhCN: Record<string, string> = {
   // ---------------------------------------------------------------- settings
   'Loading…': '加载中…',
   'Settings saved': '设置已保存',
+  'Saving…': '正在保存…',
+  'Changes are saved as you make them': '更改会自动保存',
   Save: '保存',
   General: '通用',
   'Interface language': '界面语言',
-  "FloorDesk's own language: its pages, dialogs and messages. It changes when you save. Reports have their own language, under Agent.":
-    'FloorDesk 自身的语言：页面、对话框和提示信息。保存后生效。报告有自己的语言，见“智能体”。',
+  "FloorDesk's own language: its pages, dialogs and messages. It changes as soon as you pick it. Reports have their own language, under Agent.":
+    'FloorDesk 自身的语言：页面、对话框和提示信息。选择后立即生效。报告有自己的语言，见“智能体”。',
   'Follow system ({language})': '跟随系统（{language}）',
   Agent: '智能体',
   'Run new analyses with': '新分析使用',

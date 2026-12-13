@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  Check,
   Download,
   FolderOpen,
   MapPin,
@@ -15,7 +16,6 @@ import {
   AGENT_LABELS,
   type AgentKind,
   type AgentStatus,
-  normalizeReportLanguage,
   type Settings
 } from '../../../shared/types'
 import { resolveUiLanguage, UI_LANGUAGES } from '../../../shared/i18n'
@@ -38,10 +38,108 @@ export default function SettingsPage(): React.JSX.Element {
   return <SettingsForm initial={loaded} />
 }
 
+/** How long typing pauses before a text box is saved. */
+const TYPING_SAVE_DELAY = 700
+
+/** What the last save did: shown where the Save button was. */
+type SaveState = 'idle' | 'saving' | 'saved' | { error: string }
+
+/**
+ * Saves Settings as they change: each change is sent as a patch of the settings it changes, at once
+ * or, while typing, once the typing pauses. Patches made meanwhile are merged and sent together;
+ * whatever is still waiting is sent when the page closes.
+ */
+function useAutoSave(): {
+  save: (patch: Partial<Settings>, delay?: number) => void
+  flush: () => void
+  state: SaveState
+} {
+  const pending = useRef<Partial<Settings>>({})
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const sent = useRef(0)
+  const [state, setState] = useState<SaveState>('idle')
+
+  const flush = useCallback((): void => {
+    clearTimeout(timer.current)
+    timer.current = undefined
+    const patch = pending.current
+    if (!Object.keys(patch).length) return
+    pending.current = {}
+    const mine = ++sent.current
+    setState('saving')
+    // the main process writes saves in the order sent, so the latest one tells how it went
+    api.saveSettings(patch).then(
+      () => sent.current === mine && setState('saved'),
+      (e) => sent.current === mine && setState({ error: ipcError(e) })
+    )
+  }, [])
+
+  const save = useCallback(
+    (patch: Partial<Settings>, delay = 0): void => {
+      pending.current = { ...pending.current, ...patch }
+      clearTimeout(timer.current)
+      if (delay > 0) timer.current = setTimeout(flush, delay)
+      else flush()
+    },
+    [flush]
+  )
+
+  // what is still waiting goes out when the page is left or the window closes
+  useEffect(() => {
+    window.addEventListener('beforeunload', flush)
+    return () => {
+      window.removeEventListener('beforeunload', flush)
+      flush()
+    }
+  }, [flush])
+
+  // "Saved" shows for a moment, then gives way to the standing note
+  useEffect(() => {
+    if (state !== 'saved') return
+    const id = setTimeout(() => setState('idle'), 2500)
+    return () => clearTimeout(id)
+  }, [state])
+
+  return { save, flush, state }
+}
+
+/** Text typed into a list setting, as the list: split on commas and spaces, or on lines. */
+const words = (text: string): string[] =>
+  text
+    .split(/[,\s]+/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+const lines = (text: string): string[] =>
+  text
+    .split(/\r?\n/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+
+function SaveStatus({ state }: { state: SaveState }): React.JSX.Element {
+  if (typeof state === 'object')
+    return (
+      <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-red-600">
+        <XCircle size={13} />
+        {t('Not saved: {error}', { error: state.error })}
+      </span>
+    )
+  if (state === 'saving') return <span className="text-[12.5px] text-gray-500">{t('Saving…')}</span>
+  if (state === 'saved')
+    return (
+      <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-emerald-600">
+        <Check size={13} />
+        {t('Settings saved')}
+      </span>
+    )
+  return (
+    <span className="text-[12.5px] text-gray-400">{t('Changes are saved as you make them')}</span>
+  )
+}
+
 function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   const { go } = useNav()
   const [s, setS] = useState<Settings>(initial)
-  const [msg, setMsg] = useState('')
+  const { save, flush, state: saveState } = useAutoSave()
   const [toolsText, setToolsText] = useState<string | null>(null)
   const [agyAllowText, setAgyAllowText] = useState<string | null>(null)
   const [agyDenyText, setAgyDenyText] = useState<string | null>(null)
@@ -72,52 +170,13 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   const codexEfforts = effortsFor(codex.models, s.codexModel)
   const codexEffortAdjustable = codexEfforts.length > 0
 
-  const set = <K extends keyof Settings>(k: K, v: Settings[K]): void => setS({ ...s, [k]: v })
-
-  const save = async (): Promise<void> => {
-    const lines = (text: string | null, current: string[]): string[] =>
-      (text ?? current.join('\n'))
-        .split(/\r?\n/)
-        .map((x) => x.trim())
-        .filter(Boolean)
-    const patch: Partial<Settings> = {
-      uiLanguage: s.uiLanguage,
-      agent: s.agent,
-      claudePath: s.claudePath,
-      model: s.model,
-      effort: claudeEfforts.includes(s.effort) ? s.effort : '',
-      allowedTools: (toolsText ?? s.allowedTools.join(', '))
-        .split(/[,\s]+/)
-        .map((x) => x.trim())
-        .filter(Boolean),
-      reportLanguage: normalizeReportLanguage(s.reportLanguage),
-      extraInstructions: s.extraInstructions,
-      copyOnImport: s.copyOnImport,
-      backupArchives: s.backupArchives,
-      archiveBackupDir: s.archiveBackupDir.trim(),
-      agyPath: s.agyPath,
-      agyModel: agySelection.model,
-      agyEffort: agyEffortAdjustable ? agySelection.effort : '',
-      agyPlanner: s.agyPlanner,
-      agyExecutor: s.agyExecutor,
-      agyAllow: lines(agyAllowText, s.agyAllow),
-      agyDeny: lines(agyDenyText, s.agyDeny),
-      codexPath: s.codexPath,
-      codexModel: s.codexModel,
-      codexEffort: codexEfforts.includes(s.codexEffort) ? s.codexEffort : '',
-      vosAutoFetch: s.vosAutoFetch,
-      vosHoursBefore: s.vosHoursBefore,
-      vosRefreshSeconds: s.vosRefreshSeconds,
-      devTools: s.devTools
-    }
-    const r = await api.saveSettings(patch)
-    setS(r)
-    setToolsText(null)
-    setAgyAllowText(null)
-    setAgyDenyText(null)
-    setMsg(t('Settings saved'))
-    setTimeout(() => setMsg(''), 4000)
+  /** Changes settings on the page and saves them: at once, or after `delay` while typing. */
+  const change = (patch: Partial<Settings>, delay = 0): void => {
+    setS((cur) => ({ ...cur, ...patch }))
+    save(patch, delay)
   }
+  const set = <K extends keyof Settings>(k: K, v: Settings[K]): void =>
+    change({ [k]: v } as Partial<Settings>)
 
   return (
     <div className="flex h-full flex-col bg-canvas">
@@ -125,10 +184,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
         <h1 className="flex-1 text-[16px] font-semibold tracking-[-0.015em] text-gray-900">
           {t('Settings')}
         </h1>
-        {msg && <span className="text-[12.5px] font-medium text-emerald-600">{msg}</span>}
-        <Button size="sm" variant="primary" icon={<Save size={13} />} onClick={save}>
-          {t('Save')}
-        </Button>
+        <SaveStatus state={saveState} />
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -138,7 +194,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               <Field
                 label={t('Interface language')}
                 hint={t(
-                  "FloorDesk's own language: its pages, dialogs and messages. It changes when you save. Reports have their own language, under Agent."
+                  "FloorDesk's own language: its pages, dialogs and messages. It changes as soon as you pick it. Reports have their own language, under Agent."
                 )}
               >
                 <select
@@ -213,7 +269,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 <textarea
                   className={cx(inputCls, 'h-28 resize-y font-mono text-[12px]')}
                   value={s.extraInstructions}
-                  onChange={(e) => set('extraInstructions', e.target.value)}
+                  onChange={(e) => change({ extraInstructions: e.target.value }, TYPING_SAVE_DELAY)}
+                  onBlur={flush}
                   placeholder={t(
                     'e.g. Always include a table of fault codes with first/last occurrence.\nHighlight any recurring issues from the last 24 hours.'
                   )}
@@ -251,8 +308,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   onChange={(e) => {
                     const nextModel = e.target.value
                     const nextEfforts = effortsFor(claude.models, nextModel)
-                    setS({
-                      ...s,
+                    change({
                       model: nextModel,
                       effort: nextEfforts.includes(s.effort) ? s.effort : ''
                     })
@@ -300,7 +356,14 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 <input
                   className={cx(inputCls, 'font-mono')}
                   value={toolsText ?? s.allowedTools.join(', ')}
-                  onChange={(e) => setToolsText(e.target.value)}
+                  onChange={(e) => {
+                    setToolsText(e.target.value)
+                    change({ allowedTools: words(e.target.value) }, TYPING_SAVE_DELAY)
+                  }}
+                  onBlur={() => {
+                    flush()
+                    setToolsText(null)
+                  }}
                 />
               </Field>
             </div>
@@ -337,8 +400,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                     onChange={(e) => {
                       const nextModel = e.target.value
                       const nextEfforts = effortsFor(agy.models, nextModel)
-                      setS({
-                        ...s,
+                      change({
                         agyModel: nextModel,
                         agyEffort: nextEfforts.includes(agySelection.effort)
                           ? agySelection.effort
@@ -372,7 +434,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   disabled={!agyEffortAdjustable}
                   onFocus={() => setAgyModelsWanted(true)}
                   onChange={(e) =>
-                    setS({ ...s, agyModel: agySelection.model, agyEffort: e.target.value })
+                    change({ agyModel: agySelection.model, agyEffort: e.target.value })
                   }
                 >
                   {/* a model listed by level has no default one: agy refuses it without a level */}
@@ -429,7 +491,14 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   <textarea
                     className={cx(inputCls, 'h-24 resize-y font-mono text-[12px]')}
                     value={agyAllowText ?? s.agyAllow.join('\n')}
-                    onChange={(e) => setAgyAllowText(e.target.value)}
+                    onChange={(e) => {
+                      setAgyAllowText(e.target.value)
+                      change({ agyAllow: lines(e.target.value) }, TYPING_SAVE_DELAY)
+                    }}
+                    onBlur={() => {
+                      flush()
+                      setAgyAllowText(null)
+                    }}
                   />
                 </Field>
                 <Field
@@ -439,7 +508,14 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   <textarea
                     className={cx(inputCls, 'h-24 resize-y font-mono text-[12px]')}
                     value={agyDenyText ?? s.agyDeny.join('\n')}
-                    onChange={(e) => setAgyDenyText(e.target.value)}
+                    onChange={(e) => {
+                      setAgyDenyText(e.target.value)
+                      change({ agyDeny: lines(e.target.value) }, TYPING_SAVE_DELAY)
+                    }}
+                    onBlur={() => {
+                      flush()
+                      setAgyDenyText(null)
+                    }}
                   />
                 </Field>
               </div>
@@ -480,8 +556,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   onChange={(e) => {
                     const nextModel = e.target.value
                     const nextEfforts = effortsFor(codex.models, nextModel)
-                    setS({
-                      ...s,
+                    change({
                       codexModel: nextModel,
                       codexEffort: nextEfforts.includes(s.codexEffort) ? s.codexEffort : ''
                     })
@@ -584,7 +659,12 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                     className={cx(inputCls, 'font-mono text-[12px]')}
                     placeholder={t('archive-backups in the app data directory')}
                     value={s.archiveBackupDir}
-                    onChange={(e) => set('archiveBackupDir', e.target.value)}
+                    onChange={(e) => {
+                      const dir = e.target.value
+                      setS((cur) => ({ ...cur, archiveBackupDir: dir }))
+                      save({ archiveBackupDir: dir.trim() }, TYPING_SAVE_DELAY)
+                    }}
+                    onBlur={flush}
                     aria-label={t('Backup folder for imported archives')}
                   />
                   <Button
@@ -592,7 +672,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                       const p = await api.pickFolder(
                         t('Choose the backup folder for imported archives')
                       )
-                      if (p) set('archiveBackupDir', p)
+                      if (p) set('archiveBackupDir', p.trim())
                     }}
                   >
                     {t('Browse')}
