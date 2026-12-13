@@ -1,8 +1,8 @@
-import { Fragment } from 'react'
-import type { AgentStatus } from '../../../shared/types'
-import { cx } from '../lib/cls'
-import { resetLabel } from '../lib/format'
-import { t } from '../lib/i18n'
+import { Fragment } from "react";
+import type { AgentStatus } from "../../../shared/types";
+import { cx } from "../lib/cls";
+import { resetLabel } from "../lib/format";
+import { t } from "../lib/i18n";
 
 /** An agent as its last check found it: version, sign-in, and how much of each plan limit is used. */
 export function AgentStatusLine({

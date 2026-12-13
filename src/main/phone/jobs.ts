@@ -5,21 +5,21 @@
 // sends while the logs download are staged under the job's id (media.ts): then they join the dump
 // the logs become, or, for logs saved into Downloads, go into a folder beside them there.
 
-import { randomBytes } from 'crypto'
-import type { PhoneAnalyzeInput, PhoneJob, PhoneLogsInput } from '../../shared/phone'
-import { robotLogsAnalysis, TEMPLATES } from '../../shared/templates'
+import { randomBytes } from "crypto";
+import type { PhoneAnalyzeInput, PhoneJob, PhoneLogsInput } from "../../shared/phone";
+import { robotLogsAnalysis, TEMPLATES } from "../../shared/templates";
 import {
   type AutoAnalysis,
   normalizeReportLanguage,
   type VosRobotLogRequest,
   type VosRobotLogResult
-} from '../../shared/types'
-import { msToWall, wallMsOf } from '../../shared/vos'
-import * as media from '../media'
-import { downloadRobotLogs } from '../robotLogs'
-import { getSettings, resolveLocation } from '../settings'
-import { errMsg, mainEvents, nowIso } from '../util'
-import * as vos from '../vos'
+} from "../../shared/types";
+import { msToWall, wallMsOf } from "../../shared/vos";
+import * as media from "../media";
+import { downloadRobotLogs } from "../robotLogs";
+import { getSettings, resolveLocation } from "../settings";
+import { errMsg, mainEvents, nowIso } from "../util";
+import * as vos from "../vos";
 
 /** Jobs kept for the phone to list, newest first. */
 const KEEP = 30

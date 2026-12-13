@@ -1,11 +1,11 @@
-import { app, BrowserWindow, dialog, net } from 'electron'
-import { autoUpdater, type UpdateCheckResult } from 'electron-updater'
-import { isNightlyVersion, type UpdateStatus } from '../shared/types'
-import { runningCount } from './agent'
-import { getJobs } from './library'
-import { cachedSettings } from './settings'
-import { broadcast, nowIso } from './util'
-import { t } from '../shared/i18n'
+import { app, BrowserWindow, dialog, net } from "electron";
+import { autoUpdater, type UpdateCheckResult } from "electron-updater";
+import { isNightlyVersion, type UpdateStatus } from "../shared/types";
+import { runningCount } from "./agent";
+import { getJobs } from "./library";
+import { cachedSettings } from "./settings";
+import { broadcast, nowIso } from "./util";
+import { t } from "../shared/i18n";
 
 /**
  * The installed app updates itself from this private repository's GitHub releases, which

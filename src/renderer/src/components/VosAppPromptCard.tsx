@@ -1,15 +1,16 @@
-import { useState } from 'react'
-import { MapPin } from 'lucide-react'
-import type { Location } from '../../../shared/types'
-import { Button } from './ui'
-import { api, useVosAppPrompt } from '../lib/hooks'
-import { ipcError } from '../lib/format'
-import { useNav } from '../lib/nav'
-import { t } from '../lib/i18n'
+import { useState } from "react";
+import { MapPin } from "lucide-react";
+import type { Location } from "../../../shared/types";
+import { Button } from "./ui";
+import { api, useVosAppPrompt } from "../lib/hooks";
+import { ipcError } from "../lib/format";
+import { useNav } from "../lib/nav";
+import { t } from "../lib/i18n";
 
 /**
  * The offer made when the installed VOS app signs in to another VOS server (src/main/vosAppWatch.ts):
- * create a location for it, filled in from the VOS app, or switch to the location that has it.
+ * create a location for it, filled in from the VOS app, or switch to the location that has it; or,
+ * once the app switched by itself (Settings → VOS), what it did and the way back.
  */
 export default function VosAppPromptCard(): React.JSX.Element | null {
   const prompt = useVosAppPrompt()
@@ -30,13 +31,83 @@ export default function VosAppPromptCard(): React.JSX.Element | null {
     void api.dismissVosAppPrompt()
   }
 
-  const switchTo = async (id: string): Promise<void> => {
+  /** Switches to a location; `always` also switches by itself from now on. */
+  const switchTo = async (id: string, always = false): Promise<void> => {
     try {
+      if (always) await api.saveSettings({ vosAppAutoSwitch: true })
       await api.setActiveLocation(id)
       void api.dismissVosAppPrompt()
     } catch (e) {
       setError(ipcError(e))
     }
+  }
+
+  const notNow = (
+    <Button
+      size="sm"
+      title={t('Asks again when the VOS app signs in to another server')}
+      onClick={() => void api.dismissVosAppPrompt()}
+    >
+      {t('Not now')}
+    </Button>
+  )
+
+  let title: string
+  let body: string
+  let actions: React.JSX.Element
+  if (prompt.kind === 'create') {
+    title = t('New VOS site: {site}', { site })
+    body = t(
+      'The VOS app signed in to {server}, which no location uses. Create a location for it? Its server, user and name are filled in from the VOS app.',
+      { server: d.server }
+    )
+    actions = (
+      <>
+        <Button size="sm" variant="primary" onClick={create}>
+          {t('Create location')}
+        </Button>
+        {notNow}
+      </>
+    )
+  } else if (prompt.kind === 'switch') {
+    title = t('The VOS app is at {name}', { name: prompt.locationName })
+    body = t('The VOS app signed in to the VOS server of {name}. Switch FloorDesk to it?', {
+      name: prompt.locationName
+    })
+    actions = (
+      <>
+        <Button size="sm" variant="primary" onClick={() => void switchTo(prompt.locationId)}>
+          {t('Switch to {name}', { name: prompt.locationName })}
+        </Button>
+        <Button
+          size="sm"
+          title={t(
+            'From now on, switch to the location whose VOS server the VOS app signs in to without asking (Settings → VOS)'
+          )}
+          onClick={() => void switchTo(prompt.locationId, true)}
+        >
+          {t('Always switch')}
+        </Button>
+        {notNow}
+      </>
+    )
+  } else {
+    title = t('Switched to {name}', { name: prompt.locationName })
+    body = t('The VOS app signed in to the VOS server of {name}, so FloorDesk switched to it.', {
+      name: prompt.locationName
+    })
+    actions = (
+      <>
+        <Button size="sm" variant="primary" onClick={() => void api.dismissVosAppPrompt()}>
+          {t('OK')}
+        </Button>
+        {prompt.previousId && (
+          <Button size="sm" onClick={() => void switchTo(prompt.previousId)}>
+            {t('Back to {name}', { name: prompt.previousName })}
+          </Button>
+        )}
+      </>
+    )
   }
 
   return (
@@ -51,39 +122,11 @@ export default function VosAppPromptCard(): React.JSX.Element | null {
         </span>
         <div className="min-w-0 flex-1">
           <div id="vos-app-prompt-title" className="text-[13px] font-semibold text-gray-900">
-            {prompt.kind === 'create'
-              ? t('New VOS site: {site}', { site })
-              : t('The VOS app is at {name}', { name: prompt.locationName })}
+            {title}
           </div>
-          <div className="mt-1 text-[12.5px] leading-snug text-gray-600">
-            {prompt.kind === 'create'
-              ? t(
-                  'The VOS app signed in to {server}, which no location uses. Create a location for it? Its server, user and name are filled in from the VOS app.',
-                  { server: d.server }
-                )
-              : t('The VOS app signed in to the VOS server of {name}. Switch FloorDesk to it?', {
-                  name: prompt.locationName
-                })}
-          </div>
+          <div className="mt-1 text-[12.5px] leading-snug text-gray-600">{body}</div>
           {error && <div className="mt-1.5 text-[12px] text-red-600">{error}</div>}
-          <div className="mt-3 flex flex-wrap gap-2">
-            {prompt.kind === 'create' ? (
-              <Button size="sm" variant="primary" onClick={create}>
-                {t('Create location')}
-              </Button>
-            ) : (
-              <Button size="sm" variant="primary" onClick={() => void switchTo(prompt.locationId)}>
-                {t('Switch to {name}', { name: prompt.locationName })}
-              </Button>
-            )}
-            <Button
-              size="sm"
-              title={t('Asks again when the VOS app signs in to another server')}
-              onClick={() => void api.dismissVosAppPrompt()}
-            >
-              {t('Not now')}
-            </Button>
-          </div>
+          <div className="mt-3 flex flex-wrap gap-2">{actions}</div>
         </div>
       </div>
     </div>

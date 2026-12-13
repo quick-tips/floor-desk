@@ -1,4 +1,4 @@
-import { dateLocale, t } from './i18n'
+import { dateLocale, t } from "./i18n";
 
 /** Electron prefixes errors thrown in the main process; the user needs only the message. */
 export const ipcError = (e: unknown): string =>

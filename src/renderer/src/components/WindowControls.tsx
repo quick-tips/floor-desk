@@ -1,10 +1,10 @@
-import type { ReactNode } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { msToWall, wallMsOf, wallToMs } from '../../../shared/vos'
-import { Button } from './ui'
-import { cx, inputBase } from '../lib/cls'
-import { SPANS } from '../lib/window'
-import { t } from '../lib/i18n'
+import type { ReactNode } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { msToWall, wallMsOf, wallToMs } from "../../../shared/vos";
+import { Button } from "./ui";
+import { cx, inputBase } from "../lib/cls";
+import { SPANS } from "../lib/window";
+import { t } from "../lib/i18n";
 
 /**
  * A time window as a span ending at `end` (wall-clock ms, see wallToMs): span presets, ◀ ▶ to move

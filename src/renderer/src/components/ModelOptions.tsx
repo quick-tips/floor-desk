@@ -1,5 +1,5 @@
-import type { AgentModel } from '../../../shared/types'
-import { byProvider } from '../lib/constants'
+import type { AgentModel } from "../../../shared/types";
+import { byProvider } from "../lib/constants";
 
 /**
  * A model picker's models as <option>s, under their provider when there are several (agy's

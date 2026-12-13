@@ -8,18 +8,18 @@
 // library stands in, as it does for a robot that gives no answer. A check runs a few robots at a
 // time, can be stopped, and its last report is kept per location.
 
-import { app } from 'electron'
-import { spawn } from 'child_process'
-import { promises as fsp } from 'fs'
-import { join } from 'path'
-import type { Dump, RobotClockResult, TimeZoneReport, VosRobot } from '../shared/types'
-import { parseUtcOffset, ptsTimeZone } from '../shared/timezone'
-import { collectedEpoch, wallHere, wallToMs } from '../shared/vos'
-import { getLibrary, tarBinary } from './library'
-import { getSettings, resolveLocation } from './settings'
-import { broadcast, errMsg, paths, readJson, writeJson } from './util'
-import * as vos from './vos'
-import { t } from '../shared/i18n'
+import { app } from "electron";
+import { spawn } from "child_process";
+import { promises as fsp } from "fs";
+import { join } from "path";
+import type { Dump, RobotClockResult, TimeZoneReport, VosRobot } from "../shared/types";
+import { parseUtcOffset, ptsTimeZone } from "../shared/timezone";
+import { collectedEpoch, wallHere, wallToMs } from "../shared/vos";
+import { getLibrary, tarBinary } from "./library";
+import { getSettings, resolveLocation } from "./settings";
+import { broadcast, errMsg, paths, readJson, writeJson } from "./util";
+import * as vos from "./vos";
+import { t } from "../shared/i18n";
 
 /** Robots asked at once. */
 const PARALLEL = 4

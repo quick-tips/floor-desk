@@ -506,11 +506,14 @@ in VOS; it calls:
     user and site name (its project name in VOS), and its saved password. **Test connection**
     then shows the certificate to trust.
   - **Switch to …**, for another location's server, unless all locations are listed. Not on the
-    first look (nothing seen before), only after a change.
+    first look (nothing seen before), only after a change. **Always switch** switches and turns on
+    Settings → VOS → **Switch without asking**: from then on the app switches to that location
+    by itself and the card says **Switched to …** for 30 s, with **Back to …** (the location
+    active before). New sites are still asked about.
 
   **Not now** hides it until the VOS app signs in to another server. When the window isn't in
   front, a system notification says so too (not at startup, when the window is opening anyway).
-  Settings → VOS → **Ask when the VOS app signs in to another site** turns it off.
+  Settings → VOS → **Follow the VOS app to other sites** turns it all off.
 
 - **raw** in the dump panel opens the first page of VOS's answer, to check the parsing if a VOS
   update changes the format.

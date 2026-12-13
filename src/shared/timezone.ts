@@ -7,9 +7,9 @@
 // taken at the moment the robot collected its logs so daylight saving time is followed. A location
 // without one is compared with the offset most of its robots log in.
 
-import type { Dump, Location, RobotClockResult, TimeZoneReport } from './types'
-import { collectedEpoch, utcOffsetLabel } from './vos'
-import { en, type Translate } from './i18n'
+import type { Dump, Location, RobotClockResult, TimeZoneReport } from "./types";
+import { collectedEpoch, utcOffsetLabel } from "./vos";
+import { en, type Translate } from "./i18n";
 
 /** Whether `zone` is an IANA time zone name this runtime knows (e.g. America/New_York). */
 export function isTimeZone(zone: string): boolean {

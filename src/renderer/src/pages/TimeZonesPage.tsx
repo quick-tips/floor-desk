@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowDown,
@@ -13,13 +13,8 @@ import {
   MapPin,
   Play,
   RotateCw
-} from 'lucide-react'
-import {
-  ALL_LOCATIONS,
-  type Location,
-  type RobotClockResult,
-  type TimeZoneReport
-} from '../../../shared/types'
+} from "lucide-react";
+import { ALL_LOCATIONS, type Location, type RobotClockResult, type TimeZoneReport } from "../../../shared/types";
 import {
   type ClockCheck,
   hoursText,
@@ -29,14 +24,14 @@ import {
   resultCheck,
   siteClockText,
   zoneOffsetMin
-} from '../../../shared/timezone'
-import { utcOffsetLabel } from '../../../shared/vos'
-import { Button, Empty } from '../components/ui'
-import { cx, inputBase } from '../lib/cls'
-import { api, useSettings } from '../lib/hooks'
-import { ipcError, timeAgo } from '../lib/format'
-import { useNav } from '../lib/nav'
-import { dateLocale, t, tc, tj, tl } from '../lib/i18n'
+} from "../../../shared/timezone";
+import { utcOffsetLabel } from "../../../shared/vos";
+import { Button, Empty } from "../components/ui";
+import { cx, inputBase } from "../lib/cls";
+import { api, useSettings } from "../lib/hooks";
+import { ipcError, timeAgo } from "../lib/format";
+import { useNav } from "../lib/nav";
+import { dateLocale, t, tc, tj, tl } from "../lib/i18n";
 
 /** Shown with t(). */
 const VOS_STATUS: Record<number, string> = { 0: tl('Offline'), 1: tl('Online'), 2: tl('Repair') }

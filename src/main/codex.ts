@@ -6,10 +6,10 @@
 // A turn is `codex exec --json` (`codex exec resume <thread> --json` for follow-ups), the message
 // on stdin.
 
-import { randomUUID } from 'crypto'
-import { codexConfig, type CodexStreamReader, codexWindowsSandbox } from '@dawnlit/agent-harness'
-import { StreamConverter } from './convert'
-import { MCP_SERVER } from './mcp/names'
+import { randomUUID } from "crypto";
+import { codexConfig, type CodexStreamReader, codexWindowsSandbox } from "@dawnlit/agent-harness";
+import { StreamConverter } from "./convert";
+import { MCP_SERVER } from "./mcp/names";
 
 /**
  * Codex reads AGENTS.md in the working directory as the project's instructions, up to this size

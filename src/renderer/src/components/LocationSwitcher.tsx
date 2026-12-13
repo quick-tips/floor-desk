@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronsUpDown, Globe, MapPin, SlidersHorizontal } from 'lucide-react'
-import { ALL_LOCATIONS, type Dump, type Settings } from '../../../shared/types'
-import { cx } from '../lib/cls'
-import { activeLocationOf, api } from '../lib/hooks'
-import { useNav } from '../lib/nav'
-import { t } from '../lib/i18n'
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronsUpDown, Globe, MapPin, SlidersHorizontal } from "lucide-react";
+import { ALL_LOCATIONS, type Dump, type Settings } from "../../../shared/types";
+import { cx } from "../lib/cls";
+import { activeLocationOf, api } from "../lib/hooks";
+import { useNav } from "../lib/nav";
+import { t } from "../lib/i18n";
 
 /**
  * Location picker at the top of the sidebar: switch between configured locations, view all

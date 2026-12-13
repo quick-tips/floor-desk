@@ -26,14 +26,14 @@
 // fingerprint, and then trusted as the only CA for that server, with the fingerprint checked again
 // on every connection.
 
-import { createHash, randomBytes, X509Certificate } from 'crypto'
-import { Agent as HttpsAgent } from 'https'
-import { isIP } from 'net'
-import { connect as tlsConnect, type PeerCertificate } from 'tls'
-import WebSocket from 'ws'
-import type { PhoneRobotReply, PhoneRobotState } from '../../shared/phone'
-import * as vos from '../vos'
-import { errMsg, isRec, type Rec } from '../util'
+import { createHash, randomBytes, X509Certificate } from "crypto";
+import { Agent as HttpsAgent } from "https";
+import { isIP } from "net";
+import { connect as tlsConnect, type PeerCertificate } from "tls";
+import WebSocket from "ws";
+import type { PhoneRobotReply, PhoneRobotState } from "../../shared/phone";
+import * as vos from "../vos";
+import { errMsg, isRec, type Rec } from "../util";
 
 /** A session nobody asked about for this long is closed (the phone polls about once a second). */
 const IDLE_MS = 45e3

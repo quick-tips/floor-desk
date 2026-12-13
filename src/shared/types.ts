@@ -1,6 +1,6 @@
 // Types shared by the main process, preload and renderer.
 
-import { tl } from './i18n'
+import { tl } from "./i18n";
 
 /** Agent CLI that runs an analysis: Claude Code (`claude`), the Antigravity CLI (`agy`) or Codex (`codex`). */
 export type AgentKind = 'claude' | 'agy' | 'codex'
@@ -118,6 +118,8 @@ export interface Settings {
    * (no location has it) or to switch to the location that has it.
    */
   vosAppPrompts: boolean
+  /** With vosAppPrompts: switch to the location that has the server without asking. */
+  vosAppAutoSwitch: boolean
   /**
    * Allow Developer Tools (F12 / Ctrl+Shift+I). Defaults to on when running from source and off in
    * the installed app, which keeps its own settings.
@@ -375,11 +377,21 @@ export interface VosAppDetected {
 
 /**
  * Offered when the installed VOS app signs in to another VOS server (src/main/vosAppWatch.ts):
- * create a location for a server no location has, or switch to the location that has it.
+ * create a location for a server no location has, or switch to the location that has it; or, with
+ * Settings.vosAppAutoSwitch, said once it switched by itself, with the way back.
  */
 export type VosAppPrompt =
   | { kind: 'create'; detected: VosAppDetected }
   | { kind: 'switch'; detected: VosAppDetected; locationId: string; locationName: string }
+  | {
+      kind: 'switched'
+      detected: VosAppDetected
+      locationId: string
+      locationName: string
+      /** The location active before: Back switches to it. */
+      previousId: string
+      previousName: string
+    }
 
 export interface VosConnectionInput {
   /** Location whose saved password to use when `password` is empty ('' for a new one). */

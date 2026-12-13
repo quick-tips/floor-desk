@@ -1056,7 +1056,17 @@ const zhCN: Record<string, string> = {
   'Switch to {name}': '切换到 {name}',
   'Asks again when the VOS app signs in to another server': 'VOS 应用登录到其他服务器时会再次询问',
   'Not now': '以后再说',
-  'Ask when the VOS app signs in to another site': 'VOS 应用登录到其他站点时询问',
+  'Follow the VOS app to other sites': '跟随 VOS 应用切换站点',
+  'Switch without asking': '直接切换，不再询问',
+  'Switch to the location whose VOS server the VOS app signed in to, then say so, with a button to go back. New sites are still asked about.':
+    '直接切换到 VOS 应用所登录的 VOS 服务器对应的站点，然后提示已切换，并提供返回按钮。新站点仍会询问。',
+  'Always switch': '总是切换',
+  'From now on, switch to the location whose VOS server the VOS app signs in to without asking (Settings → VOS)':
+    '今后直接切换到 VOS 应用所登录的 VOS 服务器对应的站点，不再询问（设置 → VOS）',
+  'Switched to {name}': '已切换到 {name}',
+  'The VOS app signed in to the VOS server of {name}, so FloorDesk switched to it.':
+    'VOS 应用已登录到 {name} 的 VOS 服务器，因此 FloorDesk 已切换到该站点。',
+  'Back to {name}': '返回 {name}',
   "When the VOS app on this computer signs in to a VOS server no location uses, offer to create a location for it; when it is another location's server, offer to switch to it.":
     '当本机的 VOS 应用登录到尚无站点使用的 VOS 服务器时，提议为其创建站点；若是其他站点的服务器，则提议切换到该站点。',
   'Saved encrypted in your macOS Keychain when you click Save.':

@@ -1,19 +1,22 @@
 // Notices when the VOS app installed on this computer signs in to another VOS server, the sign that
 // this computer is now at another site, and offers what to do: create a location for a server no
-// location has, or switch to the location that has it. The window shows the offer; a system
+// location has, or switch to the location that has it (or switches by itself, with
+// Settings.vosAppAutoSwitch, and says so with the way back). The window shows the offer; a system
 // notification points to it when the window isn't in front. Settings → VOS turns it off.
 
-import { app, BrowserWindow, Notification } from 'electron'
-import { promises as fsp } from 'fs'
-import { join } from 'path'
-import { ALL_LOCATIONS, type Settings, type VosAppPrompt } from '../shared/types'
-import { t } from '../shared/i18n'
-import { getSettings } from './settings'
-import { broadcast, errMsg, paths, readJson, writeJson } from './util'
-import { detectFromVosApp, sameVosServer, vosAppConfigFiles } from './vos'
+import { app, BrowserWindow, Notification } from "electron";
+import { promises as fsp } from "fs";
+import { join } from "path";
+import { ALL_LOCATIONS, type Settings, type VosAppPrompt } from "../shared/types";
+import { t } from "../shared/i18n";
+import { getSettings, setActiveLocation } from "./settings";
+import { broadcast, errMsg, paths, readJson, writeJson } from "./util";
+import { detectFromVosApp, sameVosServer, vosAppConfigFiles } from "./vos";
 
 /** How often the VOS app's config.json is looked at; it is read only when it changed. */
 const CHECK_MS = 15_000
+/** How long "Switched to …" stays after switching by itself. */
+const SWITCHED_SHOWN_MS = 30_000
 
 /** The server the VOS app was last seen on, kept so a sign-in while this app was closed counts. */
 const stateFile = (): string => join(paths.data, 'vos-app-server.json')
@@ -45,6 +48,8 @@ function stillHolds(p: VosAppPrompt, s: Settings): boolean {
   if (p.kind === 'create') {
     return !s.locations.some((l) => sameVosServer(l.vosServer, p.detected.server))
   }
+  // "Switched to …" while it is still so; "Switch to …" until it is so.
+  if (p.kind === 'switched') return s.activeLocationId === p.locationId
   return s.activeLocationId !== p.locationId && s.locations.some((l) => l.id === p.locationId)
 }
 
@@ -87,12 +92,30 @@ async function check(atStartup = false): Promise<void> {
       s.activeLocationId !== loc.id &&
       s.activeLocationId !== ALL_LOCATIONS
     ) {
-      next = { kind: 'switch', detected: d, locationId: loc.id, locationName: loc.name }
+      const to = { detected: d, locationId: loc.id, locationName: loc.name }
+      if (s.vosAppAutoSwitch) {
+        const previous = s.locations.find((l) => l.id === s.activeLocationId)
+        await setActiveLocation(loc.id)
+        next = {
+          kind: 'switched',
+          ...to,
+          previousId: previous?.id ?? '',
+          previousName: previous?.name ?? ''
+        }
+      } else {
+        next = { kind: 'switch', ...to }
+      }
     }
     if (!next) return
     prompt = next
     broadcast('vosApp:prompt')
     if (!atStartup) notify(next)
+    if (next.kind === 'switched') {
+      const it = next
+      setTimeout(() => {
+        if (prompt === it) dismissVosAppPrompt()
+      }, SWITCHED_SHOWN_MS).unref()
+    }
   } catch (e) {
     console.error('VOS app watch:', errMsg(e))
   } finally {
@@ -114,12 +137,20 @@ function notify(p: VosAppPrompt): void {
             { server: p.detected.server }
           )
         }
-      : {
-          title: t('The VOS app is at {name}', { name: p.locationName }),
-          body: t('The VOS app signed in to the VOS server of {name}. Switch FloorDesk to it?', {
-            name: p.locationName
-          })
-        }
+      : p.kind === 'switch'
+        ? {
+            title: t('The VOS app is at {name}', { name: p.locationName }),
+            body: t('The VOS app signed in to the VOS server of {name}. Switch FloorDesk to it?', {
+              name: p.locationName
+            })
+          }
+        : {
+            title: t('Switched to {name}', { name: p.locationName }),
+            body: t(
+              'The VOS app signed in to the VOS server of {name}, so FloorDesk switched to it.',
+              { name: p.locationName }
+            )
+          }
   )
   shown.on('click', () => {
     const w = BrowserWindow.getAllWindows()[0]

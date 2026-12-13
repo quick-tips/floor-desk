@@ -725,7 +725,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
             <div className="flex items-center justify-between gap-4 p-4">
               <div className="min-w-0 flex-1">
                 <div className="text-[13px] font-medium text-gray-900">
-                  {t('Ask when the VOS app signs in to another site')}
+                  {t('Follow the VOS app to other sites')}
                 </div>
                 <div className="mt-0.5 text-[11.5px] text-gray-500">
                   {t(
@@ -736,7 +736,30 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               <Toggle
                 checked={s.vosAppPrompts}
                 onChange={(v) => set('vosAppPrompts', v)}
-                ariaLabel={t('Ask when the VOS app signs in to another site')}
+                ariaLabel={t('Follow the VOS app to other sites')}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-4 p-4 pl-8">
+              <div className="min-w-0 flex-1">
+                <div
+                  className={cx(
+                    'text-[13px] font-medium',
+                    s.vosAppPrompts ? 'text-gray-900' : 'text-gray-400'
+                  )}
+                >
+                  {t('Switch without asking')}
+                </div>
+                <div className="mt-0.5 text-[11.5px] text-gray-500">
+                  {t(
+                    'Switch to the location whose VOS server the VOS app signed in to, then say so, with a button to go back. New sites are still asked about.'
+                  )}
+                </div>
+              </div>
+              <Toggle
+                checked={s.vosAppAutoSwitch}
+                disabled={!s.vosAppPrompts}
+                onChange={(v) => set('vosAppAutoSwitch', v)}
+                ariaLabel={t('Switch without asking')}
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-4 p-4">

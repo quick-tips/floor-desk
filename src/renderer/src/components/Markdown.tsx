@@ -1,9 +1,9 @@
-import { useContext } from 'react'
-import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-import { cx } from '../lib/cls'
-import { t } from '../lib/i18n'
-import { isWebLink, LinkScopeContext, looksLikePath, openLink, useLinkPath } from '../lib/links'
+import { useContext } from "react";
+import ReactMarkdown, { type Components, defaultUrlTransform } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { cx } from "../lib/cls";
+import { t } from "../lib/i18n";
+import { isWebLink, LinkScopeContext, looksLikePath, openLink, useLinkPath } from "../lib/links";
 
 /**
  * Markdown, with its links opening outside the app: web pages in the browser, files and folders

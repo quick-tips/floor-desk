@@ -1,9 +1,9 @@
-import { agyRoleName, isAgyOrchestrator, splitAgyRoleName } from '@dawnlit/agent-harness/models'
-import type { AgentModel } from '../../../shared/types'
-import { inputCls } from '../lib/cls'
-import { t } from '../lib/i18n'
-import { ModelOptions } from './ModelOptions'
-import { Field } from './ui'
+import { agyRoleName, isAgyOrchestrator, splitAgyRoleName } from "@dawnlit/agent-harness/models";
+import type { AgentModel } from "../../../shared/types";
+import { inputCls } from "../lib/cls";
+import { t } from "../lib/i18n";
+import { ModelOptions } from "./ModelOptions";
+import { Field } from "./ui";
 
 /**
  * One of an agy Orchestrator's two models, its model and effort chosen apart as agy's /model does.
