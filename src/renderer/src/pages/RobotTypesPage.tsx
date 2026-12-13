@@ -6,6 +6,7 @@ import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useLibrary, useRobotTypes } from '../lib/hooks'
 import { useNav } from '../lib/nav'
 import { suggestType, unmatchedModels } from '../lib/robot'
+import { t, tj, tp } from '../lib/i18n'
 
 const COLORS = [
   '#007aff',
@@ -21,7 +22,7 @@ const COLORS = [
 function blank(): RobotType {
   return {
     id: '',
-    name: 'New robot type',
+    name: t('New robot type'),
     vendor: '',
     description: '',
     color: COLORS[Math.floor(Math.random() * COLORS.length)],
@@ -63,7 +64,7 @@ export default function RobotTypesPage({
       <section className="flex w-72 shrink-0 flex-col border-r border-black/[0.08] bg-canvas">
         <header className="app-drag space-y-2.5 border-b border-black/[0.07] bg-canvas/90 px-3.5 py-3 backdrop-blur-xl">
           <h1 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
-            Robot types
+            {t('Robot types')}
           </h1>
           <Button
             size="sm"
@@ -71,16 +72,16 @@ export default function RobotTypesPage({
             icon={<Plus size={13} />}
             onClick={() => go({ page: 'robots', typeId: 'new' })}
           >
-            New robot type
+            {t('New robot type')}
           </Button>
         </header>
         <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
-          {types.map((t) => {
-            const isSelected = selected?.id === t.id && typeId !== 'new'
+          {types.map((ty) => {
+            const isSelected = selected?.id === ty.id && typeId !== 'new'
             return (
               <button
-                key={t.id}
-                onClick={() => go({ page: 'robots', typeId: t.id })}
+                key={ty.id}
+                onClick={() => go({ page: 'robots', typeId: ty.id })}
                 className={cx(
                   'block w-full rounded-[9px] px-3 py-2.5 text-left transition-colors',
                   isSelected
@@ -91,7 +92,7 @@ export default function RobotTypesPage({
                 <div className="flex items-center gap-2">
                   <span
                     className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white"
-                    style={{ background: t.color }}
+                    style={{ background: ty.color }}
                   />
                   <span
                     className={cx(
@@ -99,15 +100,15 @@ export default function RobotTypesPage({
                       isSelected ? 'font-semibold text-brand-900' : 'font-medium text-gray-900'
                     )}
                   >
-                    {t.name}
+                    {ty.name}
                   </span>
                   <span className="text-[11.5px] text-gray-400 tabular-nums">
-                    {counts.get(t.id) ?? 0} dump{counts.get(t.id) === 1 ? '' : 's'}
+                    {tp(counts.get(ty.id) ?? 0, '{n} dump', '{n} dumps')}
                   </span>
                 </div>
                 <div className="mt-0.5 pl-4.5 text-[11.5px] text-gray-500 tabular-nums">
-                  {t.rules.length} rule{t.rules.length === 1 ? '' : 's'}
-                  {t.vendor ? ` · ${t.vendor}` : ''}
+                  {tp(ty.rules.length, '{n} rule', '{n} rules')}
+                  {ty.vendor ? ` · ${ty.vendor}` : ''}
                 </div>
               </button>
             )
@@ -116,7 +117,7 @@ export default function RobotTypesPage({
             <div className="mt-2 space-y-2 rounded-[10px] border border-amber-500/25 bg-amber-500/[0.08] p-3">
               <div className="flex items-center gap-1.5 text-[12px] font-semibold text-amber-800">
                 <ScanSearch size={13} />
-                New models found in your dumps
+                {t('New models found in your dumps')}
               </div>
               {newModels.map((m) => (
                 <div key={m.model} className="flex items-center gap-2 text-[12px]">
@@ -124,7 +125,7 @@ export default function RobotTypesPage({
                     <span className="font-mono font-medium text-gray-900">{m.model}</span>
                     <span className="text-gray-500">
                       {' '}
-                      · {m.dumps.length} dump{m.dumps.length === 1 ? '' : 's'}
+                      · {tp(m.dumps.length, '{n} dump', '{n} dumps')}
                       {m.family ? ` · ${m.family}` : ''}
                     </span>
                   </span>
@@ -138,7 +139,7 @@ export default function RobotTypesPage({
                       })
                     }
                   >
-                    Create
+                    {t('Create')}
                   </Button>
                 </div>
               ))}
@@ -146,8 +147,11 @@ export default function RobotTypesPage({
           )}
           {noParams > 0 && (
             <div className="p-2.5 text-[11.5px] leading-snug text-amber-700">
-              {noParams} dump{noParams === 1 ? ' has' : 's have'} no params-v9.json. Set their type
-              on the Log dumps page or add a &quot;dump folder path&quot; rule.
+              {tp(
+                noParams,
+                '{n} dump has no params-v9.json. Set their type on the Log dumps page or add a "dump folder path" rule.',
+                '{n} dumps have no params-v9.json. Set their type on the Log dumps page or add a "dump folder path" rule.'
+              )}
             </div>
           )}
         </div>
@@ -161,9 +165,10 @@ export default function RobotTypesPage({
             onDeleted={() => go({ page: 'robots' })}
           />
         ) : (
-          <Empty icon={<Bot size={30} strokeWidth={1.6} />} title="No robot types">
-            Create one per kind of robot. Each type has detection rules (matched against
-            params-v9.json) and model-specific notes given to the agent.
+          <Empty icon={<Bot size={30} strokeWidth={1.6} />} title={t('No robot types')}>
+            {t(
+              'Create one per kind of robot. Each type has detection rules (matched against params-v9.json) and model-specific notes given to the agent.'
+            )}
           </Empty>
         )}
       </section>
@@ -180,11 +185,11 @@ function TypeEditor({
   onSaved: (id: string) => void
   onDeleted: () => void
 }): React.JSX.Element {
-  const [t, setT] = useState<RobotType>(initial)
+  const [ty, setTy] = useState<RobotType>(initial)
   const [lib] = useLibrary()
   const [msg, setMsg] = useState('')
-  const set = <K extends keyof RobotType>(k: K, v: RobotType[K]): void => setT({ ...t, [k]: v })
-  const dirty = JSON.stringify(t) !== JSON.stringify(initial)
+  const set = <K extends keyof RobotType>(k: K, v: RobotType[K]): void => setTy({ ...ty, [k]: v })
+  const dirty = JSON.stringify(ty) !== JSON.stringify(initial)
 
   // live preview of which dumps the rules would match
   const matches = useMemo(() => {
@@ -197,7 +202,7 @@ function TypeEditor({
       }
     }
     return lib.dumps.filter((d) =>
-      t.rules.some((r) => {
+      ty.rules.some((r) => {
         const v =
           r.field === 'path'
             ? d.path
@@ -213,7 +218,7 @@ function TypeEditor({
         return ok(v, r.pattern)
       })
     )
-  }, [lib.dumps, t.rules])
+  }, [lib.dumps, ty.rules])
 
   const knownValues = useMemo(() => {
     const vals = new Set<string>()
@@ -226,9 +231,9 @@ function TypeEditor({
   }, [lib.dumps])
 
   const save = async (): Promise<void> => {
-    const list = await api.saveRobotType(t)
-    const saved = t.id ? list.find((x) => x.id === t.id) : list[list.length - 1]
-    setMsg('Saved')
+    const list = await api.saveRobotType(ty)
+    const saved = ty.id ? list.find((x) => x.id === ty.id) : list[list.length - 1]
+    setMsg(t('Saved'))
     setTimeout(() => setMsg(''), 2000)
     if (saved) onSaved(saved.id)
   }
@@ -238,19 +243,19 @@ function TypeEditor({
       <header className="app-drag sticky top-0 z-10 flex min-h-[56px] flex-wrap items-center gap-3 border-b border-black/[0.08] bg-canvas/85 px-6 py-2.5 backdrop-blur-xl">
         <label
           className="relative flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/[0.12] bg-white shadow-2xs"
-          title="Pick badge color"
+          title={t('Pick badge color')}
         >
-          <span className="h-5 w-5 rounded-full" style={{ background: t.color }} />
+          <span className="h-5 w-5 rounded-full" style={{ background: ty.color }} />
           <input
             type="color"
-            value={t.color}
+            value={ty.color}
             onChange={(e) => set('color', e.target.value)}
             className="absolute inset-0 cursor-pointer opacity-0"
           />
         </label>
         <input
           className={cx(inputCls, 'min-w-44 flex-1 text-[15px] font-semibold')}
-          value={t.name}
+          value={ty.name}
           onChange={(e) => set('name', e.target.value)}
         />
         {msg && <span className="text-[12.5px] font-medium text-emerald-600">{msg}</span>}
@@ -258,12 +263,12 @@ function TypeEditor({
           size="sm"
           variant="primary"
           icon={<Save size={13} />}
-          disabled={!dirty && !!t.id}
+          disabled={!dirty && !!ty.id}
           onClick={save}
         >
-          Save
+          {t('Save')}
         </Button>
-        {t.id && (
+        {ty.id && (
           <Button
             size="sm"
             variant="danger"
@@ -271,12 +276,12 @@ function TypeEditor({
             onClick={async () => {
               if (
                 await api.confirm(
-                  `Delete robot type "${t.name}"?`,
-                  'Dumps of this type become unassigned.',
-                  'Delete'
+                  t('Delete robot type "{name}"?', { name: ty.name }),
+                  t('Dumps of this type become unassigned.'),
+                  t('Delete')
                 )
               ) {
-                await api.deleteRobotType(t.id)
+                await api.deleteRobotType(ty.id)
                 onDeleted()
               }
             }}
@@ -285,20 +290,20 @@ function TypeEditor({
       </header>
 
       <div className="mx-auto w-full max-w-3xl space-y-6 p-6">
-        <SettingsCard title="General">
+        <SettingsCard title={t('General')}>
           <div className="grid grid-cols-2 gap-4 p-4">
-            <Field label="Vendor">
+            <Field label={t('Vendor')}>
               <input
                 className={inputCls}
-                value={t.vendor}
+                value={ty.vendor}
                 onChange={(e) => set('vendor', e.target.value)}
-                placeholder="e.g. Quicktron"
+                placeholder={t('e.g. Quicktron')}
               />
             </Field>
-            <Field label="Description">
+            <Field label={t('Description')}>
               <input
                 className={inputCls}
-                value={t.description}
+                value={ty.description}
                 onChange={(e) => set('description', e.target.value)}
               />
             </Field>
@@ -306,11 +311,13 @@ function TypeEditor({
         </SettingsCard>
 
         <SettingsCard
-          title="Detection rules"
-          description="A dump gets this type when any rule matches (case-insensitive regular expression). Values come from params-v9.json."
+          title={t('Detection rules')}
+          description={t(
+            'A dump gets this type when any rule matches (case-insensitive regular expression). Values come from params-v9.json.'
+          )}
         >
           <div className="space-y-3 p-4">
-            {t.rules.map((r, i) => (
+            {ty.rules.map((r, i) => (
               <div key={i} className="flex items-center gap-2">
                 <select
                   className={cx(inputBase, 'w-72 shrink-0')}
@@ -318,7 +325,7 @@ function TypeEditor({
                   onChange={(e) =>
                     set(
                       'rules',
-                      t.rules.map((x, j) =>
+                      ty.rules.map((x, j) =>
                         j === i ? { ...x, field: e.target.value as typeof r.field } : x
                       )
                     )
@@ -326,18 +333,18 @@ function TypeEditor({
                 >
                   {RULE_FIELDS.map((f) => (
                     <option key={f.value} value={f.value}>
-                      {f.label}
+                      {t(f.label)}
                     </option>
                   ))}
                 </select>
                 <input
                   className={cx(inputCls, 'font-mono')}
                   value={r.pattern}
-                  placeholder="regex, e.g. ^M5$"
+                  placeholder={t('regex, e.g. ^M5$')}
                   onChange={(e) =>
                     set(
                       'rules',
-                      t.rules.map((x, j) => (j === i ? { ...x, pattern: e.target.value } : x))
+                      ty.rules.map((x, j) => (j === i ? { ...x, pattern: e.target.value } : x))
                     )
                   }
                 />
@@ -346,7 +353,7 @@ function TypeEditor({
                   onClick={() =>
                     set(
                       'rules',
-                      t.rules.filter((_, j) => j !== i)
+                      ty.rules.filter((_, j) => j !== i)
                     )
                   }
                 >
@@ -357,14 +364,17 @@ function TypeEditor({
             <Button
               size="sm"
               icon={<Plus size={12} />}
-              onClick={() => set('rules', [...t.rules, { field: 'robot_type_name', pattern: '' }])}
+              onClick={() => set('rules', [...ty.rules, { field: 'robot_type_name', pattern: '' }])}
             >
-              Add rule
+              {t('Add rule')}
             </Button>
           </div>
           <div className="space-y-2 bg-canvas/45 px-4 py-3 text-[12px]">
             <div className="text-gray-700 tabular-nums">
-              Matches <b>{matches.length}</b> of {lib.dumps.length} dumps in the library
+              {tj('Matches {n} of {total} dumps in the library', {
+                n: <b>{matches.length}</b>,
+                total: lib.dumps.length
+              })}
               {matches.length > 0 && (
                 <span className="text-gray-500">
                   {' '}
@@ -379,7 +389,7 @@ function TypeEditor({
             </div>
             {knownValues.length > 0 && (
               <div className="flex flex-wrap items-center gap-1 text-gray-500">
-                <span>Robot types seen in your dumps:</span>
+                <span>{t('Robot types seen in your dumps:')}</span>
                 {knownValues.map((v) => (
                   <Badge key={v} className="font-mono">
                     {v}
@@ -391,17 +401,19 @@ function TypeEditor({
         </SettingsCard>
 
         <SettingsCard
-          title="Notes for the agent"
-          description="Site or robot knowledge added to the agent's instructions for every analysis of this type — e.g. time zone of the site, known quirks, who to escalate to."
+          title={t('Notes for the agent')}
+          description={t(
+            "Site or robot knowledge added to the agent's instructions for every analysis of this type — e.g. time zone of the site, known quirks, who to escalate to."
+          )}
         >
           <div className="p-4">
             <textarea
               className={cx(inputCls, 'h-32 resize-y font-mono text-[12px]')}
-              value={t.notes}
+              value={ty.notes}
               onChange={(e) => set('notes', e.target.value)}
-              placeholder={
+              placeholder={t(
                 'e.g.\n- Site A robots log in local time UTC-6.\n- Floor codes in aisle 12 are known to be worn.'
-              }
+              )}
             />
           </div>
         </SettingsCard>

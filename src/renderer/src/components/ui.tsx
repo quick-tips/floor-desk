@@ -1,6 +1,7 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { cx, inputCls, tagStyle } from '../lib/cls'
+import { t } from '../lib/i18n'
 import { PromptCtx, type PromptFn } from '../lib/prompt'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
@@ -248,7 +249,7 @@ export function Modal({
           <button
             className="flex h-6 w-6 items-center justify-center rounded-full bg-black/[0.05] text-gray-500 transition-colors hover:bg-black/[0.1] hover:text-gray-900"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('Close')}
           >
             <X size={14} />
           </button>
@@ -334,15 +335,15 @@ export function PromptProvider({ children }: { children: ReactNode }): React.JSX
           footer={
             <>
               <Button variant="secondary" onClick={() => close(null)}>
-                Cancel
+                {t('Cancel')}
               </Button>
               <Button variant="primary" onClick={() => close(state.value)}>
-                {state.okLabel ?? 'OK'}
+                {state.okLabel ?? t('OK')}
               </Button>
             </>
           }
         >
-          <Field label={state.label ?? 'Name'}>
+          <Field label={state.label ?? t('Name')}>
             <input
               ref={inputRef}
               className={inputCls}

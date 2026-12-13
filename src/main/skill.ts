@@ -23,6 +23,7 @@ import {
   withVersion
 } from './skillVersion'
 import { broadcast, exists, paths, readJson, safeJoin, writeJson } from './util'
+import { t } from '../shared/i18n'
 
 const MAX_EDIT_BYTES = 5 * 1024 * 1024
 const SKIP_DIRS = new Set(['__pycache__', '.git', 'node_modules', '.venv'])
@@ -82,18 +83,25 @@ async function readSkillHeader(dir: string): Promise<{
   const name = typeof fm?.name === 'string' ? fm.name : ''
   const description = typeof fm?.description === 'string' ? fm.description : ''
   const version = frontmatterVersion(fm)
-  if (!fm) warnings.push('SKILL.md has no valid YAML frontmatter (--- name / description ---).')
-  if (fm && !name) warnings.push('Frontmatter is missing "name".')
+  if (!fm) warnings.push(t('SKILL.md has no valid YAML frontmatter (--- name / description ---).'))
+  if (fm && !name) warnings.push(t('Frontmatter is missing "name".'))
   if (fm && !description)
     warnings.push(
-      'Frontmatter is missing "description" - agents use it to decide when to load the skill.'
+      t('Frontmatter is missing "description" - agents use it to decide when to load the skill.')
     )
   if (fm && !version)
     warnings.push(
-      'Frontmatter has no metadata.version - the next change saved here sets it to 1.0.0, so suggested skill updates can say which version they are for.'
+      t(
+        'Frontmatter has no metadata.version - the next change saved here sets it to 1.0.0, so suggested skill updates can say which version they are for.'
+      )
     )
   if (name && name !== SKILL_ID)
-    warnings.push(`Frontmatter name "${name}" differs from the folder name "${SKILL_ID}".`)
+    warnings.push(
+      t('Frontmatter name "{name}" differs from the folder name "{folder}".', {
+        name,
+        folder: SKILL_ID
+      })
+    )
   return { name: name || SKILL_ID, description, version, warnings }
 }
 
@@ -137,7 +145,7 @@ export async function getSkill(): Promise<SkillInfo | null> {
     version: header?.version ?? '',
     fingerprint: fingerprintOf(await dirHash(dir)),
     path: dir,
-    warnings: header ? header.warnings : ['Folder has no SKILL.md.']
+    warnings: header ? header.warnings : [t('Folder has no SKILL.md.')]
   }
 }
 
@@ -206,7 +214,7 @@ export async function writeSkillFile(
 
 export async function createSkillPath(rel: string, isDir: boolean): Promise<void> {
   const p = safeJoin(skillDir(), rel)
-  if (await exists(p)) throw new Error(`${rel} already exists`)
+  if (await exists(p)) throw new Error(t('{path} already exists', { path: rel }))
   if (isDir) await fsp.mkdir(p, { recursive: true })
   else {
     await fsp.mkdir(join(p, '..'), { recursive: true })
@@ -220,8 +228,8 @@ export async function renameSkillPath(from: string, to: string): Promise<void> {
   const base = skillDir()
   const src = safeJoin(base, from)
   const dst = safeJoin(base, to)
-  if (src === join(base, 'SKILL.md')) throw new Error('SKILL.md cannot be renamed')
-  if (await exists(dst)) throw new Error(`${to} already exists`)
+  if (src === join(base, 'SKILL.md')) throw new Error(t('SKILL.md cannot be renamed.'))
+  if (await exists(dst)) throw new Error(t('{path} already exists', { path: to }))
   await fsp.mkdir(join(dst, '..'), { recursive: true })
   await fsp.rename(src, dst)
   await bumpSkillVersion()
@@ -232,7 +240,7 @@ export async function deleteSkillPath(rel: string): Promise<void> {
   const base = skillDir()
   const p = safeJoin(base, rel)
   if (p === base || p === join(base, 'SKILL.md')) {
-    throw new Error('SKILL.md is required and cannot be deleted')
+    throw new Error(t('SKILL.md is required and cannot be deleted.'))
   }
   await fsp.rm(p, { recursive: true, force: true })
   await bumpSkillVersion()
@@ -327,7 +335,7 @@ export async function importSkill(
   overwrite: boolean
 ): Promise<{ ok: boolean; exists?: boolean; error?: string }> {
   if (!(await exists(join(srcPath, 'SKILL.md')))) {
-    return { ok: false, error: 'That folder has no SKILL.md - pick the skill folder itself.' }
+    return { ok: false, error: t('That folder has no SKILL.md - pick the skill folder itself.') }
   }
   const dst = skillDir()
   // The source may be a link to this very folder (Install to Claude Code links it):
@@ -475,7 +483,7 @@ export async function listSkillScripts(): Promise<SkillScript[]> {
 export async function runSkillScript(rel: string, args: string[]): Promise<SkillScriptRun> {
   if (!SCRIPT_RE.test(rel)) throw new Error(`Not a script of this skill: ${rel}`)
   const script = safeJoin(skillDir(), rel)
-  if (!(await exists(script))) throw new Error(`${rel} does not exist`)
+  if (!(await exists(script))) throw new Error(t('{path} does not exist', { path: rel }))
   const python = process.platform === 'win32' ? 'python' : 'python3'
   const argv = ['-I', script, ...args.map(String)]
   const command = [python, ...argv].map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')

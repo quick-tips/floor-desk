@@ -33,6 +33,7 @@ import { cx } from '../lib/cls'
 import { usePrompt } from '../lib/prompt'
 import { api, useSkill, useSkillSuggestions } from '../lib/hooks'
 import { formatBytes, ipcError } from '../lib/format'
+import { t, tj } from '../lib/i18n'
 
 const SCRIPT_RE = /(?:^|\/)scripts\/.+\.py$/
 
@@ -63,26 +64,28 @@ function SkillMissing(): React.JSX.Element {
     <div className="flex h-full flex-col bg-white">
       <Empty
         icon={<Sparkles size={30} strokeWidth={1.6} />}
-        title={`Diagnosis skill (${SKILL_ID}) not found`}
+        title={t('Diagnosis skill ({id}) not found', { id: SKILL_ID })}
       >
         <p>
-          Every analysis uses the single <code className="font-mono">{SKILL_ID}</code> skill, with
-          all playbooks, scripts, references and sub-skills inside one folder.
+          {tj(
+            'Every analysis uses the single {id} skill, with all playbooks, scripts, references and sub-skills inside one folder.',
+            { id: <code className="font-mono">{SKILL_ID}</code> }
+          )}
         </p>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
           <Button variant="primary" icon={<Plus size={13} />} onClick={() => void api.initSkill()}>
-            Restore built-in skill
+            {t('Restore built-in skill')}
           </Button>
           <Button
             icon={<FolderOpen size={13} />}
             onClick={async () => {
               const p = await api.pickFolder(
-                `Choose the ${SKILL_ID} skill folder (containing SKILL.md)`
+                t('Choose the {id} skill folder (containing SKILL.md)', { id: SKILL_ID })
               )
               if (p) await doImport(p)
             }}
           >
-            Import folder…
+            {t('Import folder…')}
           </Button>
         </div>
         {error && <p className="mt-3 text-[12.5px] text-red-600">{error}</p>}
@@ -156,7 +159,11 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
     // SKILL.md comes back with the bumped version; keep anything typed while saving
     setContent((cur) => (cur === content ? saved.content : cur))
     setOriginal(saved.content)
-    setStatus(`Saved ${openPath}${saved.version ? ` · skill version ${saved.version}` : ''}`)
+    setStatus(
+      saved.version
+        ? t('Saved {file} · skill version {version}', { file: openPath, version: saved.version })
+        : t('Saved {file}', { file: openPath })
+    )
     setTimeout(() => setStatus(''), 2500)
   }, [dirty, info, openPath, content])
 
@@ -165,7 +172,11 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
     if (rel === openPath) return
     if (
       dirty &&
-      !(await api.confirm(`Discard unsaved changes to ${openPath}?`, undefined, 'Discard'))
+      !(await api.confirm(
+        t('Discard unsaved changes to {file}?', { file: openPath }),
+        undefined,
+        t('Discard')
+      ))
     )
       return
     await openFile(rel)
@@ -198,18 +209,24 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
   const importFolder = async (): Promise<void> => {
     if (
       dirty &&
-      !(await api.confirm(`Discard unsaved changes to ${openPath}?`, undefined, 'Discard'))
+      !(await api.confirm(
+        t('Discard unsaved changes to {file}?', { file: openPath }),
+        undefined,
+        t('Discard')
+      ))
     )
       return
-    const p = await api.pickFolder(`Choose a folder for ${SKILL_ID} (containing SKILL.md)`)
+    const p = await api.pickFolder(
+      t('Choose a folder for {id} (containing SKILL.md)', { id: SKILL_ID })
+    )
     if (!p) return
     let r = await api.importSkill(p, false)
     if (!r.ok && r.exists) {
       if (
         !(await api.confirm(
-          `Replace "${SKILL_ID}" with this folder?`,
-          'Your edits to the app copy will be replaced.',
-          'Replace'
+          t('Replace "{id}" with this folder?', { id: SKILL_ID }),
+          t('Your edits to the app copy will be replaced.'),
+          t('Replace')
         ))
       )
         return
@@ -217,7 +234,7 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
     }
     if (r.ok) {
       await openFile('SKILL.md')
-      setStatus(`Imported ${SKILL_ID}`)
+      setStatus(t('Imported {id}', { id: SKILL_ID }))
       setTimeout(() => setStatus(''), 3000)
     } else if (r.error) {
       setStatus(r.error)
@@ -242,53 +259,59 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
               {skill.id}
               <span
                 className="font-mono text-[12px] font-normal text-gray-500"
-                title="metadata.version in SKILL.md, whose last number goes up with every change saved here, then a fingerprint of the skill's files that changes with any edit, also ones made outside the app. Analyses record both, so their suggested skill updates say which version they are for."
+                title={t(
+                  "metadata.version in SKILL.md, whose last number goes up with every change saved here, then a fingerprint of the skill's files that changes with any edit, also ones made outside the app. Analyses record both, so their suggested skill updates say which version they are for."
+                )}
               >
                 {skillVersionLabel(skill)}
               </span>
             </h1>
             <p className="mt-0.5 line-clamp-2 text-[12px] text-gray-500">
-              {skill.description || 'Diagnosis skill used by every analysis.'}
+              {skill.description || t('Diagnosis skill used by every analysis.')}
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
             <Button
               size="sm"
               icon={<Upload size={12} />}
-              title="Link this skill into ~/.claude/skills (a folder link, not a copy), so Claude Code in the terminal always uses this copy"
+              title={t(
+                'Link this skill into ~/.claude/skills (a folder link, not a copy), so Claude Code in the terminal always uses this copy'
+              )}
               onClick={async () => {
                 let r = await api.installSkillToClaude(false)
                 if (!r.ok && r.exists) {
                   if (
                     !(await api.confirm(
-                      `Replace ${r.path}?`,
-                      'The folder in ~/.claude/skills is replaced by a link to this app copy. Edits from Claude Code then change this copy directly.',
-                      'Replace'
+                      t('Replace {path}?', { path: r.path ?? '' }),
+                      t(
+                        'The folder in ~/.claude/skills is replaced by a link to this app copy. Edits from Claude Code then change this copy directly.'
+                      ),
+                      t('Replace')
                     ))
                   )
                     return
                   r = await api.installSkillToClaude(true)
                 }
-                if (r.ok) setStatus(`Linked ${r.path}`)
+                if (r.ok) setStatus(t('Linked {path}', { path: r.path ?? '' }))
               }}
             >
-              Install to Claude Code
+              {t('Install to Claude Code')}
             </Button>
             <Button size="sm" icon={<Import size={12} />} onClick={() => void importFolder()}>
-              Import
+              {t('Import')}
             </Button>
             <Button
               size="sm"
               icon={<Download size={12} />}
               onClick={async () => {
                 const p = await api.exportSkill()
-                if (p) setStatus(`Exported to ${p}`)
+                if (p) setStatus(t('Exported to {path}', { path: p }))
               }}
             >
-              Export
+              {t('Export')}
             </Button>
             <Button size="sm" icon={<FolderOpen size={12} />} onClick={() => api.revealSkill()}>
-              Folder
+              {t('Folder')}
             </Button>
           </div>
         </div>
@@ -313,36 +336,37 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
               className="w-full [&>button]:flex-1"
               value={view}
               onChange={setView}
-              ariaLabel="Skill view"
+              ariaLabel={t('Skill view')}
               options={[
-                { value: 'file', label: 'Files' },
+                { value: 'file', label: t('Files') },
                 ...(hasScripts
                   ? [
                       {
                         value: 'scripts' as const,
-                        label: 'Scripts',
-                        title:
+                        label: t('Scripts'),
+                        title: t(
                           "What each script does and how to call it, --help, the skill's self-test"
+                        )
                       }
                     ]
                   : []),
                 {
                   value: 'suggestions' as const,
-                  label: suggestionCount ? `Ideas (${suggestionCount})` : 'Ideas',
-                  title: 'Changes to the skill that agents suggested while analysing dumps'
+                  label: suggestionCount ? t('Ideas ({n})', { n: suggestionCount }) : t('Ideas'),
+                  title: t('Changes to the skill that agents suggested while analysing dumps')
                 }
               ]}
             />
           </div>
           <div className="flex items-center gap-0.5 border-b border-black/[0.07] px-2.5 py-1.5">
-            <span className="flex-1 text-[11px] font-semibold text-gray-500">Files</span>
+            <span className="flex-1 text-[11px] font-semibold text-gray-500">{t('Files')}</span>
             <IconBtn
-              title="New file"
+              title={t('New file')}
               onClick={async () => {
-                const rel = await prompt('New file', {
+                const rel = await prompt(t('New file'), {
                   defaultValue: `${folderOfOpen}`,
-                  label: 'Path inside the skill (e.g. references/playbook_foo.md)',
-                  okLabel: 'Create'
+                  label: t('Path inside the skill (e.g. references/playbook_foo.md)'),
+                  okLabel: t('Create')
                 })
                 if (!rel || rel.endsWith('/')) return
                 try {
@@ -356,11 +380,11 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
               <FilePlus size={13} />
             </IconBtn>
             <IconBtn
-              title="New folder"
+              title={t('New folder')}
               onClick={async () => {
-                const rel = await prompt('New folder', {
-                  label: 'Folder path inside the skill',
-                  okLabel: 'Create'
+                const rel = await prompt(t('New folder'), {
+                  label: t('Folder path inside the skill'),
+                  okLabel: t('Create')
                 })
                 if (rel)
                   await api
@@ -371,16 +395,16 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
               <FolderPlus size={13} />
             </IconBtn>
             <IconBtn
-              title="Rename / move the open file"
+              title={t('Rename / move the open file')}
               onClick={async () => {
                 if (openPath === 'SKILL.md') {
-                  setStatus('SKILL.md cannot be renamed.')
+                  setStatus(t('SKILL.md cannot be renamed.'))
                   return
                 }
-                const to = await prompt(`Rename ${openPath}`, {
+                const to = await prompt(t('Rename {file}', { file: openPath }), {
                   defaultValue: openPath,
-                  label: 'New path',
-                  okLabel: 'Rename'
+                  label: t('New path'),
+                  okLabel: t('Rename')
                 })
                 if (!to || to === openPath) return
                 if (dirty) await save()
@@ -395,13 +419,15 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
               <Pencil size={12} />
             </IconBtn>
             <IconBtn
-              title="Delete the open file"
+              title={t('Delete the open file')}
               onClick={async () => {
                 if (openPath === 'SKILL.md') {
-                  setStatus('SKILL.md is required and cannot be deleted.')
+                  setStatus(t('SKILL.md is required and cannot be deleted.'))
                   return
                 }
-                if (await api.confirm(`Delete ${openPath}?`, undefined, 'Delete')) {
+                if (
+                  await api.confirm(t('Delete {file}?', { file: openPath }), undefined, t('Delete'))
+                ) {
                   await api.deleteSkillPath(openPath)
                   await openFile('SKILL.md')
                 }
@@ -468,7 +494,7 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
             <div className="flex items-center gap-2 border-b border-black/[0.07] bg-[#fafafa] px-3.5 py-1.5">
               <span className="font-mono text-[12px] font-medium text-gray-700">{openPath}</span>
               {dirty && (
-                <span className="h-2 w-2 rounded-full bg-brand-500" title="Unsaved changes" />
+                <span className="h-2 w-2 rounded-full bg-brand-500" title={t('Unsaved changes')} />
               )}
               <span className="flex-1 truncate text-[12px] text-emerald-600">{status}</span>
               {isMd && (
@@ -478,7 +504,7 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
                   icon={<Eye size={12} />}
                   onClick={() => setPreview(!preview)}
                 >
-                  Preview
+                  {t('Preview')}
                 </Button>
               )}
               <Button
@@ -489,17 +515,19 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
                 onClick={save}
                 title={api.platform === 'darwin' ? '⌘S' : 'Ctrl+S'}
               >
-                Save
+                {t('Save')}
               </Button>
             </div>
             <div className="min-h-0 flex-1">
               {info?.binary ? (
-                <Empty title="Binary file">
-                  This file can&apos;t be edited here ({formatBytes(info.size)}).
+                <Empty title={t('Binary file')}>
+                  {t("This file can't be edited here ({size}).", { size: formatBytes(info.size) })}
                 </Empty>
               ) : info?.tooLarge ? (
-                <Empty title="File too large to edit here">
-                  {formatBytes(info.size)} — open the skill folder to edit it.
+                <Empty title={t('File too large to edit here')}>
+                  {t('{size} — open the skill folder to edit it.', {
+                    size: formatBytes(info.size)
+                  })}
                 </Empty>
               ) : preview && isMd ? (
                 <div className="h-full overflow-y-auto p-6">

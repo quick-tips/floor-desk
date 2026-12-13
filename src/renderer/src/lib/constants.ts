@@ -1,5 +1,6 @@
 import { agyModelChoices, isAgyOrchestrator } from '@dawnlit/agent-harness/models'
 import type { AgentKind, AgentModel } from '../../../shared/types'
+import { t } from './i18n'
 
 /** The levels `--effort` takes, lowest first: what is offered before an agent has listed its models. */
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -26,25 +27,28 @@ export function modelChoices(
 }
 
 /** What a run is on with no model chosen, in the analysis or in Settings. */
-export const CONFIGURED_MODEL: Record<AgentKind, string> = {
-  claude: "Claude Code's configured model",
-  agy: "agy's configured model",
-  codex: "Codex's default model"
-}
+export const configuredModel = (agent: AgentKind): string =>
+  ({
+    claude: t("Claude Code's configured model"),
+    agy: t("agy's configured model"),
+    codex: t("Codex's default model")
+  })[agent]
 
 /** What a run is on with no effort chosen. */
-export const DEFAULT_EFFORT: Record<AgentKind, string> = {
-  claude: 'Claude Code default',
-  agy: 'agy default',
-  codex: 'Codex default'
-}
+export const defaultEffort = (agent: AgentKind): string =>
+  ({
+    claude: t('Claude Code default'),
+    agy: t('agy default'),
+    codex: t('Codex default')
+  })[agent]
 
 /** Where the model list comes from, said under a model picker; empty when nothing needs saying. */
-export const MODELS_FROM: Record<AgentKind, string> = {
-  claude: '',
-  agy: 'From `agy models`, by provider.',
-  codex: 'The models your Codex sign-in offers.'
-}
+export const modelsFrom = (agent: AgentKind): string =>
+  ({
+    claude: '',
+    agy: t('From `agy models`, by provider.'),
+    codex: t('The models your Codex sign-in offers.')
+  })[agent]
 
 /**
  * The efforts a model takes: its own when the agent lists it; for the agent's default model (no id)
@@ -71,7 +75,7 @@ function providerOf(id: string): string {
   if (/^gemini/i.test(id)) return 'Gemini'
   if (/^(claude|opus|sonnet|haiku|fable)/i.test(id)) return 'Claude'
   if (/^gpt/i.test(id)) return 'GPT'
-  return 'Other'
+  return t('Other')
 }
 
 /** agy's Claude and GPT models share one quota, apart from Gemini's. */

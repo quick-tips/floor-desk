@@ -17,14 +17,15 @@ import type { Dump } from '../shared/types'
 import { utcOffsetLabel } from '../shared/vos'
 import { getDump, recountMedia } from './library'
 import { broadcast, exists, isInside, moveFile } from './util'
+import { t, tl } from '../shared/i18n'
 
 const dirOf = (dump: Dump): string => join(dump.path, DUMP_MEDIA_DIR)
 
-const trashName = process.platform === 'darwin' ? 'the Trash' : 'the Recycle Bin'
+const trashName = process.platform === 'darwin' ? tl('the Trash') : tl('the Recycle Bin')
 
 async function dumpOf(id: string): Promise<Dump> {
   const d = await getDump(id)
-  if (!d) throw new Error('This log dump is no longer in the library')
+  if (!d) throw new Error(t('This log dump is no longer in the library'))
   return d
 }
 
@@ -62,7 +63,7 @@ async function fileIn(dir: string, name: string): Promise<string> {
     !isInside(dir, file) ||
     !(await exists(file))
   ) {
-    throw new Error(`No photo or video named ${name} in this dump`)
+    throw new Error(t('No photo or video named {name} in this dump', { name }))
   }
   return file
 }
@@ -154,9 +155,13 @@ export async function addMediaFiles(
       added++
     } catch (e) {
       if (added) await changed(dumpId)
-      throw new Error(`Could not copy ${basename(f)} into ${dir}: ${(e as Error).message}`, {
-        cause: e
-      })
+      const error = (e as Error).message
+      throw new Error(
+        t('Could not copy {name} into {dir}: {error}', { name: basename(f), dir, error }),
+        {
+          cause: e
+        }
+      )
     }
   }
   if (added) await changed(dumpId)
@@ -169,9 +174,13 @@ export async function removeMedia(dumpId: string, name: string): Promise<void> {
   try {
     await shell.trashItem(file)
   } catch (e) {
-    throw new Error(`Could not move ${name} to ${trashName}: ${(e as Error).message}`, {
-      cause: e
-    })
+    const error = (e as Error).message
+    throw new Error(
+      t('Could not move {name} to {trash}: {error}', { name, trash: t(trashName), error }),
+      {
+        cause: e
+      }
+    )
   }
   await changed(dumpId)
 }
@@ -256,7 +265,7 @@ export async function beginUpload(
     dir = stagedDir(to.staged)
   } else dir = await targetDir(to)
   const name = cleanName(p.name)
-  if (!mediaKind(name)) throw new Error('Only photos and videos can be added to a log dump')
+  if (!mediaKind(name)) throw new Error(t('Only photos and videos can be added to a log dump'))
   const id = randomBytes(8).toString('hex')
   const part = join(dir, `${PART_PREFIX}${id}.part`)
   try {
@@ -264,7 +273,9 @@ export async function beginUpload(
     await dropStaleParts(dir)
     await fsp.writeFile(part, '')
   } catch (e) {
-    throw new Error(`Can't add files to ${dir}: ${(e as Error).message}`, { cause: e })
+    throw new Error(t("Can't add files to {dir}: {error}", { dir, error: (e as Error).message }), {
+      cause: e
+    })
   }
   const u: Upload = {
     id,

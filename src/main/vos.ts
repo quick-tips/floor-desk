@@ -48,6 +48,7 @@ import {
   wallToMs
 } from '../shared/vos'
 import type { PhoneVosLogin } from '../shared/phone'
+import { t, tl } from '../shared/i18n'
 import { getDump, onNewDumps, runJob } from './library'
 import { DEFAULT_LOCATION_ID, getSettings, resolveLocation } from './settings'
 import {
@@ -188,7 +189,10 @@ async function request(
     }
     const timedOut = signal.aborted || (e instanceof Error && e.name === 'TimeoutError')
     throw new Error(
-      `Can't reach VOS at ${c.server}: ${timedOut ? `no answer in ${waitMs / 1000} s` : errMsg(e)}. Are you on the site network?`,
+      t("Can't reach VOS at {server}: {why}. Are you on the site network?", {
+        server: c.server,
+        why: timedOut ? t('no answer in {n} s', { n: waitMs / 1000 }) : errMsg(e)
+      }),
       { cause: e }
     )
   }
@@ -254,7 +258,7 @@ async function readCredMap(): Promise<Record<string, string>> {
 }
 
 export async function setPassword(locationId: string, password: string): Promise<void> {
-  if (!locationId) throw new Error('Save the location before setting its VOS password')
+  if (!locationId) throw new Error(t('Save the location before setting its VOS password'))
   resetSession(locationId)
   const map = await readCredMap()
   if (!password) {
@@ -264,7 +268,7 @@ export async function setPassword(locationId: string, password: string): Promise
     return
   }
   if (!(await safeStorage.isAsyncEncryptionAvailable())) {
-    throw new Error("This computer can't encrypt the password, so it was not saved")
+    throw new Error(t("This computer can't encrypt the password, so it was not saved"))
   }
   const encrypted = await safeStorage.encryptStringAsync(password)
   map[locationId] = encrypted.toString('base64')
@@ -361,7 +365,7 @@ async function clientId(): Promise<string> {
 
 async function login(c: Conn): Promise<string> {
   const pwd = c.password || (await readPassword(c.locationId))
-  if (!c.user || !pwd) throw new Error('Enter the VOS user and password in Locations')
+  if (!c.user || !pwd) throw new Error(t('Enter the VOS user and password in Locations'))
   const clientVersion = await vosClientVersion()
   const answer = await post(c, '/ops/login', {
     user: c.user,
@@ -371,18 +375,24 @@ async function login(c: Conn): Promise<string> {
   })
   const policy = isRec(answer) && isRec(answer.data) ? answer.data.versionPolicy : null
   if (isRec(answer) && answer.success !== true && isRec(policy) && policy.versionValid === false) {
+    const why = str(answer.message) || t('this VOS client version is not allowed')
     throw new Error(
-      `VOS login: ${str(answer.message) || 'this VOS client version is not allowed'} ` +
-        (clientVersion
-          ? `(This app signs in as the VOS app installed on this computer, version ${clientVersion}. Upgrade the VOS app, then try again.)`
-          : '(This app signs in as the VOS app installed on this computer, and none was found. Install the VOS app, then try again.)')
+      clientVersion
+        ? t(
+            'VOS login: {why} (This app signs in as the VOS app installed on this computer, version {version}. Upgrade the VOS app, then try again.)',
+            { why, version: clientVersion }
+          )
+        : t(
+            'VOS login: {why} (This app signs in as the VOS app installed on this computer, and none was found. Install the VOS app, then try again.)',
+            { why }
+          )
     )
   }
   const body = unwrap(answer, 'VOS login')
   const data = isRec(body.data) ? body.data : body
-  const t = str(data.token ?? data.access_token ?? body.token).replace(/^Bearer\s+/i, '')
-  if (!t) throw new Error('VOS login answered without a token')
-  return t
+  const token = str(data.token ?? data.access_token ?? body.token).replace(/^Bearer\s+/i, '')
+  if (!token) throw new Error('VOS login answered without a token')
+  return token
 }
 
 async function getToken(c: Conn, force: boolean): Promise<string> {
@@ -411,13 +421,13 @@ async function getToken(c: Conn, force: boolean): Promise<string> {
 /** Runs `fn` with a login token; logs in again once when the token was rejected. */
 async function authed<T>(c: Conn, fn: (token: string) => Promise<T>, first?: string): Promise<T> {
   for (let attempt = 0; ; attempt++) {
-    const t = first && attempt === 0 ? first : await getToken(c, attempt > 0)
+    const token = first && attempt === 0 ? first : await getToken(c, attempt > 0)
     try {
-      return await fn(t)
+      return await fn(token)
     } catch (e) {
       if (e instanceof VosAuthError && attempt === 0) continue
       if (e instanceof VosAuthError) {
-        throw new Error('VOS rejected the login. Check the user and password in Locations.', {
+        throw new Error(t('VOS rejected the login. Check the user and password in Locations.'), {
           cause: e
         })
       }
@@ -804,7 +814,7 @@ export function fetchDumpErrors(dumpId: string, vin?: string): Promise<VosErrors
 
 async function doFetch(dumpId: string, vin?: string): Promise<VosErrors> {
   const dump = await getDump(dumpId)
-  if (!dump) throw new Error('Log dump not found - rescan the library')
+  if (!dump) throw new Error(t('Log dump not found - rescan the library'))
   const prev = await getDumpErrors(dumpId)
   const sameLocation = !prev?.locationId || prev.locationId === dump.locationId
   const vinOverride =
@@ -823,11 +833,13 @@ async function doFetch(dumpId: string, vin?: string): Promise<VosErrors> {
     const robot = vinOverride ? { vin: vinOverride } : await findRobot(c, dump)
     if (!robot) {
       const by = [
-        dump.ip && `IP ${dump.ip}`,
-        dump.robot.robotCode && `code ${dump.robot.robotCode}`
+        dump.ip && t('IP {ip}', { ip: dump.ip }),
+        dump.robot.robotCode && t('code {code}', { code: dump.robot.robotCode })
       ]
       throw new Error(
-        `No robot in VOS with ${by.filter(Boolean).join(' or ') || 'this IP'}. Enter its VIN below.`
+        t('No robot in VOS with {what}. Enter its VIN below.', {
+          what: by.filter(Boolean).join(t(' or ')) || t('this IP')
+        })
       )
     }
     out.robot = robot
@@ -839,7 +851,9 @@ async function doFetch(dumpId: string, vin?: string): Promise<VosErrors> {
   } catch (e) {
     out.error =
       e instanceof VosCertError
-        ? "The VOS server's certificate is not trusted yet. Run Test connection in Locations to review and trust it."
+        ? t(
+            "The VOS server's certificate is not trusted yet. Run Test connection in Locations to review and trust it."
+          )
         : errMsg(e)
     if (prev && sameLocation && (!out.robot || prev.robot?.vin === out.robot.vin)) {
       out.robot = out.robot ?? prev.robot
@@ -858,7 +872,10 @@ async function doFetch(dumpId: string, vin?: string): Promise<VosErrors> {
 function connOrThrow(s: Settings, locationId?: string): Conn {
   const loc = resolveLocation(s, locationId)
   const c = connFromLocation(s, loc.id)
-  if (!c) throw new Error(`VOS is not set up for ${loc.name}. Add the server in Locations.`)
+  if (!c)
+    throw new Error(
+      t('VOS is not set up for {name}. Add the server in Locations.', { name: loc.name })
+    )
   return c
 }
 
@@ -1025,7 +1042,7 @@ async function doDownload(
   key: string
 ): Promise<VosDownload> {
   if (fault.logId === undefined) {
-    throw new Error('No error log id for this row. Refresh the list, then try again.')
+    throw new Error(t('No error log id for this row. Refresh the list, then try again.'))
   }
   const c = connOrThrow(await getSettings(), locationId)
   let no = robot.no ?? fault.robotNo
@@ -1041,7 +1058,9 @@ async function doDownload(
       .find((r) => r.vin === robot.vin)?.no
   }
   if (no === undefined) {
-    throw new Error(`VOS gave no robot number for VIN ${robot.vin}, which the download needs`)
+    throw new Error(
+      t('VOS gave no robot number for VIN {vin}, which the download needs', { vin: robot.vin })
+    )
   }
   const when = (fault.startTime ?? '').slice(0, 19).replace(/[: ]/g, '-')
   const fallback = safeFileName(`${robot.code || robot.vin}_${fault.code || 'error'}_${when}.zip`)
@@ -1091,7 +1110,7 @@ async function saveFile(
           // not JSON: unwrap reports an unexpected answer
         }
         unwrap(answer, `VOS ${what}`)
-        throw new Error('VOS answered without a file')
+        throw new Error(t('VOS answered without a file'))
       }
       let name = dispositionName(res.headers.get('content-disposition')) || fallback
       if (!extname(name) && /zip/i.test(type)) name += '.zip'
@@ -1114,7 +1133,7 @@ async function saveFile(
           }
         }
         await fh.close()
-        if (got === 0) throw new Error('VOS sent an empty file')
+        if (got === 0) throw new Error(t('VOS sent an empty file'))
       } catch (e) {
         await fh.close().catch(() => undefined)
         await fsp.rm(part, { force: true })
@@ -1140,22 +1159,24 @@ async function saveFile(
 
 /** Collecting logs from the robot can take a while before VOS sends the first byte. */
 const ROBOT_LOGS_STALL_MS = 10 * 60e3
+/** Shown with t(). */
 const MODULE_GROUPS: Record<number, string> = {
-  0: 'Program logs',
-  1: 'Robot basic info',
-  2: 'System logs'
+  0: tl('Program logs'),
+  1: tl('Robot basic info'),
+  2: tl('System logs')
 }
 
 /** The robot's VOS number (which the log endpoints take), from its VOS number or IP. */
 async function robotNo(c: Conn, r: VosLogTarget): Promise<string | number> {
   if (r.no !== undefined && r.no !== '') return r.no
-  if (!r.ip) throw new Error('Neither a robot number nor an IP to find the robot in VOS')
+  if (!r.ip) throw new Error(t('Neither a robot number nor an IP to find the robot in VOS'))
   const b = await call(c, '/faas/sys/getRobotsInfo', { pageNumber: 1, pageSize: 50, keyword: r.ip })
   const no = rowsOf(b)
     .filter(isRec)
     .map(toRobot)
     .find((x) => x.ip === r.ip)?.no
-  if (no === undefined) throw new Error(`No robot with IP ${r.ip} in VOS's robot list`)
+  if (no === undefined)
+    throw new Error(t("No robot with IP {ip} in VOS's robot list", { ip: r.ip }))
   return no
 }
 
@@ -1167,10 +1188,13 @@ export async function getLogModules(target: VosLogTarget): Promise<VosLogModules
   const rows = rowsOf(b).filter(isRec)
   const groups = new Map<number, VosLogModules['groups'][number]>()
   const add = (type: unknown, item: VosLogModules['groups'][number]['items'][number]): void => {
-    const t = Number.isFinite(Number(type)) && type !== null && type !== '' ? Number(type) : -1
-    const g = groups.get(t) ?? { label: MODULE_GROUPS[t] ?? 'Other', items: [] }
+    const kind = Number.isFinite(Number(type)) && type !== null && type !== '' ? Number(type) : -1
+    const g = groups.get(kind) ?? {
+      label: MODULE_GROUPS[kind] ? t(MODULE_GROUPS[kind]) : t('Other'),
+      items: []
+    }
     g.items.push(item)
-    groups.set(t, g)
+    groups.set(kind, g)
   }
   for (const r of rows) {
     if (Array.isArray(r.sub_module_name)) {
@@ -1222,7 +1246,7 @@ export async function downloadRobotLogs(
   const mid = wallToMs(req.at)
   if (mid === null) throw new Error(`Not a time: ${req.at}`)
   const minutes = Math.min(15, Math.max(1, Math.round(req.minutes)))
-  if (!req.modules.length) throw new Error('Choose at least one module')
+  if (!req.modules.length) throw new Error(t('Choose at least one module'))
   const no = await robotNo(c, req)
   // as the Robot Logs app: "<module>$$<sub>" values grouped by module (directory values as they are)
   const byModule = new Map<string, (string | undefined)[]>()
@@ -1554,7 +1578,7 @@ export async function getEvents(q: VosEventQuery): Promise<VosEventPage> {
 export async function exportEvents(q: VosEventQuery): Promise<VosDownload> {
   const c = connOrThrow(await getSettings(), q.locationId)
   const known = knownNoEventTrace(c)
-  if (known) throw new Error(eventTraceMissingText(known))
+  if (known) throw new Error(eventTraceMissingText(known, t))
   const d = new Date()
   const p2 = (n: number): string => String(n).padStart(2, '0')
   const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`
@@ -1568,7 +1592,7 @@ export async function exportEvents(q: VosEventQuery): Promise<VosDownload> {
     )
   } catch (e) {
     if (e instanceof VosNotFoundError) {
-      throw new Error(eventTraceMissingText(await markNoEventTrace(c)), { cause: e })
+      throw new Error(eventTraceMissingText(await markNoEventTrace(c), t), { cause: e })
     }
     throw e
   }
@@ -1588,7 +1612,7 @@ async function autoFetch(ids: string[]): Promise<void> {
     const collected = collectedEpoch(dump)
     if (collected !== null && Date.now() - collected > AUTO_FETCH_MAX_AGE_DAYS * 86400e3) continue
     queue = queue.then(async () => {
-      await runJob('vos', `VOS errors for ${dump.name}`, async () => {
+      await runJob('vos', t('VOS errors for {name}', { name: dump.name }), async () => {
         const r = await fetchDumpErrors(id)
         if (r.error) throw new Error(r.error)
       })

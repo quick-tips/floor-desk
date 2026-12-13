@@ -7,6 +7,7 @@ import { agentKindOf } from '../shared/types'
 import * as agent from './agent'
 import * as library from './library'
 import { exists } from './util'
+import { t } from '../shared/i18n'
 
 /*
  * Links and paths an agent writes in its messages and its report, opened from the app: a file://
@@ -182,11 +183,15 @@ export async function openLink(
   if (!p) {
     const w = BrowserWindow.getFocusedWindow()
     const where = isAbsolute(pathOf(target) ?? '')
-      ? 'It may have been moved or deleted.'
+      ? t('It may have been moved or deleted.')
       : analysisId
-        ? "Looked in the analysis' workspace, its skill and its dump."
-        : 'Only a full path can be opened from here.'
-    const opts = { type: 'warning' as const, message: `Couldn't find ${target}`, detail: where }
+        ? t("Looked in the analysis' workspace, its skill and its dump.")
+        : t('Only a full path can be opened from here.')
+    const opts = {
+      type: 'warning' as const,
+      message: t("Couldn't find {target}", { target }),
+      detail: where
+    }
     await (w ? dialog.showMessageBox(w, opts) : dialog.showMessageBox(opts))
     return
   }

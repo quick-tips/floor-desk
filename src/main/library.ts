@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import { promises as fsp } from "fs";
 import { basename, dirname, join, relative, sep } from "path";
 import type { Dump, Job, LibraryState, Settings } from "../shared/types";
+import { t } from '../shared/i18n'
 import { DUMP_MEDIA_DIR, mediaKind } from "../shared/media";
 import { ptsTimeZone } from "../shared/timezone";
 import { detectType, getRobotTypes } from "./robotTypes";
@@ -638,7 +639,8 @@ async function extractArchive(
   dest: string
 ): Promise<{ job: Job; archive: string }> {
   let now = archive
-  const job = await runJob('extract', `Extracting ${basename(archive)}`, async (job) => {
+  const label = t('Extracting {name}', { name: basename(archive) })
+  const job = await runJob('extract', label, async (job) => {
     await fsp.mkdir(dest, { recursive: true })
     await new Promise<void>((resolve, reject) => {
       const p = spawn(tarBinary(), ['-xf', archive, '-C', dest], { windowsHide: true })
@@ -695,7 +697,7 @@ function backUpArchive(archive: string, dest: string, job: Job): Promise<string>
     if (!settings.backupArchives) return archive
     const dir = archiveBackupDir(settings)
     if (isInside(dir, archive)) return archive // added again from the backup folder
-    setJobStep(job, 'Moving the archive to the backup folder…')
+    setJobStep(job, t('Moving the archive to the backup folder…'))
     try {
       await fsp.mkdir(dir, { recursive: true })
       const name = basename(archive)
@@ -745,7 +747,11 @@ export async function importPaths(items: string[], locationId?: string): Promise
         await rescan() // already covered by this location's library folder
       } else if (settings.copyOnImport) {
         const dest = await uniqueDest(target.libraryDir, basename(p))
-        void runJob('copy', `Copying ${basename(p)} into ${target.name}`, async () => {
+        const label = t('Copying {name} into {location}', {
+          name: basename(p),
+          location: target.name
+        })
+        void runJob('copy', label, async () => {
           await fsp.cp(p, dest, { recursive: true })
           await rescan()
         })
@@ -781,7 +787,9 @@ export async function importArchive(
     await save()
     const r = await extractArchive(archive, dest)
     if (r.job.status === 'error')
-      throw new Error(`Could not extract ${basename(archive)}: ${r.job.error}`)
+      throw new Error(
+        t('Could not extract {name}: {error}', { name: basename(archive), error: r.job.error ?? '' })
+      )
     now = r.archive
   }
   const inside = Object.values((await load()).dumps).filter((d) => isInside(dest, d.path))

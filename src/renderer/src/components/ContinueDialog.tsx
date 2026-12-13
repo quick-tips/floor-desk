@@ -13,16 +13,17 @@ import {
 } from '../../../shared/types'
 import { inputCls } from '../lib/cls'
 import {
-  CONFIGURED_MODEL,
-  DEFAULT_EFFORT,
+  configuredModel,
+  defaultEffort,
   effortRequired,
   effortsFor,
   modelChoices,
-  MODELS_FROM,
+  modelsFrom,
   THIRD_PARTY_PROVIDERS
 } from '../lib/constants'
 import { api, useAgentModels, useSettings } from '../lib/hooks'
 import { ipcError, resetLabel } from '../lib/format'
+import { t, tl } from '../lib/i18n'
 import { AgentStatusLine } from './AgentStatusLine'
 import { AgyRoleFields } from './AgyRoleFields'
 import { ModelOptions } from './ModelOptions'
@@ -91,8 +92,8 @@ export function ContinueDialog({
 
   if (!settings) {
     return (
-      <Modal title="Continue with…" onClose={onClose}>
-        <p className="text-[13px] text-gray-500">Loading…</p>
+      <Modal title={t('Continue with…')} onClose={onClose}>
+        <p className="text-[13px] text-gray-500">{t('Loading…')}</p>
       </Modal>
     )
   }
@@ -121,7 +122,9 @@ export function ContinueDialog({
     // a Claude Code or Codex limit holds every model; agy's quotas each hold a group of them
     const covered = limit?.thirdParty ? THIRD_PARTY_PROVIDERS.has(provider) : agent !== 'agy'
     if (!covered) return ''
-    return limit?.resetsAt ? `limit reached until ${resetLabel(limit.resetsAt)}` : 'limit reached'
+    return limit?.resetsAt
+      ? t('limit reached until {when}', { when: resetLabel(limit.resetsAt) })
+      : t('limit reached')
   }
 
   const go = async (): Promise<void> => {
@@ -147,42 +150,46 @@ export function ContinueDialog({
 
   return (
     <Modal
-      title="Continue with…"
+      title={t('Continue with…')}
       onClose={onClose}
       footer={
         <>
           {error && <span className="mr-auto self-center text-[12.5px] text-red-600">{error}</span>}
           <Button variant="secondary" onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button variant="primary" icon={<Play size={13} />} disabled={busy} onClick={go}>
-            {busy ? 'Starting…' : handoff ? `Hand over to ${AGENT_LABELS[agent]}` : 'Continue'}
+            {busy
+              ? t('Starting…')
+              : handoff
+                ? t('Hand over to {agent}', { agent: AGENT_LABELS[agent] })
+                : t('Continue')}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Field group label="Agent">
+        <Field group label={t('Agent')}>
           <SegmentedControl
-            ariaLabel="Agent"
+            ariaLabel={t('Agent')}
             value={agent}
             onChange={setAgent}
             options={AGENT_KINDS.map((k) => ({
               value: k,
-              label: k === own ? `${AGENT_LABELS[k]} · this analysis` : AGENT_LABELS[k],
-              title: k === own ? 'The agent this analysis runs on' : undefined
+              label: k === own ? `${AGENT_LABELS[k]} · ${t('this analysis')}` : AGENT_LABELS[k],
+              title: k === own ? t('The agent this analysis runs on') : undefined
             }))}
           />
         </Field>
         <div className="grid grid-cols-2 gap-4">
           <Field
-            label="Model"
+            label={t('Model')}
             hint={
               listed.loading
-                ? `Loading ${AGENT_LABELS[agent]} models…`
+                ? t('Loading {agent} models…', { agent: AGENT_LABELS[agent] })
                 : listed.error
-                  ? `Could not list models: ${listed.error}`
-                  : MODELS_FROM[agent] || undefined
+                  ? t('Could not list models: {error}', { error: listed.error })
+                  : modelsFrom(agent) || undefined
             }
           >
             <select
@@ -194,7 +201,7 @@ export function ContinueDialog({
                 update({ model, effort: next.includes(selection.effort) ? selection.effort : '' })
               }}
             >
-              <option value="">{CONFIGURED_MODEL[agent]}</option>
+              <option value="">{configuredModel(agent)}</option>
               <ModelOptions models={offered} note={providerNote} />
               {selection.model && !offered.some((m) => m.id === selection.model) && (
                 <option value={selection.model}>{selection.model}</option>
@@ -202,8 +209,8 @@ export function ContinueDialog({
             </select>
           </Field>
           <Field
-            label="Effort"
-            hint={efforts.length === 0 ? 'Not adjustable for this model.' : undefined}
+            label={t('Effort')}
+            hint={efforts.length === 0 ? t('Not adjustable for this model.') : undefined}
           >
             <select
               className={inputCls}
@@ -214,7 +221,7 @@ export function ContinueDialog({
               {/* a model listed by level has no default one: agy refuses it without a level */}
               {!levelRequired && (
                 <option value="">
-                  {efforts.length === 0 ? 'Not adjustable' : DEFAULT_EFFORT[agent]}
+                  {efforts.length === 0 ? t('Not adjustable') : defaultEffort(agent)}
                 </option>
               )}
               {efforts.map((x) => (
@@ -229,14 +236,14 @@ export function ContinueDialog({
           <div className="space-y-3">
             {(
               [
-                ['agyPlanner', 'planner', 'Plans the investigation.'],
-                ['agyExecutor', 'executor', 'Carries out the plan.']
+                ['agyPlanner', 'planner', tl('Plans the investigation.')],
+                ['agyExecutor', 'executor', tl('Carries out the plan.')]
               ] as const
             ).map(([key, role, hint]) => (
               <AgyRoleFields
                 key={key}
                 role={role}
-                hint={hint}
+                hint={t(hint)}
                 value={pick[key] ?? ''}
                 models={models}
                 onChange={(name) =>
@@ -252,9 +259,14 @@ export function ContinueDialog({
         )}
         <p className="text-[11.5px] leading-relaxed text-gray-500">
           {handoff
-            ? `A new ${AGENT_LABELS[agent]} session takes over. It first reads handoff.md in the workspace: the conversation so far, with tool results shortened. It works on in the same workspace, with the files written there. What ${AGENT_LABELS[own]} kept only in its session, such as its plan, does not carry over. Follow-ups go to ${AGENT_LABELS[agent]} from then on.`
-            : `The same ${AGENT_LABELS[agent]} session goes on with this model, and so do follow-ups.`}{' '}
-          For this analysis only: Settings stay as they are.
+            ? t(
+                'A new {agent} session takes over. It first reads handoff.md in the workspace: the conversation so far, with tool results shortened. It works on in the same workspace, with the files written there. What {own} kept only in its session, such as its plan, does not carry over. Follow-ups go to {agent} from then on.',
+                { agent: AGENT_LABELS[agent], own: AGENT_LABELS[own] }
+              )
+            : t('The same {agent} session goes on with this model, and so do follow-ups.', {
+                agent: AGENT_LABELS[agent]
+              })}{' '}
+          {t('For this analysis only: Settings stay as they are.')}
         </p>
         <AgentStatusLine
           status={status?.agent === agent ? status.status : null}

@@ -18,6 +18,7 @@ import {
   normalizeReportLanguage,
   type Settings
 } from '../../../shared/types'
+import { resolveUiLanguage, UI_LANGUAGES } from '../../../shared/i18n'
 import { AgentStatusLine } from '../components/AgentStatusLine'
 import { AgyRoleFields } from '../components/AgyRoleFields'
 import { ModelOptions } from '../components/ModelOptions'
@@ -29,10 +30,11 @@ import { api, useAgentModels, useSettings, useUpdateStatus } from '../lib/hooks'
 import { claudeChoices, effortRequired, effortsFor } from '../lib/constants'
 import { useNav } from '../lib/nav'
 import { ipcError } from '../lib/format'
+import { dateLocale, t, tl, tp } from '../lib/i18n'
 
 export default function SettingsPage(): React.JSX.Element {
   const loaded = useSettings()
-  if (!loaded) return <div className="p-6 text-[13px] text-gray-500">Loading…</div>
+  if (!loaded) return <div className="p-6 text-[13px] text-gray-500">{t('Loading…')}</div>
   return <SettingsForm initial={loaded} />
 }
 
@@ -79,6 +81,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
         .map((x) => x.trim())
         .filter(Boolean)
     const patch: Partial<Settings> = {
+      uiLanguage: s.uiLanguage,
       agent: s.agent,
       claudePath: s.claudePath,
       model: s.model,
@@ -112,7 +115,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
     setToolsText(null)
     setAgyAllowText(null)
     setAgyDenyText(null)
-    setMsg('Settings saved')
+    setMsg(t('Settings saved'))
     setTimeout(() => setMsg(''), 4000)
   }
 
@@ -120,24 +123,57 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
     <div className="flex h-full flex-col bg-canvas">
       <header className="app-drag sticky top-0 z-10 flex min-h-[52px] items-center gap-3 border-b border-black/[0.08] bg-canvas/85 px-6 py-2.5 backdrop-blur-xl">
         <h1 className="flex-1 text-[16px] font-semibold tracking-[-0.015em] text-gray-900">
-          Settings
+          {t('Settings')}
         </h1>
         {msg && <span className="text-[12.5px] font-medium text-emerald-600">{msg}</span>}
         <Button size="sm" variant="primary" icon={<Save size={13} />} onClick={save}>
-          Save
+          {t('Save')}
         </Button>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-3xl space-y-6 p-6">
-          <SettingsCard title="Agent">
+          <SettingsCard title={t('General')}>
+            <div className="p-4">
+              <Field
+                label={t('Interface language')}
+                hint={t(
+                  "FloorDesk's own language: its pages, dialogs and messages. It changes when you save. Reports have their own language, under Agent."
+                )}
+              >
+                <select
+                  className={cx(inputBase, 'w-64')}
+                  value={s.uiLanguage}
+                  onChange={(e) => set('uiLanguage', e.target.value)}
+                >
+                  <option value="">
+                    {t('Follow system ({language})', {
+                      language:
+                        UI_LANGUAGES.find(
+                          (l) => l.code === resolveUiLanguage('', api.systemLanguages)
+                        )?.label ?? ''
+                    })}
+                  </option>
+                  {UI_LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          </SettingsCard>
+
+          <SettingsCard title={t('Agent')}>
             <div className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="min-w-0 flex-1">
-                <div className="text-[13px] font-medium text-gray-900">Run new analyses with</div>
+                <div className="text-[13px] font-medium text-gray-900">
+                  {t('Run new analyses with')}
+                </div>
                 <div className="mt-0.5 text-[11.5px] text-gray-500">
-                  Another agent can still be picked in New analysis. Follow-ups use the
-                  analysis&apos; own agent: the one it started with, or the one it was continued
-                  with.
+                  {t(
+                    "Another agent can still be picked in New analysis. Follow-ups use the analysis' own agent: the one it started with, or the one it was continued with."
+                  )}
                 </div>
               </div>
               <SegmentedControl
@@ -155,8 +191,10 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
             <div className="p-4">
               <Field
                 group
-                label="Default report language"
-                hint="Target language the agent writes report.md in from the start (can be overridden per analysis). Auto follows the prompt and skill."
+                label={t('Default report language')}
+                hint={t(
+                  'Target language the agent writes report.md in from the start (can be overridden per analysis). Auto follows the prompt and skill.'
+                )}
               >
                 <ReportLanguageSelect
                   value={s.reportLanguage}
@@ -167,16 +205,18 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
             </div>
             <div className="p-4">
               <Field
-                label="Extra instructions for every analysis"
-                hint="Appended to the agent's system prompt across all locations, after the robot type and location notes."
+                label={t('Extra instructions for every analysis')}
+                hint={t(
+                  "Appended to the agent's system prompt across all locations, after the robot type and location notes."
+                )}
               >
                 <textarea
                   className={cx(inputCls, 'h-28 resize-y font-mono text-[12px]')}
                   value={s.extraInstructions}
                   onChange={(e) => set('extraInstructions', e.target.value)}
-                  placeholder={
+                  placeholder={t(
                     'e.g. Always include a table of fault codes with first/last occurrence.\nHighlight any recurring issues from the last 24 hours.'
-                  }
+                  )}
                 />
               </Field>
             </div>
@@ -187,20 +227,22 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               <AgentPathField
                 kind="claude"
                 label="Claude Code CLI"
-                hint="Analyses run it headless (claude -p) with your existing login: run `claude` once in a terminal to sign in."
+                hint={t(
+                  'Analyses run it headless (claude -p) with your existing login: run `claude` once in a terminal to sign in.'
+                )}
                 value={s.claudePath}
                 onSaved={(p) => setS((cur) => ({ ...cur, claudePath: p }))}
               />
             </div>
             <div className="grid grid-cols-2 gap-4 p-4">
               <Field
-                label="Default model"
+                label={t('Default model')}
                 hint={
                   claude.loading
-                    ? 'Loading models from Claude Code…'
+                    ? t('Loading models from Claude Code…')
                     : claude.error
-                      ? `Could not list models: ${claude.error}`
-                      : 'The models your Claude login offers.'
+                      ? t('Could not list models: {error}', { error: claude.error })
+                      : t('The models your Claude login offers.')
                 }
               >
                 <select
@@ -216,7 +258,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                     })
                   }}
                 >
-                  <option value="">Claude Code&apos;s configured model</option>
+                  <option value="">{t("Claude Code's configured model")}</option>
                   {claudeModels.map((m) => (
                     <option key={m.id} value={m.id} title={m.description}>
                       {m.label}
@@ -228,8 +270,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 </select>
               </Field>
               <Field
-                label="Default effort"
-                hint={!claudeEffortAdjustable ? 'Not adjustable for this model.' : undefined}
+                label={t('Default effort')}
+                hint={!claudeEffortAdjustable ? t('Not adjustable for this model.') : undefined}
               >
                 <select
                   className={inputCls}
@@ -238,7 +280,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   onChange={(e) => set('effort', e.target.value)}
                 >
                   <option value="">
-                    {claudeEffortAdjustable ? 'Claude Code default' : 'Not adjustable'}
+                    {claudeEffortAdjustable ? t('Claude Code default') : t('Not adjustable')}
                   </option>
                   {claudeEfforts.map((x) => (
                     <option key={x} value={x}>
@@ -250,8 +292,10 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
             </div>
             <div className="p-4">
               <Field
-                label="Allowed tools"
-                hint="Runs use --permission-mode dontAsk: only these tools work, anything else is refused instead of prompting. The dump folder is added read-only by instruction; the agent works in its own workspace folder."
+                label={t('Allowed tools')}
+                hint={t(
+                  'Runs use --permission-mode dontAsk: only these tools work, anything else is refused instead of prompting. The dump folder is added read-only by instruction; the agent works in its own workspace folder.'
+                )}
               >
                 <input
                   className={cx(inputCls, 'font-mono')}
@@ -267,20 +311,22 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               <AgentPathField
                 kind="agy"
                 label="agy CLI"
-                hint="Analyses run it headless (agy --print, stream-json) with your existing login: run `agy` once in a terminal to sign in."
+                hint={t(
+                  'Analyses run it headless (agy --print, stream-json) with your existing login: run `agy` once in a terminal to sign in.'
+                )}
                 value={s.agyPath}
                 onSaved={(p) => setS((cur) => ({ ...cur, agyPath: p }))}
               />
             </div>
             <div className="grid grid-cols-2 gap-4 p-4">
               <Field
-                label="Default model"
+                label={t('Default model')}
                 hint={
                   agy.loading
-                    ? 'Loading models from agy…'
+                    ? t('Loading models from agy…')
                     : agy.error
-                      ? `Could not list models: ${agy.error}`
-                      : 'From `agy models`.'
+                      ? t('Could not list models: {error}', { error: agy.error })
+                      : t('From `agy models`.')
                 }
               >
                 <div className="flex gap-2">
@@ -300,14 +346,14 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                       })
                     }}
                   >
-                    <option value="">agy&apos;s configured model</option>
+                    <option value="">{t("agy's configured model")}</option>
                     <ModelOptions models={agyChoices} />
                     {agySelection.model && !agyChoices.some((m) => m.id === agySelection.model) && (
                       <option value={agySelection.model}>{agySelection.model}</option>
                     )}
                   </select>
                   <Button
-                    title="List the models again"
+                    title={t('List the models again')}
                     icon={<RefreshCw size={13} className={cx(agy.loading && 'animate-spin')} />}
                     onClick={() => {
                       setAgyModelsWanted(true)
@@ -317,8 +363,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 </div>
               </Field>
               <Field
-                label="Default effort"
-                hint={!agyEffortAdjustable ? 'Not adjustable for this model.' : undefined}
+                label={t('Default effort')}
+                hint={!agyEffortAdjustable ? t('Not adjustable for this model.') : undefined}
               >
                 <select
                   className={inputCls}
@@ -332,7 +378,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   {/* a model listed by level has no default one: agy refuses it without a level */}
                   {!agyLevelRequired && (
                     <option value="">
-                      {agyEffortAdjustable ? 'agy default' : 'Not adjustable'}
+                      {agyEffortAdjustable ? t('agy default') : t('Not adjustable')}
                     </option>
                   )}
                   {agyEfforts.map((x) => (
@@ -348,14 +394,14 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               <div className="space-y-3 p-4">
                 {(
                   [
-                    ['agyPlanner', 'planner', 'Plans the investigation.'],
-                    ['agyExecutor', 'executor', 'Carries out the plan.']
+                    ['agyPlanner', 'planner', tl('Plans the investigation.')],
+                    ['agyExecutor', 'executor', tl('Carries out the plan.')]
                   ] as const
                 ).map(([key, role, hint]) => (
                   <AgyRoleFields
                     key={key}
                     role={role}
-                    hint={hint}
+                    hint={t(hint)}
                     value={s[key]}
                     models={agy.models}
                     onChange={(name) => set(key, name)}
@@ -364,20 +410,21 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 ))}
                 <p className="text-[11.5px] leading-relaxed text-gray-500">
                   {agyOrchestrating
-                    ? 'The Orchestrator plans with one model and hands the plan to the other.'
-                    : 'Used when an analysis picks the Orchestrator in New analysis.'}{' '}
-                  With both on agy&apos;s choice, the pair saved in agy&apos;s own /model applies.
-                  agy quietly uses its own choice for a model it does not offer in that role (its
-                  /model shows which it offers); the same model and level for both runs it as a
-                  single agent.
+                    ? t('The Orchestrator plans with one model and hands the plan to the other.')
+                    : t('Used when an analysis picks the Orchestrator in New analysis.')}{' '}
+                  {t(
+                    "With both on agy's choice, the pair saved in agy's own /model applies. agy quietly uses its own choice for a model it does not offer in that role (its /model shows which it offers); the same model and level for both runs it as a single agent."
+                  )}
                 </p>
               </div>
             )}
             <div className="space-y-3 p-4">
               <div className="grid grid-cols-2 gap-4">
                 <Field
-                  label="Allow rules"
-                  hint="agy permission rules, one per line, e.g. command(*) or command(python). Headless runs cannot ask, so actions that need approval are refused."
+                  label={t('Allow rules')}
+                  hint={t(
+                    'agy permission rules, one per line, e.g. command(*) or command(python). Headless runs cannot ask, so actions that need approval are refused.'
+                  )}
                 >
                   <textarea
                     className={cx(inputCls, 'h-24 resize-y font-mono text-[12px]')}
@@ -386,8 +433,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   />
                 </Field>
                 <Field
-                  label="Deny rules"
-                  hint="Always refused. Writing into the dump folder is always denied as well."
+                  label={t('Deny rules')}
+                  hint={t('Always refused. Writing into the dump folder is always denied as well.')}
                 >
                   <textarea
                     className={cx(inputCls, 'h-24 resize-y font-mono text-[12px]')}
@@ -397,9 +444,9 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 </Field>
               </div>
               <p className="text-[11.5px] leading-relaxed text-gray-500">
-                Unlike Claude Code, agy also loads your global customizations (~/.gemini/config:
-                skills, rules, MCP servers) next to the skill copied into the workspace. agy reports
-                no cost.
+                {t(
+                  'Unlike Claude Code, agy also loads your global customizations (~/.gemini/config: skills, rules, MCP servers) next to the skill copied into the workspace. agy reports no cost.'
+                )}
               </p>
             </div>
           </SettingsCard>
@@ -409,20 +456,22 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
               <AgentPathField
                 kind="codex"
                 label="Codex CLI"
-                hint="Analyses run it headless (codex exec --json) with your existing login: run `codex login` once in a terminal to sign in."
+                hint={t(
+                  'Analyses run it headless (codex exec --json) with your existing login: run `codex login` once in a terminal to sign in.'
+                )}
                 value={s.codexPath}
                 onSaved={(p) => setS((cur) => ({ ...cur, codexPath: p }))}
               />
             </div>
             <div className="grid grid-cols-2 gap-4 p-4">
               <Field
-                label="Default model"
+                label={t('Default model')}
                 hint={
                   codex.loading
-                    ? 'Loading models from Codex…'
+                    ? t('Loading models from Codex…')
                     : codex.error
-                      ? `Could not list models: ${codex.error}`
-                      : 'The models your Codex sign-in offers.'
+                      ? t('Could not list models: {error}', { error: codex.error })
+                      : t('The models your Codex sign-in offers.')
                 }
               >
                 <select
@@ -438,7 +487,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                     })
                   }}
                 >
-                  <option value="">Codex&apos;s default model</option>
+                  <option value="">{t("Codex's default model")}</option>
                   {codex.models.map((m) => (
                     <option key={m.id} value={m.id} title={m.description}>
                       {m.label}
@@ -450,8 +499,8 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 </select>
               </Field>
               <Field
-                label="Default effort"
-                hint={!codexEffortAdjustable ? 'Not adjustable for this model.' : undefined}
+                label={t('Default effort')}
+                hint={!codexEffortAdjustable ? t('Not adjustable for this model.') : undefined}
               >
                 <select
                   className={inputCls}
@@ -460,7 +509,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   onChange={(e) => set('codexEffort', e.target.value)}
                 >
                   <option value="">
-                    {codexEffortAdjustable ? 'Codex default' : 'Not adjustable'}
+                    {codexEffortAdjustable ? t('Codex default') : t('Not adjustable')}
                   </option>
                   {codexEfforts.map((x) => (
                     <option key={x} value={x}>
@@ -472,86 +521,87 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
             </div>
             <div className="p-4">
               <p className="text-[11.5px] leading-relaxed text-gray-500">
-                Runs use Codex&apos;s workspace-write sandbox and never ask for approval: commands
-                can write only in the analysis&apos; workspace (and the temp folder), so the dump
-                stays as it is, and they have no network. The app&apos;s own tools are approved for
-                it. Your ~/.codex/config.toml is not loaded (its MCP servers, plugins and default
-                model), except the Windows sandbox it sets up. Codex reports no cost.
+                {t(
+                  "Runs use Codex's workspace-write sandbox and never ask for approval: commands can write only in the analysis' workspace (and the temp folder), so the dump stays as it is, and they have no network. The app's own tools are approved for it. Your ~/.codex/config.toml is not loaded (its MCP servers, plugins and default model), except the Windows sandbox it sets up. Codex reports no cost."
+                )}
               </p>
             </div>
           </SettingsCard>
 
           <SettingsCard
-            title="Log library"
-            description="Each location has its own library folder configured on the Locations page."
+            title={t('Log library')}
+            description={t(
+              'Each location has its own library folder configured on the Locations page.'
+            )}
             action={
               <Button
                 size="sm"
                 icon={<MapPin size={12} />}
                 onClick={() => go({ page: 'locations' })}
               >
-                Manage locations
+                {t('Manage locations')}
               </Button>
             }
           >
             <div className="flex items-center justify-between gap-4 p-4">
               <div className="min-w-0 flex-1">
                 <div className="text-[13px] font-medium text-gray-900">
-                  Copy dump folders into the location&apos;s library on import
+                  {t("Copy dump folders into the location's library on import")}
                 </div>
                 <div className="mt-0.5 text-[11.5px] text-gray-500">
-                  When off, folders added by drag &amp; drop or browse are indexed in place with no
-                  extra disk space.
+                  {t(
+                    'When off, folders added by drag & drop or browse are indexed in place with no extra disk space.'
+                  )}
                 </div>
               </div>
               <Toggle
                 checked={s.copyOnImport}
                 onChange={(v) => set('copyOnImport', v)}
-                ariaLabel="Copy dump folders into library on import"
+                ariaLabel={t('Copy dump folders into library on import')}
               />
             </div>
             <div className="space-y-3 p-4">
               <div className="flex items-center justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="text-[13px] font-medium text-gray-900">
-                    Move imported archives to a backup folder
+                    {t('Move imported archives to a backup folder')}
                   </div>
                   <div className="mt-0.5 text-[11.5px] text-gray-500">
-                    Once a .tar.gz / .7z / .zip archive is extracted into a library, it is moved out
-                    of Downloads (or wherever it was added from) into this folder. When off,
-                    archives stay where they are.
+                    {t(
+                      'Once a .tar.gz / .7z / .zip archive is extracted into a library, it is moved out of Downloads (or wherever it was added from) into this folder. When off, archives stay where they are.'
+                    )}
                   </div>
                 </div>
                 <Toggle
                   checked={s.backupArchives}
                   onChange={(v) => set('backupArchives', v)}
-                  ariaLabel="Move imported archives to a backup folder"
+                  ariaLabel={t('Move imported archives to a backup folder')}
                 />
               </div>
               {s.backupArchives && (
                 <div className="flex gap-2">
                   <input
                     className={cx(inputCls, 'font-mono text-[12px]')}
-                    placeholder="archive-backups in the app data directory"
+                    placeholder={t('archive-backups in the app data directory')}
                     value={s.archiveBackupDir}
                     onChange={(e) => set('archiveBackupDir', e.target.value)}
-                    aria-label="Backup folder for imported archives"
+                    aria-label={t('Backup folder for imported archives')}
                   />
                   <Button
                     onClick={async () => {
                       const p = await api.pickFolder(
-                        'Choose the backup folder for imported archives'
+                        t('Choose the backup folder for imported archives')
                       )
                       if (p) set('archiveBackupDir', p)
                     }}
                   >
-                    Browse
+                    {t('Browse')}
                   </Button>
                   {s.archiveBackupDir.trim() && (
                     <Button
                       variant="ghost"
                       icon={<FolderOpen size={14} />}
-                      title="Open the backup folder"
+                      title={t('Open the backup folder')}
                       onClick={() => api.openPath(s.archiveBackupDir.trim())}
                     />
                   )}
@@ -561,40 +611,46 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
           </SettingsCard>
 
           <SettingsCard
-            title="VOS (Vehicle Operation Suit)"
-            description="VOS servers, credentials and trusted certificates are configured per location. These options apply to all locations."
+            title={t('VOS (Vehicle Operation Suit)')}
+            description={t(
+              'VOS servers, credentials and trusted certificates are configured per location. These options apply to all locations.'
+            )}
             action={
               <Button
                 size="sm"
                 icon={<MapPin size={12} />}
                 onClick={() => go({ page: 'locations' })}
               >
-                Manage locations
+                {t('Manage locations')}
               </Button>
             }
           >
             <div className="flex items-center justify-between gap-4 p-4">
               <div className="min-w-0 flex-1">
                 <div className="text-[13px] font-medium text-gray-900">
-                  Fetch VOS errors automatically
+                  {t('Fetch VOS errors automatically')}
                 </div>
                 <div className="mt-0.5 text-[11.5px] text-gray-500">
-                  For new dumps (collected in the last 30 days), and when you open a dump whose
-                  errors were never fetched. Off: use Fetch in the dump panel.
+                  {t(
+                    'For new dumps (collected in the last 30 days), and when you open a dump whose errors were never fetched. Off: use Fetch in the dump panel.'
+                  )}
                 </div>
               </div>
               <Toggle
                 checked={s.vosAutoFetch}
                 onChange={(v) => set('vosAutoFetch', v)}
-                ariaLabel="Fetch VOS errors automatically"
+                ariaLabel={t('Fetch VOS errors automatically')}
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-4 p-4">
               <div className="min-w-0 flex-1">
-                <div className="text-[13px] font-medium text-gray-900">Hours before collection</div>
+                <div className="text-[13px] font-medium text-gray-900">
+                  {t('Hours before collection')}
+                </div>
                 <div className="mt-0.5 text-[11.5px] text-gray-500">
-                  Errors active from this long before the dump was collected until 10 minutes after
-                  count as around the collection: they are listed first and given to the agent.
+                  {t(
+                    'Errors active from this long before the dump was collected until 10 minutes after count as around the collection: they are listed first and given to the agent.'
+                  )}
                 </div>
               </div>
               <select
@@ -606,17 +662,18 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                   .sort((a, b) => a - b)
                   .map((h) => (
                     <option key={h} value={h}>
-                      {h < 1 ? `${h * 60} minutes` : `${h} hour${h === 1 ? '' : 's'}`}
+                      {h < 1 ? t('{n} minutes', { n: h * 60 }) : tp(h, '{n} hour', '{n} hours')}
                     </option>
                   ))}
               </select>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-4 p-4">
               <div className="min-w-0 flex-1">
-                <div className="text-[13px] font-medium text-gray-900">Auto refresh</div>
+                <div className="text-[13px] font-medium text-gray-900">{t('Auto refresh')}</div>
                 <div className="mt-0.5 text-[11.5px] text-gray-500">
-                  How often the VOS errors page reloads its robot list and errors. Live windows
-                  advance with time; scrolled lists pause until you scroll back to the top.
+                  {t(
+                    'How often the VOS errors page reloads its robot list and errors. Live windows advance with time; scrolled lists pause until you scroll back to the top.'
+                  )}
                 </div>
               </div>
               <select
@@ -639,19 +696,20 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
 
           <UpdatesCard />
 
-          <SettingsCard title="Advanced">
+          <SettingsCard title={t('Advanced')}>
             <div className="flex items-center justify-between gap-4 p-4">
               <div className="min-w-0 flex-1">
-                <div className="text-[13px] font-medium text-gray-900">Developer tools</div>
+                <div className="text-[13px] font-medium text-gray-900">{t('Developer tools')}</div>
                 <div className="mt-0.5 text-[11.5px] text-gray-500">
-                  Lets F12 or Ctrl+Shift+I open Chromium&apos;s Developer Tools, for debugging the
-                  app. Turning it off closes them if they are open.
+                  {t(
+                    "Lets F12 or Ctrl+Shift+I open Chromium's Developer Tools, for debugging the app. Turning it off closes them if they are open."
+                  )}
                 </div>
               </div>
               <Toggle
                 checked={s.devTools}
                 onChange={(v) => set('devTools', v)}
-                ariaLabel="Enable developer tools"
+                ariaLabel={t('Enable developer tools')}
               />
             </div>
           </SettingsCard>
@@ -666,28 +724,34 @@ function UpdatesCard(): React.JSX.Element | null {
   const u = useUpdateStatus()
   if (!u) return null
   const checked = u.checkedAt
-    ? ` · checked ${new Date(u.checkedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`
+    ? ` · ${t('checked {date}', { date: new Date(u.checkedAt).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' }) })}`
     : ''
   const line = ((): string => {
     switch (u.state) {
       case 'off':
-        return u.detail ?? 'This copy does not update itself.'
+        return u.detail ?? t('This copy does not update itself.')
       case 'idle':
-        return 'Not checked yet.'
+        return t('Not checked yet.')
       case 'checking':
-        return 'Checking for updates…'
+        return t('Checking for updates…')
       case 'current':
-        return `Up to date${checked}`
+        return `${t('Up to date')}${checked}`
       case 'downloading':
-        return `Downloading ${u.newVersion}… ${u.percent ?? 0}%`
+        return t('Downloading {version}… {percent}%', {
+          version: u.newVersion ?? '',
+          percent: u.percent ?? 0
+        })
       case 'ready':
-        return `${u.newVersion} is downloaded: it installs when you close the app, or now with Restart to update.`
+        return t(
+          '{version} is downloaded: it installs when you close the app, or now with Restart to update.',
+          { version: u.newVersion ?? '' }
+        )
       case 'error':
-        return `Could not update: ${u.detail}${checked}`
+        return `${t('Could not update: {detail}', { detail: u.detail ?? '' })}${checked}`
     }
   })()
   return (
-    <SettingsCard title="Updates">
+    <SettingsCard title={t('Updates')}>
       <div className="flex items-center justify-between gap-4 p-4">
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-medium text-gray-900">FloorDesk {u.version}</div>
@@ -707,7 +771,7 @@ function UpdatesCard(): React.JSX.Element | null {
             icon={<Download size={13} />}
             onClick={() => void api.installUpdate()}
           >
-            Restart to update
+            {t('Restart to update')}
           </Button>
         ) : (
           u.state !== 'off' && (
@@ -717,7 +781,7 @@ function UpdatesCard(): React.JSX.Element | null {
               disabled={u.state === 'checking' || u.state === 'downloading'}
               onClick={() => void api.checkForUpdates()}
             >
-              Check now
+              {t('Check now')}
             </Button>
           )
         )}
@@ -728,9 +792,11 @@ function UpdatesCard(): React.JSX.Element | null {
 
 /** "Off", "Every 30 seconds", "Every minute", "Every 5 minutes"… */
 function refreshLabel(seconds: number): string {
-  if (!(seconds > 0)) return 'Off'
-  if (seconds === 60) return 'Every minute'
-  return seconds % 60 ? `Every ${seconds} seconds` : `Every ${seconds / 60} minutes`
+  if (!(seconds > 0)) return t('Off')
+  if (seconds === 60) return t('Every minute')
+  return seconds % 60
+    ? t('Every {n} seconds', { n: seconds })
+    : t('Every {n} minutes', { n: seconds / 60 })
 }
 
 /** The setting that holds each agent's path. */
@@ -748,11 +814,16 @@ const pathPatch = (kind: AgentKind, path: string): Partial<Settings> => ({
 /** What to say about the path: set here, found, being looked for, or nowhere. */
 function pathHelp(kind: AgentKind, set: boolean, found: string | null | undefined): string {
   const name = AGENT_LABELS[kind]
-  if (set) return `Set here. Save it empty to go back to finding ${name} on this computer.`
-  if (found) return `Found on this computer. Edit it only to use another copy of ${name}.`
+  if (set)
+    return t('Set here. Save it empty to go back to finding {name} on this computer.', { name })
+  if (found)
+    return t('Found on this computer. Edit it only to use another copy of {name}.', { name })
   if (found === null)
-    return `${name} was not found where it installs itself, nor on PATH. Edit it to say where it is.`
-  return `Looking for ${name} on this computer…`
+    return t(
+      '{name} was not found where it installs itself, nor on PATH. Edit it to say where it is.',
+      { name }
+    )
+  return t('Looking for {name} on this computer…', { name })
 }
 
 /**
@@ -832,7 +903,7 @@ function AgentPathField({
       onSaved(saved[PATH_SETTING[kind]])
       stopEditing()
     } catch (e) {
-      setNote(`Not saved: ${ipcError(e)}`)
+      setNote(t('Not saved: {error}', { error: ipcError(e) }))
     }
   }
   const edit = (): void => {
@@ -849,8 +920,11 @@ function AgentPathField({
     setNote(null)
     const path = await api.agentDetect(kind)
     setFound(path)
-    if (!path) setNote(`Not found where ${AGENT_LABELS[kind]} installs itself, nor on PATH.`)
-    else if (editing !== null) setEditing(path)
+    if (!path) {
+      setNote(
+        t('Not found where {name} installs itself, nor on PATH.', { name: AGENT_LABELS[kind] })
+      )
+    } else if (editing !== null) setEditing(path)
     // saved empty, so it goes on being found; the save checks it again
     else if (value) void store('')
     else check()
@@ -893,10 +967,10 @@ function AgentPathField({
             readOnly={editing === null}
             placeholder={
               editing !== null
-                ? 'Empty: found automatically'
+                ? t('Empty: found automatically')
                 : found === undefined
-                  ? 'Looking…'
-                  : 'Not found'
+                  ? t('Looking…')
+                  : t('Not found')
             }
             onChange={(e) => setEditing(e.target.value)}
             onKeyDown={(e) => {
@@ -907,25 +981,29 @@ function AgentPathField({
           />
           <Button
             icon={<Search size={13} />}
-            title={`Look again where ${AGENT_LABELS[kind]} installs itself, and on PATH`}
+            title={t('Look again where {name} installs itself, and on PATH', {
+              name: AGENT_LABELS[kind]
+            })}
             onClick={() => void detect()}
           >
-            Detect
+            {t('Detect')}
           </Button>
           <Button
-            title={editing === null ? 'Check it again' : 'Check the path typed, before saving it'}
+            title={
+              editing === null ? t('Check it again') : t('Check the path typed, before saving it')
+            }
             disabled={editing === null ? checking : testing}
             onClick={() => void test()}
           >
-            {testing ? 'Testing…' : 'Test'}
+            {testing ? t('Testing…') : t('Test')}
           </Button>
           {editing === null ? (
             <Button icon={<Pencil size={13} />} onClick={edit}>
-              Edit
+              {t('Edit')}
             </Button>
           ) : (
             <Button variant="primary" icon={<Save size={13} />} onClick={save}>
-              Save
+              {t('Save')}
             </Button>
           )}
         </div>

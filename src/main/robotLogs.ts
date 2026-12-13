@@ -14,6 +14,7 @@ import { importArchive, runJob, setJobProgress, setJobStep } from "./library";
 import { getSettings, resolveLocation } from "./settings";
 import { broadcast, errMsg, formatBytes, mainEvents } from "./util";
 import * as vos from "./vos";
+import { t, tl } from '../shared/i18n'
 
 /** Runs once the logs are a dump, before its analysis starts; `step` says what it is doing. */
 type OnDump = (dumpId: string, step: (detail: string) => void) => Promise<void>
@@ -26,8 +27,8 @@ export interface RobotLogHooks {
 }
 
 const STAGE_TEXT: Record<RobotLogStage, string> = {
-  extracting: 'Extracting into the log library…',
-  analyzing: 'Starting the analysis…'
+  extracting: tl('Extracting into the log library…'),
+  analyzing: tl('Starting the analysis…')
 }
 
 /**
@@ -51,19 +52,25 @@ export async function downloadRobotLogs(
   const settings = await getSettings()
   const loc = resolveLocation(settings, req.locationId)
   const out: { result?: VosRobotLogResult; failure?: unknown } = {}
-  const label = `Robot logs · ${req.label} · ${req.at} ±${req.minutes} min`
+  const label = t('Robot logs · {robot} · {at} ±{n} min', {
+    robot: req.label,
+    at: req.at,
+    n: req.minutes
+  })
   await runJob('vos', label, async (job) => {
     onJob?.(job.id)
     const onDownload = (key: unknown, got: unknown, total: unknown): void => {
       if (key !== req.key) return
       const g = Number(got) || 0
-      const t = Number(total) || 0
-      const text = t ? `${formatBytes(g)} of ${formatBytes(t)}` : formatBytes(g)
-      setJobProgress(job, t ? g / t : undefined, text)
+      const all = Number(total) || 0
+      const text = all
+        ? t('{got} of {total}', { got: formatBytes(g), total: formatBytes(all) })
+        : formatBytes(g)
+      setJobProgress(job, all ? g / all : undefined, text)
     }
     mainEvents.on('vos:download', onDownload)
     try {
-      setJobStep(job, 'VOS is collecting the logs from the robot…')
+      setJobStep(job, t('VOS is collecting the logs from the robot…'))
       const saved = await vos.downloadRobotLogs({ ...req, locationId: loc.id })
       job.outputPath = saved.file
       out.result = req.analyze ? await analyze(req, req.analyze, loc.id, saved, job, onDump) : saved
@@ -75,7 +82,7 @@ export async function downloadRobotLogs(
     }
   })
   if (out.result) return out.result
-  throw out.failure ?? new Error('The download did not finish')
+  throw out.failure ?? new Error(t('The download did not finish'))
 }
 
 /** The steps after the download: extract it, fetch the robot's VOS errors, start the analysis. */
@@ -88,7 +95,7 @@ async function analyze(
   onDump?: OnDump
 ): Promise<VosRobotLogResult> {
   const stage = (s: RobotLogStage): void => {
-    setJobStep(job, STAGE_TEXT[s])
+    setJobStep(job, t(STAGE_TEXT[s]))
     broadcast('vos:robotLogs', req.key, s)
   }
   // the file is moved to the backup folder once extracted, when Settings say to
@@ -100,7 +107,9 @@ async function analyze(
     const [dump] = imported.dumps
     if (!dump) {
       throw new Error(
-        'The download holds no log dump the library recognizes (no params-v9.json or module folders)'
+        t(
+          'The download holds no log dump the library recognizes (no params-v9.json or module folders)'
+        )
       )
     }
     // its own problems are its to tell: the analysis starts anyway
@@ -123,7 +132,7 @@ async function analyze(
   } catch (e) {
     const analyzeError = errMsg(e)
     // the download worked, so the job is done; it says what did not
-    job.error = `No analysis: ${analyzeError}`
+    job.error = t('No analysis: {error}', { error: analyzeError })
     return { ...saved, file, analyzeError }
   }
 }

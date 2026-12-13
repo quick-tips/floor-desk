@@ -4,6 +4,7 @@ import type { UpdateStatus } from "../shared/types";
 import { runningCount } from "./agent";
 import { getJobs } from "./library";
 import { broadcast, nowIso } from "./util";
+import { t } from '../shared/i18n'
 
 /**
  * The installed app updates itself from this private repository's GitHub releases, which
@@ -15,6 +16,8 @@ const REPO = 'floor-desk'
 const CHECK_EVERY_MS = 4 * 60 * 60 * 1000
 
 let status: UpdateStatus = { version: app.getVersion(), state: 'idle' }
+/** Why the last check failed, explained in the interface language when the status is asked for. */
+let failure: Error | null = null
 /** The version the restart dialog was shown for: once each. */
 let offered: string | null = null
 
@@ -23,9 +26,13 @@ function set(state: UpdateStatus['state'], extra: Partial<UpdateStatus> = {}): v
   broadcast('update:changed')
 }
 
+const updateToken = (): string | undefined => import.meta.env.MAIN_VITE_UPDATE_TOKEN?.trim()
+
 function whyOff(token: string | undefined): string | null {
-  if (!app.isPackaged) return 'Development build: only the installed app updates itself.'
-  if (!token) return 'This copy was built without an update token, so it cannot check for updates.'
+  if (!app.isPackaged) return t('Development build: only the installed app updates itself.')
+  if (!token) {
+    return t('This copy was built without an update token, so it cannot check for updates.')
+  }
   return null
 }
 
@@ -33,18 +40,23 @@ function whyOff(token: string | undefined): string | null {
 function explain(e: Error): string {
   const m = e.message ?? String(e)
   if (/\b401\b|Bad credentials/i.test(m)) {
-    return 'GitHub refused the update token (expired or revoked): install the next version by hand once.'
+    return t(
+      'GitHub refused the update token (expired or revoked): install the next version by hand once.'
+    )
   }
   if (/ERR_UPDATER_LATEST_VERSION_NOT_FOUND|\b404\b/.test(m)) {
-    return 'No release found on GitHub, or the update token cannot read the repository.'
+    return t('No release found on GitHub, or the update token cannot read the repository.')
   }
   if (/ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|ECONNREFUSED|net::ERR_/i.test(m)) {
-    return 'GitHub could not be reached.'
+    return t('GitHub could not be reached.')
   }
   return m.split('\n')[0].slice(0, 300)
 }
 
+/** The status, its explanation in the interface language of the moment. */
 export function getUpdateStatus(): UpdateStatus {
+  if (status.state === 'off') return { ...status, detail: whyOff(updateToken()) ?? undefined }
+  if (status.state === 'error' && failure) return { ...status, detail: explain(failure) }
   return status
 }
 
@@ -73,21 +85,27 @@ async function offerRestart(version: string): Promise<void> {
   const stops: string[] = []
   if (analyses) {
     stops.push(
-      `${analyses === 1 ? 'A running analysis stops' : `${analyses} running analyses stop`}: Continue resumes ${analyses === 1 ? 'it' : 'them'} afterwards.`
+      analyses === 1
+        ? t('A running analysis stops: Continue resumes it afterwards.')
+        : t('{n} running analyses stop: Continue resumes them afterwards.', { n: analyses })
     )
   }
   if (jobs) {
-    stops.push(`${jobs === 1 ? 'A running job stops' : `${jobs} running jobs stop`} (Jobs list).`)
+    stops.push(
+      jobs === 1
+        ? t('A running job stops (Jobs list).')
+        : t('{n} running jobs stop (Jobs list).', { n: jobs })
+    )
   }
   const opts = {
     type: 'info' as const,
-    buttons: ['Restart now', 'Later'],
+    buttons: [t('Restart now'), t('Later')],
     defaultId: stops.length ? 1 : 0,
     cancelId: 1,
-    message: `FloorDesk ${version} is ready to install`,
+    message: t('FloorDesk {version} is ready to install', { version }),
     detail: [
-      ...stops.map((s) => `Restarting now: ${s}`),
-      'Later installs it when you close the app.'
+      ...stops.map((s) => t('Restarting now: {what}', { what: s })),
+      t('Later installs it when you close the app.')
     ].join('\n\n')
   }
   const w = BrowserWindow.getAllWindows()[0]
@@ -96,7 +114,7 @@ async function offerRestart(version: string): Promise<void> {
 }
 
 export function initUpdater(): void {
-  const token = import.meta.env.MAIN_VITE_UPDATE_TOKEN?.trim()
+  const token = updateToken()
   const off = whyOff(token)
   if (off) {
     status = { version: status.version, state: 'off', detail: off }
@@ -123,7 +141,10 @@ export function initUpdater(): void {
     set('ready', { newVersion: info.version })
     void offerRestart(info.version)
   })
-  autoUpdater.on('error', (e) => set('error', { detail: explain(e), checkedAt: nowIso() }))
+  autoUpdater.on('error', (e) => {
+    failure = e
+    set('error', { detail: explain(e), checkedAt: nowIso() })
+  })
 
   void checkForUpdates()
   setInterval(() => void checkForUpdates(), CHECK_EVERY_MS)

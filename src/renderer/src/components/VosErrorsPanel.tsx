@@ -27,6 +27,7 @@ import { cx, inputCls } from '../lib/cls'
 import { api, locationById, useSettings } from '../lib/hooks'
 import { ipcError, timeAgo } from '../lib/format'
 import { useNav } from '../lib/nav'
+import { t } from '../lib/i18n'
 
 const MAX_SHOWN = 300
 
@@ -140,7 +141,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
   const heading = (
     <div className="mb-2 flex items-center gap-2">
       <h3 className="flex-1 text-[11.5px] font-semibold text-gray-500">
-        VOS errors{data?.robot && ` (${inWindow.length})`}
+        {data?.robot ? t('VOS errors ({n})', { n: inWindow.length }) : t('VOS errors')}
       </h3>
       {configured && (
         <Button
@@ -151,7 +152,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
           icon={<RefreshCw size={11} className={busy ? 'animate-spin' : ''} />}
           onClick={() => fetchNow()}
         >
-          {data ? 'Refresh' : 'Fetch'}
+          {data ? t('Refresh') : t('Fetch')}
         </Button>
       )}
     </div>
@@ -164,8 +165,10 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
       <section className="mac-card p-3.5">
         {heading}
         <p className="text-[12px] leading-relaxed text-gray-500">
-          Connect VOS (Vehicle Operation Suit) for {loc?.name ?? 'this location'} to see this
-          robot&apos;s Error History here and give it to the agent.
+          {t(
+            "Connect VOS (Vehicle Operation Suit) for {location} to see this robot's Error History here and give it to the agent.",
+            { location: loc?.name ?? t('this location') }
+          )}
         </p>
         <Button
           size="sm"
@@ -173,7 +176,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
           icon={<SettingsIcon size={12} />}
           onClick={() => go({ page: 'locations', locationId: dump.locationId })}
         >
-          Set up VOS
+          {t('Set up VOS')}
         </Button>
       </section>
     )
@@ -190,10 +193,11 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
         <p className="flex items-center gap-1.5 text-[12px] text-gray-500">
           {busy ? (
             <>
-              <Loader2 size={12} className="animate-spin text-brand-500" /> Fetching from VOS…
+              <Loader2 size={12} className="animate-spin text-brand-500" />{' '}
+              {t('Fetching from VOS…')}
             </>
           ) : (
-            'Not fetched yet.'
+            t('Not fetched yet.')
           )}
         </p>
       )}
@@ -205,7 +209,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
           </span>
           {data.robot.code && <span className="font-mono">{data.robot.code}</span>}
           {data.robot.ip && <span className="font-mono">{data.robot.ip}</span>}
-          {data.vinOverride && <span className="text-amber-700">set by hand</span>}
+          {data.vinOverride && <span className="text-amber-700">{t('set by hand')}</span>}
           <button
             className="font-medium text-brand-600 hover:underline"
             onClick={() => {
@@ -213,12 +217,14 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
               setEditVin(!editVin)
             }}
           >
-            {editVin ? 'cancel' : 'change'}
+            {editVin ? t('cancel') : t('change')}
           </button>
           <span className="flex-1" />
           <button
             className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline"
-            title="This robot's Error History on a timeline, marked at this dump's collection time"
+            title={t(
+              "This robot's Error History on a timeline, marked at this dump's collection time"
+            )}
             onClick={async () => {
               if (settings.activeLocationId !== dump.locationId) {
                 await api.setActiveLocation(dump.locationId)
@@ -230,7 +236,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
               })
             }}
           >
-            <History size={11} /> Timeline
+            <History size={11} /> {t('Timeline')}
           </button>
         </div>
       )}
@@ -241,14 +247,14 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
           <div className="min-w-0 flex-1">
             <div className="selectable">{data.error}</div>
             {data.faults.length > 0 && (
-              <div className="mt-0.5 text-red-600">Showing the errors fetched before.</div>
+              <div className="mt-0.5 text-red-600">{t('Showing the errors fetched before.')}</div>
             )}
-            {/Settings|Locations/.test(data.error) && (
+            {/Settings|Locations|设置|站点/.test(data.error) && (
               <button
                 className="mt-1 font-medium text-brand-600 hover:underline"
                 onClick={() => go({ page: 'locations', locationId: dump.locationId })}
               >
-                Open Locations
+                {t('Open Locations')}
               </button>
             )}
           </div>
@@ -265,16 +271,16 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
         >
           <input
             className={cx(inputCls, 'h-7 py-0.5 font-mono text-[12px]')}
-            placeholder="Robot VIN as shown in VOS"
+            placeholder={t('Robot VIN as shown in VOS')}
             value={vin}
             onChange={(e) => setVin(e.target.value)}
           />
           <Button size="sm" type="submit" disabled={busy || !vin.trim()}>
-            Use VIN
+            {t('Use VIN')}
           </Button>
           {data?.vinOverride && (
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => fetchNow('')}>
-              Match by IP
+              {t('Match by IP')}
             </Button>
           )}
         </form>
@@ -292,12 +298,12 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
                   {
                     value: 'window',
                     label: `−${hours} h … +${VOS_AFTER_MINUTES} min · ${inWindow.length}`,
-                    title: 'Errors active between these times around the collection'
+                    title: t('Errors active between these times around the collection')
                   },
                   {
                     value: 'all',
                     label: `±${VOS_MARGIN_HOURS} h · ${all.length}`,
-                    title: 'Everything fetched around the collection'
+                    title: t('Everything fetched around the collection')
                   }
                 ]}
               />
@@ -307,8 +313,16 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
           {shown.length === 0 ? (
             <p className="text-[12px] leading-relaxed text-gray-500">
               {all.length === 0
-                ? `VOS recorded no errors for this robot${collected !== null ? ` from ${msToWall(collected - (hours + VOS_MARGIN_HOURS) * 3600e3)} to ${msToWall(collected + VOS_MARGIN_HOURS * 3600e3)}` : ''}.`
-                : `No errors from ${hours} h before the collection to ${VOS_AFTER_MINUTES} min after, but ${all.length} within ±${VOS_MARGIN_HOURS} h.`}
+                ? collected !== null
+                  ? t('VOS recorded no errors for this robot from {from} to {to}.', {
+                      from: msToWall(collected - (hours + VOS_MARGIN_HOURS) * 3600e3),
+                      to: msToWall(collected + VOS_MARGIN_HOURS * 3600e3)
+                    })
+                  : t('VOS recorded no errors for this robot.')
+                : t(
+                    'No errors from {hours} h before the collection to {after} min after, but {n} within ±{margin} h.',
+                    { hours, after: VOS_AFTER_MINUTES, n: all.length, margin: VOS_MARGIN_HOURS }
+                  )}
             </p>
           ) : (
             <div className="max-h-80 overflow-y-auto rounded-[8px] border border-black/[0.08] bg-canvas/50">
@@ -331,13 +345,14 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
 
           {total > shown.length && (
             <p className="mt-1.5 text-[11px] text-gray-500 tabular-nums">
-              Showing the newest {shown.length} of {total}.
+              {t('Showing the newest {shown} of {total}.', { shown: shown.length, total })}
             </p>
           )}
           {data.truncated && (
             <p className="mt-1.5 text-[11px] text-amber-700">
-              VOS has more newer errors than the app pages through; the oldest part of the range may
-              be missing.
+              {t(
+                'VOS has more newer errors than the app pages through; the oldest part of the range may be missing.'
+              )}
             </p>
           )}
 
@@ -350,20 +365,21 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
                   icon={<Play size={11} />}
                   onClick={analyzePicked}
                 >
-                  Analyze {pickedFaults.length} selected
+                  {t('Analyze {n} selected', { n: pickedFaults.length })}
                 </Button>
                 <button
                   className="text-[11.5px] font-medium text-gray-500 hover:text-gray-800"
                   onClick={() => setPicked(new Set())}
                 >
-                  Clear
+                  {t('Clear')}
                 </button>
               </>
             ) : (
               shown.length > 0 && (
                 <span className="text-[11px] leading-snug text-gray-500">
-                  Select errors to start an analysis about them. Errors close to the collection are
-                  given to every analysis of this dump.
+                  {t(
+                    'Select errors to start an analysis about them. Errors close to the collection are given to every analysis of this dump.'
+                  )}
                 </span>
               )
             )}
@@ -373,15 +389,15 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
 
       {data && (
         <div className="mt-2 flex items-center gap-2 border-t border-black/[0.06] pt-2 text-[11px] text-gray-400 tabular-nums">
-          <span>Fetched {timeAgo(data.fetchedAt)}</span>
-          {data.total !== undefined && <span>· {data.total} in VOS overall</span>}
+          <span>{t('Fetched {when}', { when: timeAgo(data.fetchedAt) })}</span>
+          {data.total !== undefined && <span>· {t('{n} in VOS overall', { n: data.total })}</span>}
           {data.robot && !data.error && (
             <button
               className="ml-auto inline-flex items-center gap-1 text-gray-500 hover:text-gray-800"
-              title="Open the first page of VOS's answer, to check what the app read"
+              title={t("Open the first page of VOS's answer, to check what the app read")}
               onClick={() => api.openVosRaw(dump.id)}
             >
-              <FileJson size={11} /> raw
+              <FileJson size={11} /> {t('raw')}
             </button>
           )}
         </div>
@@ -401,7 +417,11 @@ function CollectedMarker({
   offsetMin?: number
 }): React.JSX.Element {
   const title = robotTime
-    ? `Robot clock: ${robotTime}${offsetMin === undefined ? ' (UTC offset not found in the dump; read as this computer’s time)' : ` (${utcOffsetLabel(offsetMin)})`}`
+    ? offsetMin === undefined
+      ? t('Robot clock: {time} (UTC offset not found in the dump; read as this computer’s time)', {
+          time: robotTime
+        })
+      : t('Robot clock: {time} ({offset})', { time: robotTime, offset: utcOffsetLabel(offsetMin) })
     : undefined
   return (
     <div
@@ -409,7 +429,7 @@ function CollectedMarker({
       title={title}
     >
       <span className="h-px flex-1 bg-brand-500/25" />
-      dump collected {time}
+      {t('dump collected {time}', { time })}
       <span className="h-px flex-1 bg-brand-500/25" />
     </div>
   )
@@ -430,7 +450,7 @@ function FaultRow({
   picked: boolean
   onToggle: () => void
 }): React.JSX.Element {
-  const state = faultStateLabel(f.state)
+  const state = faultStateLabel(f.state, t)
   return (
     <label
       className={cx(
@@ -440,7 +460,7 @@ function FaultRow({
       title={[
         `${f.startTime ?? '?'}${f.endTime ? ` → ${f.endTime}` : ''}`,
         f.desc,
-        f.x && f.y ? `position ${f.x}, ${f.y}` : ''
+        f.x && f.y ? t('position {x}, {y}', { x: f.x, y: f.y }) : ''
       ]
         .filter(Boolean)
         .join('\n')}

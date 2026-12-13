@@ -41,6 +41,7 @@ import { downloadFromWindow } from './phone/jobs'
 import * as timeZoneCheck from './timeZoneCheck'
 import * as updater from './updater'
 import { errMsg } from './util'
+import { t } from '../shared/i18n'
 
 function win(): BrowserWindow | undefined {
   return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -80,17 +81,17 @@ export function registerIpc(): void {
   })
   h('dialog:folder', async (_e, title?: string) => {
     const w = win()
-    const opts = { title: title ?? 'Choose a folder', properties: ['openDirectory' as const] }
+    const opts = { title: title ?? t('Choose a folder'), properties: ['openDirectory' as const] }
     const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
     return r.canceled ? null : r.filePaths[0]
   })
   h('dialog:archives', async () => {
     const w = win()
     const opts = {
-      title: 'Choose log archives',
+      title: t('Choose log archives'),
       properties: ['openFile' as const, 'multiSelections' as const],
       filters: [
-        { name: 'Log archives', extensions: ['gz', 'tgz', '7z', 'zip', 'tar', 'xz', 'bz2'] }
+        { name: t('Log archives'), extensions: ['gz', 'tgz', '7z', 'zip', 'tar', 'xz', 'bz2'] }
       ]
     }
     const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
@@ -100,7 +101,7 @@ export function registerIpc(): void {
     const w = win()
     const opts = {
       type: 'question' as const,
-      buttons: [okLabel ?? 'OK', 'Cancel'],
+      buttons: [okLabel ?? t('OK'), t('Cancel')],
       defaultId: 0,
       cancelId: 1,
       message,
@@ -154,9 +155,9 @@ export function registerIpc(): void {
     if (!dump) return null
     const w = win()
     const opts = {
-      title: `Export ${dump.name} as 7z`,
+      title: t('Export {name} as 7z', { name: dump.name }),
       defaultPath: join(app.getPath('downloads'), dumpExport.archiveName(dump)),
-      filters: [{ name: '7z archive', extensions: ['7z'] }]
+      filters: [{ name: t('7z archive'), extensions: ['7z'] }]
     }
     const r = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts)
     if (r.canceled || !r.filePath) return null
@@ -170,10 +171,10 @@ export function registerIpc(): void {
     if (!files) {
       const w = win()
       const opts = {
-        title: 'Add photos and videos to this log dump',
+        title: t('Add photos and videos to this log dump'),
         properties: ['openFile' as const, 'multiSelections' as const],
         filters: [
-          { name: 'Photos and videos', extensions: [...PHOTO_EXTENSIONS, ...VIDEO_EXTENSIONS] }
+          { name: t('Photos and videos'), extensions: [...PHOTO_EXTENSIONS, ...VIDEO_EXTENSIONS] }
         ]
       }
       const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
@@ -246,7 +247,7 @@ export function registerIpc(): void {
   h('skill:export', async () => {
     const w = win()
     const opts = {
-      title: `Export "${SKILL_ID}" into folder`,
+      title: t('Export "{id}" into folder', { id: SKILL_ID }),
       properties: ['openDirectory' as const, 'createDirectory' as const]
     }
     const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
@@ -284,7 +285,7 @@ export function registerIpc(): void {
     if (!report || !meta) return null
     const w = win()
     const opts = {
-      title: 'Save report',
+      title: t('Save report'),
       defaultPath: `${meta.dumpName} - ${meta.title}${lang ? ` (${lang})` : ''}.md`.replace(
         /[<>:"/\\|?*]/g,
         '_'
@@ -304,7 +305,7 @@ export function registerIpc(): void {
     if (!meta || !text) return null
     const w = win()
     const opts = {
-      title: 'Save skill suggestions',
+      title: t('Save skill suggestions'),
       defaultPath: `${meta.dumpName} - ${meta.title} - skill suggestions.md`.replace(
         /[<>:"/\\|?*]/g,
         '_'

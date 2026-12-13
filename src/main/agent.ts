@@ -64,6 +64,7 @@ import {
 import { clockCheck, hoursText, siteClocks, siteClockText } from '../shared/timezone'
 import { getDumpErrors } from './vos'
 import { broadcast, exists, nowIso, paths, readJson, shortId, writeJson } from './util'
+import { t } from '../shared/i18n'
 
 const running = new Map<string, { proc: ChildProcessWithoutNullStreams; stopped: boolean }>()
 const metas = new Map<string, AnalysisMeta>()
@@ -482,7 +483,7 @@ function newAnalysisId(): string {
 export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisMeta> {
   await loadAll()
   const dump = await getDump(input.dumpId)
-  if (!dump) throw new Error('Log dump not found - rescan the library')
+  if (!dump) throw new Error(t('Log dump not found - rescan the library'))
   const types = await getRobotTypes()
   const typeId = effectiveTypeId(dump)
   const type = types.find((t) => t.id === typeId)
@@ -537,8 +538,8 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
 export async function sendFollowUp(id: string, text: string): Promise<void> {
   await loadAll()
   const meta = metas.get(id)
-  if (!meta) throw new Error('Analysis not found')
-  if (running.has(id)) throw new Error('The agent is still working on the previous message')
+  if (!meta) throw new Error(t('Analysis not found'))
+  if (running.has(id)) throw new Error(t('The agent is still working on the previous message'))
   await runTurn(meta, text)
 }
 
@@ -557,11 +558,11 @@ export async function continueAnalysis(
 ): Promise<void> {
   await loadAll()
   const meta = metas.get(id)
-  if (!meta) throw new Error('Analysis not found')
+  if (!meta) throw new Error(t('Analysis not found'))
   if (running.has(id) || meta.status === 'running')
-    throw new Error('The agent is still working on the previous message')
+    throw new Error(t('The agent is still working on the previous message'))
   if (meta.status !== 'stopped' && meta.status !== 'error')
-    throw new Error('Only an analysis that stopped or ended with an error can be continued')
+    throw new Error(t('Only an analysis that stopped or ended with an error can be continued'))
   const events = (await getAnalysis(id))?.events ?? []
   const settings = await getSettings()
   const before = runsOn(meta, settings)
@@ -573,7 +574,7 @@ export async function continueAnalysis(
   const questions = events.filter((e) => e.type === 'app_user' && !e.continued)
   // ended before the agent started a session: there is nothing to resume, so ask the question again
   if (!meta.sessionId) {
-    if (!questions[0]?.text) throw new Error('Nothing to continue: the analysis has no question')
+    if (!questions[0]?.text) throw new Error(t('Nothing to continue: the analysis has no question'))
     return runTurn(meta, String(questions[0].text), mark)
   }
   // ended before the agent took a step on the last question (a refused request, say): ask it again
@@ -655,7 +656,7 @@ async function handOver(
   before: string
 ): Promise<string> {
   const dump = await getDump(meta.dumpId)
-  if (!dump) throw new Error('Log dump not found - rescan the library')
+  if (!dump) throw new Error(t('Log dump not found - rescan the library'))
   const fromSkills = skillsDirFor(meta.workspace, from)
   const skillId = (await exists(join(fromSkills, SKILL_ID, 'SKILL.md')))
     ? SKILL_ID
@@ -695,10 +696,14 @@ const isGeminiRole = (name: string): boolean => /^gemini\b/i.test(name.trim())
  * Gemini model agy lists; a single model is replaced by that first one.
  */
 async function moveToGemini(meta: AnalysisMeta): Promise<void> {
-  if (agentOf(meta) !== 'agy') throw new Error('Only an agy analysis runs on Gemini models')
+  if (agentOf(meta) !== 'agy') throw new Error(t('Only an agy analysis runs on Gemini models'))
   const settings = await getSettings()
   const models = await (await agents()).models('agy').catch((e: unknown) => {
-    throw new Error(`agy did not list its models: ${e instanceof Error ? e.message : e}`)
+    throw new Error(
+      t('agy did not list its models: {error}', {
+        error: e instanceof Error ? e.message : String(e)
+      })
+    )
   })
   const first = models.find((m) => isGeminiModel(m.id))
   const { model } = resolveAgyChoice(
@@ -708,7 +713,7 @@ async function moveToGemini(meta: AnalysisMeta): Promise<void> {
   )
   if (model && !isAgyOrchestrator(model)) {
     if (isGeminiModel(model)) return
-    if (!first) throw new Error('agy lists no Gemini model to continue on')
+    if (!first) throw new Error(t('agy lists no Gemini model to continue on'))
     meta.model = first.id
     meta.effort = first.efforts.includes('high') ? 'high' : ''
   } else {
@@ -716,7 +721,7 @@ async function moveToGemini(meta: AnalysisMeta): Promise<void> {
     const planner = meta.agyPlanner || settings.agyPlanner
     const executor = meta.agyExecutor || settings.agyExecutor
     const gemini = [executor, planner].find(isGeminiRole) ?? agyRoleName(models, first?.id ?? '')
-    if (!gemini) throw new Error('agy lists no Gemini model to continue on')
+    if (!gemini) throw new Error(t('agy lists no Gemini model to continue on'))
     if (!isGeminiRole(planner)) meta.agyPlanner = gemini
     if (!isGeminiRole(executor)) meta.agyExecutor = gemini
   }

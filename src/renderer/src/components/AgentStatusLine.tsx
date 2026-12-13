@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import type { AgentStatus } from "../../../shared/types";
 import { cx } from "../lib/cls";
 import { resetLabel } from "../lib/format";
+import { t } from '../lib/i18n'
 
 /** An agent as its last check found it: version, sign-in, and how much of each plan limit is used. */
 export function AgentStatusLine({
@@ -13,7 +14,9 @@ export function AgentStatusLine({
 }): React.JSX.Element {
   if (!status) {
     return (
-      <div className="text-[12px] text-gray-400">{checking ? 'Checking…' : 'Not checked.'}</div>
+      <div className="text-[12px] text-gray-400">
+        {checking ? t('Checking…') : t('Not checked.')}
+      </div>
     )
   }
   return (
@@ -31,7 +34,7 @@ export function AgentStatusLine({
           </strong>
           {' — '}
           {status.detail}
-          {checking && <span className="text-gray-400"> · checking again…</span>}
+          {checking && <span className="text-gray-400"> · {t('checking again…')}</span>}
         </span>
       </div>
       {status.usage.length > 0 && (
@@ -52,9 +55,11 @@ export function AgentStatusLine({
                   style={{ width: `${Math.min(100, u.percentUsed)}%` }}
                 />
               </span>
-              <span className="font-medium text-gray-700 tabular-nums">{u.percentUsed}% used</span>
+              <span className="font-medium text-gray-700 tabular-nums">
+                {t('{percent}% used', { percent: u.percentUsed })}
+              </span>
               <span className="truncate text-gray-400">
-                {u.resetsAt ? `resets ${resetLabel(u.resetsAt)}` : ''}
+                {u.resetsAt ? t('resets {when}', { when: resetLabel(u.resetsAt) }) : ''}
               </span>
             </Fragment>
           ))}

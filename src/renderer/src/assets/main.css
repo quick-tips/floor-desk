@@ -10,7 +10,7 @@
 @theme {
   --font-sans:
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Segoe UI Variable',
-    'Segoe UI', system-ui, sans-serif;
+    'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
   --font-mono:
     'SF Mono', ui-monospace, 'Menlo', 'Cascadia Mono', 'Cascadia Code', Consolas, monospace;
 

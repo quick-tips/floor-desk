@@ -15,7 +15,8 @@ import {
 } from '../lib/hooks'
 import { formatCollected, ipcError } from '../lib/format'
 import { typeOf } from '../lib/robot'
-import { CONFIGURED_MODEL, DEFAULT_EFFORT, effortsFor, modelChoices } from '../lib/constants'
+import { configuredModel, defaultEffort, effortsFor, modelChoices } from '../lib/constants'
+import { t, tj } from '../lib/i18n'
 import type { AnalysisPrefill } from '../lib/nav'
 import { TEMPLATES } from '../lib/templates'
 import {
@@ -47,7 +48,7 @@ export default function NewAnalysisModal({
   const type = dump ? typeOf(dump, types) : undefined
   const dumpLoc = dump ? locationById(settings, dump.locationId) : null
 
-  const initialTemplate = TEMPLATES.find((t) => t.id === prefill?.template) ?? TEMPLATES[0]
+  const initialTemplate = TEMPLATES.find((x) => x.id === prefill?.template) ?? TEMPLATES[0]
   const [template, setTemplate] = useState(initialTemplate.id)
   const [question, setQuestion] = useState(initialTemplate.text)
   const [faultCodes, setFaultCodes] = useState(prefill?.faultCodes ?? '')
@@ -69,7 +70,7 @@ export default function NewAnalysisModal({
   const defaultReportLang = resolveReportLanguage(settings?.reportLanguage)
   const defaultReportLangLabel = defaultReportLang
     ? reportLanguageOptionText(defaultReportLang)
-    : 'Auto (match prompt)'
+    : t('Auto (match prompt)')
   const listed = useAgentModels(agent, true)
   // the model and effort Settings give this agent; an analysis that picks neither runs with them
   const saved =
@@ -85,25 +86,28 @@ export default function NewAnalysisModal({
   // agy's Orchestrators as one "Orchestrator", as Settings and agy's /model show them
   const offered = modelChoices(agent, listed.models, effectiveModel)
   const modelOptions = [
-    { value: '', label: 'Default' },
+    { value: '', label: t('Default') },
     ...offered.map((m) => ({ value: m.id, label: m.label }))
   ]
   const defaultModel =
     (agent === 'agy' && isAgyOrchestrator(saved.model) ? 'Orchestrator' : '') ||
     offered.find((m) => m.id === saved.model)?.label ||
     saved.model ||
-    CONFIGURED_MODEL[agent]
+    configuredModel(agent)
   // what the run gets with no effort picked: agy's is resolved against the model it runs, as the run
   // resolves it, so a model listed by level shows the level it will get
-  const defaultEffort =
+  const effortByDefault =
     agent === 'agy'
       ? resolveAgyChoice(effectiveModel, settings?.agyEffort ?? '', listed.models).effort ||
-        DEFAULT_EFFORT.agy
-      : saved.effort || DEFAULT_EFFORT[agent]
+        defaultEffort('agy')
+      : saved.effort || defaultEffort(agent)
   // an Orchestrator runs two models, set in Settings
   const orchestratorRoles =
     agent === 'agy' && isAgyOrchestrator(effectiveModel)
-      ? `Planner ${settings?.agyPlanner || "agy's choice"} · executor ${settings?.agyExecutor || "agy's choice"} (Settings)`
+      ? t('Planner {planner} · executor {executor} (Settings)', {
+          planner: settings?.agyPlanner || t("agy's choice"),
+          executor: settings?.agyExecutor || t("agy's choice")
+        })
       : ''
 
   useEffect(() => {
@@ -114,21 +118,21 @@ export default function NewAnalysisModal({
   }, [previewOpen, dumpId, agent, reportLanguage])
 
   const autoTitle = useMemo(() => {
-    const t = TEMPLATES.find((x) => x.id === template)
+    const tpl = TEMPLATES.find((x) => x.id === template)
     const parts = [faultCodes.trim(), incidentTime.trim() && `@ ${incidentTime.trim()}`]
       .filter(Boolean)
       .join(' ')
     return (
       parts ||
-      (t && t.id !== 'custom' ? t.label : question.trim().split('\n')[0].slice(0, 60)) ||
-      'Analysis'
+      (tpl && tpl.id !== 'custom' ? t(tpl.label) : question.trim().split('\n')[0].slice(0, 60)) ||
+      t('Analysis')
     )
   }, [template, faultCodes, incidentTime, question])
 
   if (!dump) {
     return (
-      <Modal title="New analysis" onClose={onClose}>
-        <p className="text-[13px] text-gray-500">Loading dump…</p>
+      <Modal title={t('New analysis')} onClose={onClose}>
+        <p className="text-[13px] text-gray-500">{t('Loading dump…')}</p>
       </Modal>
     )
   }
@@ -170,7 +174,8 @@ export default function NewAnalysisModal({
     <Modal
       title={
         <span>
-          New analysis · <span className="font-mono text-[13.5px] text-gray-600">{dump.name}</span>
+          {t('New analysis')} ·{' '}
+          <span className="font-mono text-[13.5px] text-gray-600">{dump.name}</span>
         </span>
       }
       onClose={onClose}
@@ -179,7 +184,7 @@ export default function NewAnalysisModal({
         <>
           {error && <span className="mr-auto self-center text-[12.5px] text-red-600">{error}</span>}
           <Button variant="secondary" onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button
             variant="primary"
@@ -187,7 +192,7 @@ export default function NewAnalysisModal({
             disabled={busy || !question.trim()}
             onClick={start}
           >
-            {busy ? 'Starting…' : 'Start analysis'}
+            {busy ? t('Starting…') : t('Start analysis')}
           </Button>
         </>
       }
@@ -198,36 +203,38 @@ export default function NewAnalysisModal({
           {type ? (
             <Badge color={type.color}>{type.name}</Badge>
           ) : (
-            <Badge>Unassigned robot type</Badge>
+            <Badge>{t('Unassigned robot type')}</Badge>
           )}
-          <span className="tabular-nums">collected {formatCollected(dump.collectedAt)}</span>
+          <span className="tabular-nums">
+            {t('collected {time}', { time: formatCollected(dump.collectedAt) })}
+          </span>
           {dump.robot.robotCode && (
             <span className="font-mono text-gray-700">{dump.robot.robotCode}</span>
           )}
         </div>
 
         <div className="inline-flex flex-wrap items-center gap-0.5 rounded-[8px] bg-black/[0.06] p-[2px]">
-          {TEMPLATES.map((t) => (
+          {TEMPLATES.map((tpl) => (
             <button
-              key={t.id}
+              key={tpl.id}
               type="button"
               onClick={() => {
-                setTemplate(t.id)
-                if (t.id !== 'custom') setQuestion(t.text)
+                setTemplate(tpl.id)
+                if (tpl.id !== 'custom') setQuestion(tpl.text)
               }}
               className={cx(
                 'rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-[background-color,color,box-shadow]',
-                template === t.id
+                template === tpl.id
                   ? 'bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
                   : 'text-gray-600 hover:text-gray-900'
               )}
             >
-              {t.label}
+              {t(tpl.label)}
             </button>
           ))}
         </div>
 
-        <Field label="What should the agent investigate?">
+        <Field label={t('What should the agent investigate?')}>
           <textarea
             className={cx(inputCls, 'h-28 resize-y')}
             value={question}
@@ -235,12 +242,12 @@ export default function NewAnalysisModal({
               setQuestion(e.target.value)
               setTemplate('custom')
             }}
-            placeholder="Describe the problem, what the operators saw, what you want to know…"
+            placeholder={t('Describe the problem, what the operators saw, what you want to know…')}
           />
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Fault code(s)" hint="Optional, e.g. MOC002301, NAV020003">
+          <Field label={t('Fault code(s)')} hint={t('Optional, e.g. MOC002301, NAV020003')}>
             <input
               className={inputCls}
               value={faultCodes}
@@ -248,8 +255,8 @@ export default function NewAnalysisModal({
             />
           </Field>
           <Field
-            label="Incident time"
-            hint="Optional, robot-local, e.g. 11:24 or 2026-11-22 11:24:05"
+            label={t('Incident time')}
+            hint={t('Optional, robot-local, e.g. 11:24 or 2026-11-22 11:24:05')}
           >
             <input
               className={inputCls}
@@ -260,11 +267,13 @@ export default function NewAnalysisModal({
         </div>
 
         <Field
-          label="Title"
+          label={t('Title')}
           hint={
             ownTitle
-              ? 'Kept as you typed it.'
-              : 'A placeholder: once the report is written, the title the agent gives it (fault, time, cause) replaces this. Type your own to keep it.'
+              ? t('Kept as you typed it.')
+              : t(
+                  'A placeholder: once the report is written, the title the agent gives it (fault, time, cause) replaces this. Type your own to keep it.'
+                )
           }
         >
           <input
@@ -280,13 +289,15 @@ export default function NewAnalysisModal({
         {skillLoaded && !skill && (
           <p className="flex items-center gap-1.5 rounded-[9px] border border-amber-500/25 bg-amber-500/[0.08] px-3 py-2 text-[12px] text-amber-800">
             <AlertTriangle size={13} className="shrink-0" />
-            The <code className="font-mono">{SKILL_ID}</code> skill is not installed yet — the agent
-            will investigate directly. You can import or create it on the Skill page.
+            {tj(
+              'The {skill} skill is not installed yet — the agent will investigate directly. You can import or create it on the Skill page.',
+              { skill: <code className="font-mono">{SKILL_ID}</code> }
+            )}
           </p>
         )}
 
         <div className="grid grid-cols-3 gap-3 rounded-[10px] border border-black/[0.07] bg-canvas/70 p-3">
-          <Field label="Agent" hint="Default set in Settings">
+          <Field label={t('Agent')} hint={t('Default set in Settings')}>
             <select
               className={inputCls}
               value={agent}
@@ -304,13 +315,15 @@ export default function NewAnalysisModal({
             </select>
           </Field>
           <Field
-            label="Model"
+            label={t('Model')}
             hint={
               listed.loading
-                ? `Loading ${AGENT_LABELS[agent]} models…`
+                ? t('Loading {agent} models…', { agent: AGENT_LABELS[agent] })
                 : listed.error
-                  ? `Could not list models: ${listed.error}`
-                  : [`Default: ${defaultModel}`, orchestratorRoles].filter(Boolean).join('. ')
+                  ? t('Could not list models: {error}', { error: listed.error })
+                  : [t('Default: {value}', { value: defaultModel }), orchestratorRoles]
+                      .filter(Boolean)
+                      .join(t('. '))
             }
           >
             <select
@@ -331,8 +344,12 @@ export default function NewAnalysisModal({
             </select>
           </Field>
           <Field
-            label="Effort"
-            hint={effortAdjustable ? `Default: ${defaultEffort}` : 'Not adjustable for this model'}
+            label={t('Effort')}
+            hint={
+              effortAdjustable
+                ? t('Default: {value}', { value: effortByDefault })
+                : t('Not adjustable for this model.')
+            }
           >
             <select
               className={inputCls}
@@ -340,7 +357,7 @@ export default function NewAnalysisModal({
               disabled={!effortAdjustable}
               onChange={(e) => setEffort(e.target.value)}
             >
-              <option value="">{effortAdjustable ? 'Default' : 'Not adjustable'}</option>
+              <option value="">{effortAdjustable ? t('Default') : t('Not adjustable')}</option>
               {effortChoices.map((x) => (
                 <option key={x} value={x}>
                   {x}
@@ -352,8 +369,8 @@ export default function NewAnalysisModal({
 
         <Field
           group
-          label="Report language"
-          hint={`Default in Settings: ${defaultReportLangLabel}`}
+          label={t('Report language')}
+          hint={t('Default in Settings: {language}', { language: defaultReportLangLabel })}
         >
           <ReportLanguageSelect
             value={reportLanguage}
@@ -367,22 +384,24 @@ export default function NewAnalysisModal({
           onToggle={(e) => setPreviewOpen((e.target as HTMLDetailsElement).open)}
         >
           <summary className="cursor-pointer text-[12px] font-medium text-gray-600 hover:text-gray-900">
-            Show what the agent will receive
+            {t('Show what the agent will receive')}
           </summary>
           <div className="mt-2.5 space-y-2">
-            <div className="text-[11.5px] font-medium text-gray-500">Message:</div>
+            <div className="text-[11.5px] font-medium text-gray-500">{t('Message:')}</div>
             <pre className="selectable whitespace-pre-wrap rounded-[7px] border border-black/[0.06] bg-white p-2.5 font-mono text-[11.5px] text-gray-700">
               {prompt}
             </pre>
             <div className="text-[11.5px] font-medium text-gray-500">
               {agent === 'agy'
-                ? 'Written to AGENTS.md in the workspace (agy loads it as an always-on rule):'
+                ? t('Written to AGENTS.md in the workspace (agy loads it as an always-on rule):')
                 : agent === 'codex'
-                  ? "Written to AGENTS.md in the workspace (Codex loads it as the project's instructions):"
-                  : 'Appended to the system prompt:'}
+                  ? t(
+                      "Written to AGENTS.md in the workspace (Codex loads it as the project's instructions):"
+                    )
+                  : t('Appended to the system prompt:')}
             </div>
             <pre className="selectable max-h-64 overflow-auto whitespace-pre-wrap rounded-[7px] border border-black/[0.06] bg-white p-2.5 font-mono text-[11.5px] text-gray-600">
-              {preview ?? 'Loading…'}
+              {preview ?? t('Loading…')}
             </pre>
           </div>
         </details>

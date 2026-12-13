@@ -19,6 +19,7 @@ import { getLibrary, tarBinary } from "./library";
 import { getSettings, resolveLocation } from "./settings";
 import { broadcast, errMsg, paths, readJson, writeJson } from "./util";
 import * as vos from "./vos";
+import { t } from '../shared/i18n'
 
 /** Robots asked at once. */
 const PARALLEL = 4
@@ -167,7 +168,7 @@ async function askRobot(
   const modules = await vos.getLogModules(target)
   const basic = modules.groups.find((g) => g.label === BASIC_INFO)?.items ?? []
   const module = basic.find((m) => /uptime/i.test(m.value)) ?? basic[0]
-  if (!module) throw new Error('VOS offers no basic info module for this robot')
+  if (!module) throw new Error(t('VOS offers no basic info module for this robot'))
   const dir = await fsp.mkdtemp(join(app.getPath('temp'), 'rla-time-zone-'))
   try {
     const askedAt = Date.now()
@@ -199,7 +200,7 @@ async function readBasicInfo(
 ): Promise<Pick<RobotClockResult, 'timeZone' | 'clockOffsetMin' | 'robotTime'>> {
   // <outer ip>_<time asked for>/{params-v9.json, uptime.log, <ip>_<robot clock>/}
   const top = await findParams(root)
-  if (!top) throw new Error('The robot sent no params-v9.json')
+  if (!top) throw new Error(t('The robot sent no params-v9.json'))
   const params = JSON.parse(await fsp.readFile(join(top, 'params-v9.json'), 'utf8'))
   const timeZone = ptsTimeZone(params)
   const inner = (await fsp.readdir(top, { withFileTypes: true }))

@@ -5,6 +5,12 @@ const inv = ipcRenderer.invoke.bind(ipcRenderer)
 
 const api: RlaApi = {
   platform: process.platform === 'darwin' ? 'darwin' : 'win32',
+  systemLanguages: (
+    process.argv.find((a) => a.startsWith('--rla-languages='))?.slice('--rla-languages='.length) ??
+    ''
+  )
+    .split(',')
+    .filter(Boolean),
   pathForFile: (file) => webUtils.getPathForFile(file),
 
   getSettings: () => inv('settings:get'),

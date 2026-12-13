@@ -1,3 +1,5 @@
+import { dateLocale, t } from './i18n'
+
 /** Electron prefixes errors thrown in the main process; the user needs only the message. */
 export const ipcError = (e: unknown): string =>
   (e instanceof Error ? e.message : String(e)).replace(
@@ -11,19 +13,21 @@ export function formatCollected(iso?: string): string {
 
 export function timeAgo(iso: string): string {
   const s = (Date.now() - new Date(iso).getTime()) / 1000
-  if (s < 60) return 'just now'
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
-  if (s < 86400 * 7) return `${Math.floor(s / 86400)} d ago`
-  return new Date(iso).toLocaleDateString()
+  if (s < 60) return t('just now')
+  if (s < 3600) return t('{n} min ago', { n: Math.floor(s / 60) })
+  if (s < 86400) return t('{n} h ago', { n: Math.floor(s / 3600) })
+  if (s < 86400 * 7) return t('{n} d ago', { n: Math.floor(s / 86400) })
+  return new Date(iso).toLocaleDateString(dateLocale())
 }
 
 export function formatDuration(ms: number): string {
   if (!ms) return '—'
   const s = Math.round(ms / 1000)
-  if (s < 60) return `${s}s`
+  if (s < 60) return t('{s}s', { s })
   const m = Math.floor(s / 60)
-  return m < 60 ? `${m}m ${s % 60}s` : `${Math.floor(m / 60)}h ${m % 60}m`
+  return m < 60
+    ? t('{m}m {s}s', { m, s: s % 60 })
+    : t('{h}h {m}m', { h: Math.floor(m / 60), m: m % 60 })
 }
 
 export function formatCost(usd: number): string {
@@ -50,10 +54,10 @@ export function resetLabel(iso: string): string {
   if (Number.isNaN(at.getTime())) return ''
   const now = new Date()
   if (at.toDateString() === now.toDateString()) {
-    return at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    return at.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })
   }
   if (at.getTime() - now.getTime() < 6 * 86_400_000) {
-    return at.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+    return at.toLocaleString(dateLocale(), { weekday: 'short', hour: 'numeric', minute: '2-digit' })
   }
-  return at.toLocaleDateString([], { month: 'short', day: 'numeric' })
+  return at.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' })
 }

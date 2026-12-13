@@ -153,6 +153,11 @@ computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the pho
   version it ran with (shown under the analysis title), and the agent starts its **Suggested
   skill updates** section with `Skill version: …`, so you can tell which version a suggestion was
   made against.
+- **Language:** the app is in English or Simplified Chinese (简体中文): **Settings → General →
+  Interface language**, which by default follows the system (Simplified Chinese when it comes
+  before English in the system's languages). It changes when you save, and covers the pages,
+  dialogs and the messages the app shows. Reports have their own language (Settings → Agent), and
+  what the agent is told (its instructions, the analysis questions) stays in English.
 
 ## Requirements
 
@@ -657,6 +662,7 @@ chassis family (`robot_type`, e.g. QINGLUAN).
 ```
 skills/          bundled robot-log-diagnosis skill (playbooks, references, scripts, sub-skills)
 src/shared/      types + the IPC API contract (window.api), vos.ts time-window helpers
+  i18n/          the interface's languages: t() keyed by the English text, zh-CN.ts its Chinese
 src/main/        Electron main process
   agent.ts       runs the agent CLI headless, parses stream-json, stores transcripts
   agents.ts      the agent CLIs through agent-harness: where each is, status, usage, models
@@ -681,6 +687,7 @@ src/main/        Electron main process
   ipc.ts         IPC handlers
 src/preload/     exposes window.api
 src/renderer/    React UI (pages/, components/, lib/)
+scripts/i18n.mjs     npm run i18n: every text the code shows has its Chinese, and none is left over
 scripts/release.mjs  npm run release: checks, builds and publishes a release (see Updates);
                      npm run nightly: the same as a prerelease, keeping the 3 newest nightlies
 .github/workflows/release.yml  the Release workflow: npm run release on a Windows runner

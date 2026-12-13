@@ -30,6 +30,7 @@ import {
 } from "../../../shared/timezone";
 import { utcOffsetLabel } from "../../../shared/vos";
 import { ipcError } from "../lib/format";
+import { t, tp } from '../lib/i18n'
 
 /** IANA time zone names, suggested in the site time zone field. */
 const TIME_ZONES = Intl.supportedValuesOf('timeZone')
@@ -39,7 +40,7 @@ const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone
 function blankLocation(): Location {
   return {
     id: '',
-    name: 'New location',
+    name: t('New location'),
     libraryDir: '',
     vosServer: '',
     vosProtocol: 'https',
@@ -84,20 +85,22 @@ export default function LocationsPage({ locationId }: { locationId?: string }): 
   const fresh = useMemo(() => (isNew ? blankLocation() : null), [isNew])
   const draft = isNew ? fresh : (selected ?? null)
 
-  if (!settings) return <div className="p-6 text-[13px] text-gray-500">Loading…</div>
+  if (!settings) return <div className="p-6 text-[13px] text-gray-500">{t('Loading…')}</div>
 
   return (
     <div className="flex h-full bg-canvas">
       <section className="flex w-72 shrink-0 flex-col border-r border-black/[0.08] bg-canvas">
         <header className="app-drag space-y-2.5 border-b border-black/[0.07] bg-canvas/90 px-3.5 py-3 backdrop-blur-xl">
-          <h1 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">Locations</h1>
+          <h1 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
+            {t('Locations')}
+          </h1>
           <Button
             size="sm"
             variant="primary"
             icon={<Plus size={13} />}
             onClick={() => go({ page: 'locations', locationId: 'new' })}
           >
-            New location
+            {t('New location')}
           </Button>
         </header>
         <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
@@ -132,15 +135,13 @@ export default function LocationsPage({ locationId }: { locationId?: string }): 
                   >
                     {loc.name}
                   </span>
-                  {isActive && <Badge color="#f56c00">Active</Badge>}
+                  {isActive && <Badge color="#f56c00">{t('Active')}</Badge>}
                 </div>
                 <div className="mt-0.5 flex items-center gap-1.5 pl-5 text-[11.5px] text-gray-500 tabular-nums">
-                  <span>
-                    {count} dump{count === 1 ? '' : 's'}
-                  </span>
+                  <span>{tp(count, '{n} dump', '{n} dumps')}</span>
                   <span>·</span>
                   <span className="truncate font-mono text-[11px] text-gray-400">
-                    {loc.vosServer.trim() || 'No VOS'}
+                    {loc.vosServer.trim() || t('No VOS')}
                   </span>
                 </div>
               </button>
@@ -161,9 +162,10 @@ export default function LocationsPage({ locationId }: { locationId?: string }): 
             onDeleted={() => go({ page: 'locations' })}
           />
         ) : (
-          <Empty icon={<MapPin size={30} strokeWidth={1.6} />} title="No locations">
-            Create a location for each warehouse or site with its own VOS server, library folder and
-            agent notes.
+          <Empty icon={<MapPin size={30} strokeWidth={1.6} />} title={t('No locations')}>
+            {t(
+              'Create a location for each warehouse or site with its own VOS server, library folder and agent notes.'
+            )}
           </Empty>
         )}
       </section>
@@ -240,21 +242,21 @@ function LocationEditor({
   const save = async (): Promise<void> => {
     setError('')
     if (loc.timeZone.trim() && !isTimeZone(loc.timeZone)) {
-      setError(`"${loc.timeZone.trim()}" is not a time zone name`)
+      setError(t('"{zone}" is not a time zone name', { zone: loc.timeZone.trim() }))
       return
     }
     try {
       const { location: saved } = await api.saveLocation(loc)
       setLoc(saved)
       setSavedSnapshot(saved)
-      let note = 'Saved'
+      let note = t('Saved')
       if (vosPassword) {
         try {
           await api.vosSetPassword(saved.id, vosPassword)
           setVosPassword('')
           setVosStatus(await api.vosStatus(saved.id))
         } catch (e) {
-          note = `Saved, but not the VOS password: ${ipcError(e)}`
+          note = t('Saved, but not the VOS password: {error}', { error: ipcError(e) })
         }
       }
       setMsg(note)
@@ -268,16 +270,31 @@ function LocationEditor({
   const handleDelete = async (): Promise<void> => {
     if (!canDelete) return
     const fallback = settings.locations.find((l) => l.id !== loc.id)
+    const fallbackName = fallback?.name ?? 'Default'
     const detail = [
-      'Files on disk are not deleted.',
+      t('Files on disk are not deleted.'),
       dumpCount > 0 &&
-        `${dumpCount} dump${dumpCount === 1 ? '' : 's'} in this location's library folder will no longer be listed in the app (linked dumps move to "${fallback?.name ?? 'Default'}").`,
+        tp(
+          dumpCount,
+          `{n} dump in this location's library folder will no longer be listed in the app (linked dumps move to "{fallback}").`,
+          `{n} dumps in this location's library folder will no longer be listed in the app (linked dumps move to "{fallback}").`,
+          { fallback: fallbackName }
+        ),
       analysisCount > 0 &&
-        `${analysisCount} existing analys${analysisCount === 1 ? 'is' : 'es'} will be moved to "${fallback?.name ?? 'Default'}".`
+        tp(
+          analysisCount,
+          '{n} existing analysis will be moved to "{fallback}".',
+          '{n} existing analyses will be moved to "{fallback}".',
+          { fallback: fallbackName }
+        )
     ]
       .filter(Boolean)
       .join(' ')
-    const ok = await api.confirm(`Delete location "${loc.name}"?`, detail, 'Delete')
+    const ok = await api.confirm(
+      t('Delete location "{name}"?', { name: loc.name }),
+      detail,
+      t('Delete')
+    )
     if (!ok) return
     await api.deleteLocation(loc.id)
     onDeleted()
@@ -293,7 +310,7 @@ function LocationEditor({
           className={cx(inputCls, 'min-w-44 flex-1 text-[15px] font-semibold')}
           value={loc.name}
           onChange={(e) => set('name', e.target.value)}
-          placeholder="Location name (e.g. Dallas, Warehouse B)"
+          placeholder={t('Location name (e.g. Dallas, Warehouse B)')}
         />
         {msg && <span className="text-[12.5px] font-medium text-emerald-600">{msg}</span>}
         {error && <span className="text-[12.5px] font-medium text-red-600">{error}</span>}
@@ -302,9 +319,9 @@ function LocationEditor({
             size="sm"
             icon={<Check size={13} />}
             onClick={() => void api.setActiveLocation(loc.id)}
-            title="Switch the app to this location"
+            title={t('Switch the app to this location')}
           >
-            Use this location
+            {t('Use this location')}
           </Button>
         )}
         <Button
@@ -314,46 +331,48 @@ function LocationEditor({
           disabled={!dirty && !!loc.id}
           onClick={() => void save()}
         >
-          Save
+          {t('Save')}
         </Button>
         {canDelete && (
           <Button
             size="sm"
             variant="danger"
             icon={<Trash2 size={13} />}
-            title="Delete this location"
+            title={t('Delete this location')}
             onClick={() => void handleDelete()}
           />
         )}
       </header>
 
       <div className="mx-auto w-full max-w-3xl space-y-6 p-6">
-        <SettingsCard title="Log library">
+        <SettingsCard title={t('Log library')}>
           <div className="p-4">
             <Field
-              label="Library folder"
+              label={t('Library folder')}
               hint={
                 loc.id
-                  ? 'Where dumps added for this location are copied, and archives are extracted.'
-                  : 'Where dumps added for this location are copied, and archives are extracted. Leave empty to create a dedicated folder inside the app data directory.'
+                  ? t('Where dumps added for this location are copied, and archives are extracted.')
+                  : t(
+                      'Where dumps added for this location are copied, and archives are extracted. Leave empty to create a dedicated folder inside the app data directory.'
+                    )
               }
             >
               <div className="flex gap-2">
                 <input
                   className={cx(inputCls, 'font-mono text-[12px]')}
-                  placeholder={loc.id ? '' : 'Automatic dedicated folder on Save'}
+                  placeholder={loc.id ? '' : t('Automatic dedicated folder on Save')}
                   value={loc.libraryDir}
                   onChange={(e) => set('libraryDir', e.target.value)}
                 />
                 <Button
                   onClick={async () => {
                     const p = await api.pickFolder(
-                      `Choose library folder for ${loc.name || 'location'}`
+                      t('Choose library folder for {name}', { name: loc.name || t('location') })
                     )
                     if (p) set('libraryDir', p)
                   }}
                 >
-                  Browse
+                  {t('Browse')}
                 </Button>
                 {loc.libraryDir.trim() && (
                   <Button
@@ -368,19 +387,21 @@ function LocationEditor({
         </SettingsCard>
 
         <SettingsCard
-          title="Time zone"
-          description="The site's local time. Each dump's robot clock is checked against it at the time the robot collected its logs: the Log dumps list flags robots on another time, and the agent is told about them."
+          title={t('Time zone')}
+          description={t(
+            "The site's local time. Each dump's robot clock is checked against it at the time the robot collected its logs: the Log dumps list flags robots on another time, and the agent is told about them."
+          )}
         >
           <div className="space-y-4 p-4">
-            <Field label="Site time zone" group hint={<ZoneHint zone={loc.timeZone} />}>
+            <Field label={t('Site time zone')} group hint={<ZoneHint zone={loc.timeZone} />}>
               <div className="flex gap-2">
                 <input
                   className={cx(inputCls, 'font-mono')}
                   list="site-time-zones"
-                  placeholder="e.g. America/New_York"
+                  placeholder={t('e.g. America/New_York')}
                   value={loc.timeZone}
                   onChange={(e) => set('timeZone', e.target.value)}
-                  aria-label="Site time zone"
+                  aria-label={t('Site time zone')}
                 />
                 <datalist id="site-time-zones">
                   {TIME_ZONES.map((z) => (
@@ -389,10 +410,10 @@ function LocationEditor({
                 </datalist>
                 {HERE && loc.timeZone.trim() !== HERE && (
                   <Button
-                    title="Use this computer's time zone, if it is at this site"
+                    title={t("Use this computer's time zone, if it is at this site")}
                     onClick={() => set('timeZone', HERE)}
                   >
-                    Use {HERE}
+                    {t('Use {zone}', { zone: HERE })}
                   </Button>
                 )}
               </div>
@@ -402,13 +423,17 @@ function LocationEditor({
         </SettingsCard>
 
         <SettingsCard
-          title="VOS (Vehicle Operation Suit)"
-          description="Reads each robot's Error History from this location's VOS server, shows it next to the dump and gives the errors around the collection time to the agent. Read-only: nothing is changed in VOS."
+          title={t('VOS (Vehicle Operation Suit)')}
+          description={t(
+            "Reads each robot's Error History from this location's VOS server, shows it next to the dump and gives the errors around the collection time to the agent. Read-only: nothing is changed in VOS."
+          )}
         >
           <div className="space-y-4 p-4">
             <Field
-              label="Server"
-              hint="The address you log in to in the VOS app (host:port). Detect reads it from the installed VOS app."
+              label={t('Server')}
+              hint={t(
+                'The address you log in to in the VOS app (host:port). Detect reads it from the installed VOS app.'
+              )}
             >
               <div className="flex gap-2">
                 <select
@@ -438,16 +463,16 @@ function LocationEditor({
                       })
                       setVosTest(null)
                     } else {
-                      setVosTest({ ok: false, message: 'The VOS app settings were not found' })
+                      setVosTest({ ok: false, message: t('The VOS app settings were not found') })
                     }
                   }}
                 >
-                  Detect
+                  {t('Detect')}
                 </Button>
               </div>
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="User">
+              <Field label={t('User')}>
                 <input
                   className={inputCls}
                   value={loc.vosUser}
@@ -456,12 +481,16 @@ function LocationEditor({
                 />
               </Field>
               <Field
-                label="Password"
+                label={t('Password')}
                 hint={
                   vosStatus?.hasPassword ? (
                     <>
-                      A password is saved for this location (encrypted with{' '}
-                      {api.platform === 'darwin' ? 'your macOS Keychain' : 'your Windows login'}).{' '}
+                      {t('A password is saved for this location (encrypted with {how}).', {
+                        how:
+                          api.platform === 'darwin'
+                            ? t('your macOS Keychain')
+                            : t('your Windows login')
+                      })}{' '}
                       <button
                         type="button"
                         className="font-medium text-brand-600 hover:underline"
@@ -470,13 +499,13 @@ function LocationEditor({
                           setVosStatus(await api.vosStatus(loc.id))
                         }}
                       >
-                        Forget it
+                        {t('Forget it')}
                       </button>
                     </>
                   ) : api.platform === 'darwin' ? (
-                    'Saved encrypted in your macOS Keychain when you click Save.'
+                    t('Saved encrypted in your macOS Keychain when you click Save.')
                   ) : (
-                    'Saved encrypted with your Windows login when you click Save.'
+                    t('Saved encrypted with your Windows login when you click Save.')
                   )
                 }
               >
@@ -484,7 +513,7 @@ function LocationEditor({
                   className={inputCls}
                   type="password"
                   autoComplete="new-password"
-                  placeholder={vosStatus?.hasPassword ? '•••••••• (saved)' : ''}
+                  placeholder={vosStatus?.hasPassword ? t('•••••••• (saved)') : ''}
                   value={vosPassword}
                   onChange={(e) => setVosPassword(e.target.value)}
                 />
@@ -497,19 +526,21 @@ function LocationEditor({
                 icon={vosTesting ? <Loader2 size={13} className="animate-spin" /> : undefined}
                 onClick={() => void testVos()}
               >
-                Test connection
+                {t('Test connection')}
               </Button>
               {loc.vosCertFingerprint && (
                 <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-gray-600">
                   <ShieldCheck size={13} className="shrink-0 text-emerald-600" />
                   <span className="truncate" title={loc.vosCertFingerprint}>
-                    Trusted certificate {loc.vosCertFingerprint.slice(0, 24)}…
+                    {t('Trusted certificate {fingerprint}…', {
+                      fingerprint: loc.vosCertFingerprint.slice(0, 24)
+                    })}
                   </span>
                   <button
                     className="shrink-0 font-medium text-brand-600 hover:underline"
                     onClick={() => set('vosCertFingerprint', '')}
                   >
-                    Forget
+                    {t('Forget')}
                   </button>
                 </span>
               )}
@@ -529,7 +560,7 @@ function LocationEditor({
                 <span>
                   {vosTest.message}
                   {vosTest.ok && (
-                    <span className="text-gray-500"> Click Save to keep these settings.</span>
+                    <span className="text-gray-500"> {t('Click Save to keep these settings.')}</span>
                   )}
                 </span>
               </div>
@@ -538,26 +569,28 @@ function LocationEditor({
               <div className="space-y-2 rounded-[10px] border border-amber-500/25 bg-amber-500/[0.08] p-3.5 text-[13px]">
                 <div className="flex items-center gap-2 font-semibold text-amber-800">
                   <ShieldAlert size={15} />
-                  {vosTest.untrustedCert.changed ? 'Certificate changed' : 'Untrusted certificate'}
+                  {vosTest.untrustedCert.changed
+                    ? t('Certificate changed')
+                    : t('Untrusted certificate')}
                 </div>
                 <dl className="selectable grid grid-cols-[90px_1fr] gap-x-3 gap-y-0.5 text-[12px]">
-                  <dt className="text-gray-500">Subject</dt>
+                  <dt className="text-gray-500">{t('Subject')}</dt>
                   <dd className="break-all text-gray-900">
                     {vosTest.untrustedCert.subject || '—'}
                   </dd>
-                  <dt className="text-gray-500">Issuer</dt>
+                  <dt className="text-gray-500">{t('Issuer')}</dt>
                   <dd className="break-all text-gray-900">{vosTest.untrustedCert.issuer || '—'}</dd>
-                  <dt className="text-gray-500">Expires</dt>
+                  <dt className="text-gray-500">{t('Expires')}</dt>
                   <dd className="text-gray-900">{vosTest.untrustedCert.validTo}</dd>
-                  <dt className="text-gray-500">Fingerprint</dt>
+                  <dt className="text-gray-500">{t('Fingerprint')}</dt>
                   <dd className="break-all font-mono text-gray-800">
                     {vosTest.untrustedCert.fingerprint}
                   </dd>
                 </dl>
                 <p className="text-[12px] text-gray-600">
-                  VOS servers usually use a self-signed certificate. Trust it only if this is your
-                  VOS server: the app will then accept exactly this certificate for this
-                  location&apos;s VOS and nothing else.
+                  {t(
+                    "VOS servers usually use a self-signed certificate. Trust it only if this is your VOS server: the app will then accept exactly this certificate for this location's VOS and nothing else."
+                  )}
                 </p>
                 <Button
                   size="sm"
@@ -568,7 +601,7 @@ function LocationEditor({
                     void testVos(fp)
                   }}
                 >
-                  Trust this certificate and test again
+                  {t('Trust this certificate and test again')}
                 </Button>
               </div>
             )}
@@ -576,17 +609,19 @@ function LocationEditor({
         </SettingsCard>
 
         <SettingsCard
-          title="Notes for the agent"
-          description="Site knowledge added to the agent's instructions for every analysis of a dump from this location — e.g. floor layout, worn aisles, local network or hardware quirks."
+          title={t('Notes for the agent')}
+          description={t(
+            "Site knowledge added to the agent's instructions for every analysis of a dump from this location — e.g. floor layout, worn aisles, local network or hardware quirks."
+          )}
         >
           <div className="p-4">
             <textarea
               className={cx(inputCls, 'h-32 resize-y font-mono text-[12px]')}
               value={loc.notes}
               onChange={(e) => set('notes', e.target.value)}
-              placeholder={
+              placeholder={t(
                 'e.g.\n- Floor codes near dock 4 are known to be worn.\n- Wi-Fi AP handoff drops occasionally in aisle 12.'
-              }
+              )}
             />
           </div>
         </SettingsCard>
@@ -602,27 +637,26 @@ function ZoneHint({ zone }: { zone: string }): React.JSX.Element {
   if (!z)
     return (
       <>
-        Where the site is, as an IANA name (e.g. America/Chicago). Without it, each robot is
-        compared with the offset most of this location&apos;s robots log in.
+        {t(
+          "Where the site is, as an IANA name (e.g. America/Chicago). Without it, each robot is compared with the offset most of this location's robots log in."
+        )}
       </>
     )
   if (!isTimeZone(z))
-    return <span className="text-red-600">Not a time zone name: pick one from the list.</span>
+    return (
+      <span className="text-red-600">{t('Not a time zone name: pick one from the list.')}</span>
+    )
   const now = zoneOffsetMin(z, at)
   const seasons = zoneSeasons(z, new Date(at).getFullYear())
   return (
     <>
-      Now {now === null ? '?' : utcOffsetLabel(now)}.{' '}
-      {seasons && seasons.winter !== seasons.summer ? (
-        <>
-          It has daylight saving time ({utcOffsetLabel(seasons.winter)} in winter,{' '}
-          {utcOffsetLabel(seasons.summer)} in summer). Robots set to a fixed offset
-          (pts_info.timeZone, e.g. UTC-5:00) do not change with it, so check them again after it
-          changes.
-        </>
-      ) : (
-        'The same all year.'
-      )}
+      {t('Now {offset}.', { offset: now === null ? '?' : utcOffsetLabel(now) })}{' '}
+      {seasons && seasons.winter !== seasons.summer
+        ? t(
+            'It has daylight saving time ({winter} in winter, {summer} in summer). Robots set to a fixed offset (pts_info.timeZone, e.g. UTC-5:00) do not change with it, so check them again after it changes.',
+            { winter: utcOffsetLabel(seasons.winter), summer: utcOffsetLabel(seasons.summer) }
+          )
+        : t('The same all year.')}
     </>
   )
 }
@@ -655,10 +689,12 @@ function RobotClocks({
   return (
     <div className="space-y-1.5">
       <span className="block text-[12px] font-medium text-gray-700">
-        Robots at this location (latest dump of each)
+        {t('Robots at this location (latest dump of each)')}
       </span>
       {groups.length === 0 ? (
-        <p className="text-[12px] text-gray-400">No dumps here with a known UTC offset yet.</p>
+        <p className="text-[12px] text-gray-400">
+          {t('No dumps here with a known UTC offset yet.')}
+        </p>
       ) : (
         <ul className="divide-y divide-black/[0.06] rounded-[8px] ring-1 ring-black/[0.08] ring-inset">
           {groups.map((g) => (
@@ -673,14 +709,16 @@ function RobotClocks({
                 {utcOffsetLabel(g.offsetMin)}
               </span>
               <span className="w-16 shrink-0 text-gray-500 tabular-nums">
-                {g.robots.length} robot{g.robots.length === 1 ? '' : 's'}
+                {tp(g.robots.length, '{n} robot', '{n} robots')}
               </span>
               <span className="selectable min-w-0 flex-1 font-mono text-[11.5px] text-gray-700">
                 {g.robots.join(', ')}
               </span>
               {g.off && (
                 <span className="shrink-0 text-[11.5px] text-amber-700">
-                  {hoursText(g.delta)} {g.delta < 0 ? 'behind' : 'ahead'}
+                  {g.delta < 0
+                    ? t('{hours} behind', { hours: hoursText(g.delta, t) })
+                    : t('{hours} ahead', { hours: hoursText(g.delta, t) })}
                 </span>
               )}
             </li>
@@ -688,14 +726,14 @@ function RobotClocks({
         </ul>
       )}
       <p className="text-[11.5px] leading-snug text-gray-500">
-        Only robots with a dump in the library are listed.{' '}
+        {t('Only robots with a dump in the library are listed.')}{' '}
         {location.vosServer.trim() && (
           <button
             type="button"
             className="font-medium text-brand-600 hover:underline"
             onClick={() => go({ page: 'tools', tool: 'timezones' })}
           >
-            Check every robot through VOS
+            {t('Check every robot through VOS')}
           </button>
         )}
       </p>

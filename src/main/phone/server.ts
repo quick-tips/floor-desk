@@ -19,6 +19,7 @@ import { dispatch } from "./methods";
 import { closeAllCameras } from "./camera";
 import { dropUploads, rescueStaged } from "../media";
 import { closeAll } from "./robotLink";
+import { t } from '../../shared/i18n'
 
 /** Requests are small, except media.chunk: a piece of a photo or video, about 0.93 MB sealed. */
 const MAX_BODY = 1.25 * 1024 * 1024
@@ -170,7 +171,7 @@ async function apply(): Promise<void> {
         ok: false,
         error:
           e.code === 'EADDRINUSE'
-            ? `Port ${port} is in use by another program: choose another port`
+            ? t('Port {port} is in use by another program: choose another port', { port })
             : e.message
       }
       if (server === srv) server = null

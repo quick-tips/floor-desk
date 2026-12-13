@@ -30,6 +30,7 @@ import { formatBytes, ipcError } from '../lib/format'
 import { useNav } from '../lib/nav'
 import { type LogsRobot, logsRobotOf } from '../lib/robot'
 import { robotLogsAnalysis, type TemplateId, TEMPLATES } from '../lib/templates'
+import { t, tl } from '../lib/i18n'
 
 // Runs are kept at module level, so a download (and the analysis after it) goes on, and shows its
 // state again, after the dialog is closed and reopened for the same robot and time.
@@ -119,7 +120,7 @@ export default function RobotLogsDialog({
   const [chosen, setChosen] = useState<Set<string>>(new Set())
   const [template, setTemplate] = useState<TemplateId>(faultCodes ? 'fault' : 'root')
   const [question, setQuestion] = useState(
-    () => TEMPLATES.find((t) => t.id === (faultCodes ? 'fault' : 'root'))!.text
+    () => TEMPLATES.find((x) => x.id === (faultCodes ? 'fault' : 'root'))!.text
   )
   const [codes, setCodes] = useState(faultCodes)
   const [agentChoice, setAgentChoice] = useState<AgentKind | null>(null)
@@ -225,8 +226,8 @@ export default function RobotLogsDialog({
     <Modal
       title={
         robot
-          ? `Download logs · ${robot.label}${locSuffix}`
-          : `Download robot logs from VOS${locSuffix}`
+          ? `${t('Download logs')} · ${robot.label}${locSuffix}`
+          : `${t('Download robot logs from VOS')}${locSuffix}`
       }
       onClose={onClose}
       footer={
@@ -235,26 +236,28 @@ export default function RobotLogsDialog({
           <Button
             variant="secondary"
             onClick={onClose}
-            title={busy ? 'The download goes on in the background' : undefined}
+            title={busy ? t('The download goes on in the background') : undefined}
           >
-            Close
+            {t('Close')}
           </Button>
           <Button
             icon={<Download size={13} />}
             disabled={!ready}
-            title="Save the logs into the Downloads folder"
+            title={t('Save the logs into the Downloads folder')}
             onClick={() => void download(false)}
           >
-            Download
+            {t('Download')}
           </Button>
           <Button
             variant="primary"
             icon={<Play size={13} />}
             disabled={!ready || !question.trim()}
-            title="Download, extract into the log library, and start the analysis below as soon as the logs are in"
+            title={t(
+              'Download, extract into the log library, and start the analysis below as soon as the logs are in'
+            )}
             onClick={() => void download(true)}
           >
-            Download & analyze
+            {t('Download & analyze')}
           </Button>
         </>
       }
@@ -271,13 +274,14 @@ export default function RobotLogsDialog({
         {robot?.status === 0 && (
           <p className="flex items-center gap-1.5 rounded-[9px] border border-amber-500/25 bg-amber-500/[0.08] px-3 py-2 text-[12px] text-amber-800">
             <AlertTriangle size={13} className="shrink-0" />
-            VOS lists this robot as offline. VOS collects the logs from the robot, so it may not get
-            them.
+            {t(
+              'VOS lists this robot as offline. VOS collects the logs from the robot, so it may not get them.'
+            )}
           </p>
         )}
 
         <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-          <Field label="Time" group>
+          <Field label={t('Time')} group>
             <div className="flex items-center gap-1.5">
               <input
                 type="datetime-local"
@@ -294,16 +298,16 @@ export default function RobotLogsDialog({
                 size="sm"
                 variant="secondary"
                 disabled={locked}
-                title="This computer's time now"
+                title={t("This computer's time now")}
                 onClick={() => setTime(nowWall())}
               >
-                Now
+                {t('Now')}
               </Button>
             </div>
           </Field>
           <div className="min-w-56 flex-1 space-y-1.5">
             <span className="block text-[12px] font-medium text-gray-700">
-              Before and after: {minutes} min
+              {t('Before and after: {n} min', { n: minutes })}
             </span>
             <input
               type="range"
@@ -323,32 +327,34 @@ export default function RobotLogsDialog({
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
             <span className="flex-1 text-[12px] font-medium text-gray-700">
-              Modules {mods && `(${chosen.size} of ${all.length})`}
+              {mods
+                ? t('Modules ({chosen} of {all})', { chosen: chosen.size, all: all.length })
+                : t('Modules')}
             </span>
             <button
               className="text-[12px] font-medium text-brand-600 hover:underline disabled:text-gray-400"
               disabled={!mods || locked}
               onClick={() => toggle(all, true)}
             >
-              All
+              {t('All')}
             </button>
             <button
               className="text-[12px] font-medium text-brand-600 hover:underline disabled:text-gray-400"
               disabled={!mods || locked}
               onClick={() => toggle(all, false)}
             >
-              None
+              {t('None')}
             </button>
           </div>
           <p className="text-[11.5px] text-gray-500">
-            VOS always adds the robot&apos;s parameters and version info.
+            {t("VOS always adds the robot's parameters and version info.")}
           </p>
-          {!robot && <p className="text-[12px] text-gray-500">Pick a robot first.</p>}
+          {!robot && <p className="text-[12px] text-gray-500">{t('Pick a robot first.')}</p>}
           {modsError && <p className="selectable text-[12px] text-red-600">{modsError}</p>}
           {robot && !mods && !modsError && (
             <p className="flex items-center gap-1.5 text-[12px] text-gray-500">
-              <Loader2 size={12} className="animate-spin text-brand-500" /> Loading the robot&apos;s
-              modules…
+              <Loader2 size={12} className="animate-spin text-brand-500" />{' '}
+              {t("Loading the robot's modules…")}
             </p>
           )}
           {mods && (
@@ -397,51 +403,54 @@ export default function RobotLogsDialog({
 
         <section className="space-y-3 rounded-[11px] border border-black/[0.07] bg-canvas/75 p-3.5">
           <div>
-            <div className="text-[12.5px] font-semibold text-gray-900">Download &amp; analyze</div>
+            <div className="text-[12.5px] font-semibold text-gray-900">
+              {t('Download & analyze')}
+            </div>
             <p className="mt-0.5 text-[11.5px] leading-snug text-gray-500">
-              As soon as the logs are downloaded, they are extracted into the log library and this
-              analysis starts, using the diagnosis skill and the agent&apos;s model from Settings.
+              {t(
+                "As soon as the logs are downloaded, they are extracted into the log library and this analysis starts, using the diagnosis skill and the agent's model from Settings."
+              )}
             </p>
           </div>
           {event && (
             <p className="selectable text-[12px] text-gray-700">
-              <span className="text-gray-500">Also tells the agent what VOS recorded: </span>
+              <span className="text-gray-500">{t('Also tells the agent what VOS recorded:')} </span>
               {event}
             </p>
           )}
           <div className="inline-flex flex-wrap items-center gap-0.5 rounded-[8px] bg-black/[0.06] p-[2px]">
-            {TEMPLATES.map((t) => (
+            {TEMPLATES.map((tpl) => (
               <button
-                key={t.id}
+                key={tpl.id}
                 type="button"
                 disabled={locked}
                 onClick={() => {
-                  setTemplate(t.id)
-                  if (t.id !== 'custom') setQuestion(t.text)
+                  setTemplate(tpl.id)
+                  if (tpl.id !== 'custom') setQuestion(tpl.text)
                 }}
                 className={cx(
                   'rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-[background-color,color,box-shadow]',
-                  template === t.id
+                  template === tpl.id
                     ? 'bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
                     : 'text-gray-600 hover:text-gray-900'
                 )}
               >
-                {t.label}
+                {t(tpl.label)}
               </button>
             ))}
           </div>
           <textarea
             className={cx(inputCls, 'h-20 resize-y')}
-            aria-label="What should the agent investigate?"
+            aria-label={t('What should the agent investigate?')}
             disabled={locked}
             value={question}
             onChange={(e) => {
               setQuestion(e.target.value)
               setTemplate('custom')
             }}
-            placeholder="Describe the problem, what the operators saw, what you want to know…"
+            placeholder={t('Describe the problem, what the operators saw, what you want to know…')}
           />
-          <Field label="Fault code(s)" hint="Optional, e.g. MOC002301, NAV020003">
+          <Field label={t('Fault code(s)')} hint={t('Optional, e.g. MOC002301, NAV020003')}>
             <input
               className={inputCls}
               disabled={locked}
@@ -450,7 +459,7 @@ export default function RobotLogsDialog({
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Agent" hint="Default set in Settings">
+            <Field label={t('Agent')} hint={t('Default set in Settings')}>
               <select
                 className={inputCls}
                 disabled={locked}
@@ -464,7 +473,7 @@ export default function RobotLogsDialog({
                 ))}
               </select>
             </Field>
-            <Field group label="Report language" hint="Default set in Settings">
+            <Field group label={t('Report language')} hint={t('Default set in Settings')}>
               <ReportLanguageSelect
                 value={reportLanguage}
                 onChange={setReportLanguageChoice}
@@ -480,14 +489,14 @@ export default function RobotLogsDialog({
 }
 
 const STATUS: Record<number, [string, string]> = {
-  0: ['offline', 'bg-gray-300'],
-  1: ['online', 'bg-emerald-500'],
-  2: ['under repair', 'bg-amber-500']
+  0: [tl('offline'), 'bg-gray-300'],
+  1: [tl('online'), 'bg-emerald-500'],
+  2: [tl('under repair'), 'bg-amber-500']
 }
 
 const STAGE_TEXT: Record<RobotLogStage, string> = {
-  extracting: 'Extracting into the log library…',
-  analyzing: 'Starting the analysis…'
+  extracting: tl('Extracting into the log library…'),
+  analyzing: tl('Starting the analysis…')
 }
 
 function Status({
@@ -501,17 +510,22 @@ function Status({
   if (!run) return null
   if (run.state === 'busy') {
     const text = run.stage
-      ? STAGE_TEXT[run.stage]
+      ? t(STAGE_TEXT[run.stage])
       : run.got
-        ? `${formatBytes(run.got)}${run.total ? ` of ${formatBytes(run.total)}` : ''}`
-        : 'VOS is collecting the logs from the robot…'
+        ? run.total
+          ? t('{got} of {total}', { got: formatBytes(run.got), total: formatBytes(run.total) })
+          : formatBytes(run.got)
+        : t('VOS is collecting the logs from the robot…')
     return (
       <span className="mr-auto flex min-w-0 items-center gap-1.5 text-[12px] text-gray-600 tabular-nums">
         <Loader2 size={12} className="shrink-0 animate-spin text-brand-500" />
         <span className="truncate">
           {text}
           {run.analyze && !run.stage && (
-            <span className="text-gray-400"> You can close this: the analysis still starts.</span>
+            <span className="text-gray-400">
+              {' '}
+              {t('You can close this: the analysis still starts.')}
+            </span>
           )}
         </span>
       </span>
@@ -536,7 +550,7 @@ function Status({
         title={r.file}
         onClick={() => void api.showItem(r.file)}
       >
-        <FolderOpen size={12} /> Saved ({formatBytes(r.bytes)}) — show
+        <FolderOpen size={12} /> {t('Saved ({size}) — show', { size: formatBytes(r.bytes) })}
       </button>
       {!r.analysisId && !r.analyzeError && <AddToLibrary file={r.file} locationId={locationId} />}
       {r.analysisId && (
@@ -544,7 +558,7 @@ function Status({
           className="flex shrink-0 items-center gap-1 font-medium text-brand-600 hover:underline"
           onClick={() => go({ page: 'analyses', analysisId: r.analysisId })}
         >
-          <ScrollText size={12} /> Open the analysis
+          <ScrollText size={12} /> {t('Open the analysis')}
         </button>
       )}
       {r.analyzeError && (
@@ -553,7 +567,7 @@ function Status({
           title={r.analyzeError}
         >
           <AlertTriangle size={12} className="shrink-0" />
-          <span className="truncate">No analysis: {r.analyzeError}</span>
+          <span className="truncate">{t('No analysis: {error}', { error: r.analyzeError })}</span>
         </span>
       )}
     </span>
@@ -572,13 +586,13 @@ function AddToLibrary({
     <button
       className="flex shrink-0 items-center gap-1 font-medium text-brand-600 hover:underline disabled:text-gray-400 disabled:no-underline"
       disabled={added}
-      title="Extract it into the log library (shows up under Log dumps)"
+      title={t('Extract it into the log library (shows up under Log dumps)')}
       onClick={() => {
         setAdded(true)
         void api.importPaths([file], locationId)
       }}
     >
-      <FolderInput size={12} /> {added ? 'Added to library' : 'Add to library'}
+      <FolderInput size={12} /> {added ? t('Added to library') : t('Add to library')}
     </button>
   )
 }
@@ -628,7 +642,7 @@ function RobotSearch({
 
   if (robot) {
     return (
-      <Field label="Robot" group>
+      <Field label={t('Robot')} group>
         <div className="flex items-center gap-2 rounded-[8px] border border-black/[0.08] bg-canvas/60 px-3 py-1.5">
           <span className="font-mono font-medium text-gray-900">{robot.label}</span>
           {robot.ip && robot.ip !== robot.label && (
@@ -636,7 +650,7 @@ function RobotSearch({
           )}
           <div className="flex-1" />
           <Button size="sm" variant="ghost" disabled={disabled} onClick={() => onPick(null)}>
-            Change
+            {t('Change')}
           </Button>
         </div>
       </Field>
@@ -644,13 +658,13 @@ function RobotSearch({
   }
 
   return (
-    <Field label="Robot" group>
+    <Field label={t('Robot')} group>
       <div className="relative">
         <Search size={13} className="pointer-events-none absolute left-2.5 top-2.5 text-gray-400" />
         <input
           autoFocus
           className={cx(searchInputCls, 'h-8 py-1')}
-          placeholder="IP, robot code or VIN"
+          placeholder={t('IP, robot code or VIN')}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
@@ -659,11 +673,14 @@ function RobotSearch({
         {error && <p className="selectable p-2.5 text-[12px] text-red-600">{error}</p>}
         {!robots && loading && (
           <p className="flex items-center gap-1.5 p-2.5 text-[12px] text-gray-500">
-            <Loader2 size={12} className="animate-spin text-brand-500" /> Loading robots from VOS…
+            <Loader2 size={12} className="animate-spin text-brand-500" />{' '}
+            {t('Loading robots from VOS…')}
           </p>
         )}
         {robots?.length === 0 && (
-          <p className="p-2.5 text-[12px] text-gray-500">No robot in VOS matches “{q}”.</p>
+          <p className="p-2.5 text-[12px] text-gray-500">
+            {t('No robot in VOS matches “{q}”.', { q })}
+          </p>
         )}
         {robots?.map((r) => (
           <button
@@ -674,7 +691,7 @@ function RobotSearch({
             {r.status !== undefined && (
               <span
                 className={cx('h-2 w-2 shrink-0 rounded-full', STATUS[r.status]?.[1])}
-                title={STATUS[r.status]?.[0]}
+                title={STATUS[r.status] ? t(STATUS[r.status][0]) : undefined}
               />
             )}
             <span className="font-mono font-medium text-gray-900">{r.code || r.vin}</span>

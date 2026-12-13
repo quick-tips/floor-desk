@@ -5,6 +5,7 @@ import { errorLogKey } from '../../../shared/vos'
 import { api } from '../lib/hooks'
 import { formatBytes, ipcError } from '../lib/format'
 import { cx } from '../lib/cls'
+import { t, tc } from '../lib/i18n'
 
 // Error-log downloads, shared by the VOS errors page and the dump panel. Kept at module level so a
 // download keeps its state while you switch pages (not across restarts: the file stays in Downloads).
@@ -44,9 +45,10 @@ async function start(robot: VosRobot, fault: VosFault, locationId?: string): Pro
   }
 }
 
-const TIP =
-  'Download the error log VOS captured one minute after this error (program log, original images, ' +
-  'system log, basic info) to your Downloads folder. VOS keeps these while its disk has room.'
+const tip = (): string =>
+  t(
+    'Download the error log VOS captured one minute after this error (program log, original images, system log, basic info) to your Downloads folder. VOS keeps these while its disk has room.'
+  )
 
 /**
  * "Error log" download for one fault: idle → progress → Show / Add to library. Renders nothing for
@@ -83,10 +85,10 @@ export default function ErrorLogButton({
     return (
       <span
         className={cx(btn, 'text-gray-500 tabular-nums')}
-        title="Downloading the error log from VOS"
+        title={t('Downloading the error log from VOS')}
       >
         <Loader2 size={12} className="animate-spin text-brand-500" />
-        {pct !== null ? `${pct}%` : s.got ? formatBytes(s.got) : compact ? '' : 'Starting…'}
+        {pct !== null ? `${pct}%` : s.got ? formatBytes(s.got) : compact ? '' : t('Starting…')}
       </span>
     )
   }
@@ -96,7 +98,7 @@ export default function ErrorLogButton({
       <span className="inline-flex items-center gap-0.5">
         <span
           className={cx(btn, 'px-0.5 text-emerald-600')}
-          title={`Saved ${s.file} (${formatBytes(s.bytes)})`}
+          title={t('Saved {file} ({size})', { file: s.file, size: formatBytes(s.bytes) })}
         >
           <Check size={12} />
         </span>
@@ -104,21 +106,27 @@ export default function ErrorLogButton({
           className={cx(btn, 'text-brand-600 hover:bg-brand-500/[0.09]')}
           title={
             s.added
-              ? 'Show the error log in its folder (the backup folder, if Settings move archives there once extracted)'
-              : `Show ${s.file} in its folder`
+              ? t(
+                  'Show the error log in its folder (the backup folder, if Settings move archives there once extracted)'
+                )
+              : t('Show {file} in its folder', { file: s.file })
           }
           onClick={act(() => void api.showItem(s.file))}
         >
           <FolderOpen size={12} />
-          {!compact && 'Show'}
+          {!compact && t('Show')}
         </button>
         <button
           className={cx(btn, 'text-brand-600 hover:bg-brand-500/[0.09] disabled:text-gray-400')}
           disabled={s.added}
           title={
             s.added
-              ? 'Being extracted into the log library: it shows up under Log dumps if it contains robot logs'
-              : 'Extract it into the log library to analyze it (shows up under Log dumps if it contains robot logs)'
+              ? t(
+                  'Being extracted into the log library: it shows up under Log dumps if it contains robot logs'
+                )
+              : t(
+                  'Extract it into the log library to analyze it (shows up under Log dumps if it contains robot logs)'
+                )
           }
           onClick={act(() => {
             set(key, { ...s, added: true })
@@ -126,7 +134,7 @@ export default function ErrorLogButton({
           })}
         >
           <FolderInput size={12} />
-          {!compact && (s.added ? 'Added' : 'Add to library')}
+          {!compact && (s.added ? tc('library', 'Added') : t('Add to library'))}
         </button>
       </span>
     )
@@ -139,11 +147,11 @@ export default function ErrorLogButton({
         btn,
         failed ? 'text-red-600 hover:bg-red-500/[0.09]' : 'text-brand-600 hover:bg-brand-500/[0.09]'
       )}
-      title={failed ? `${s.error}\n\nClick to try again.` : TIP}
+      title={failed ? `${s.error}\n\n${t('Click to try again.')}` : tip()}
       onClick={act(() => void start(robot, fault, locationId))}
     >
       {failed ? <AlertTriangle size={12} /> : <Download size={12} />}
-      {!compact && (failed ? 'Retry' : 'Error log')}
+      {!compact && (failed ? t('Retry') : t('Error log'))}
     </button>
   )
   if (!failed || compact) return button

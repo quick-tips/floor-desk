@@ -7,9 +7,10 @@ import { cx, inputBase } from '../lib/cls'
 import { api, usePhoneLinkStatus } from '../lib/hooks'
 import { Button, Modal, SettingsCard, Toggle } from './ui'
 import { ipcError } from '../lib/format'
+import { dateLocale, t, tj } from '../lib/i18n'
 
 const when = (iso?: string): string =>
-  iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''
+  iso ? new Date(iso).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : ''
 
 /**
  * Settings → Phone link: FloorPilot (the companion phone app) works robots through this
@@ -36,21 +37,30 @@ export function PhoneLinkCard(): React.JSX.Element | null {
   const paired = st.devices.filter((d) => d.pairedAt)
 
   const line = !st.enabled
-    ? 'Off: no phone can reach this app.'
+    ? t('Off: no phone can reach this app.')
     : st.listening
-      ? `On: listening on port ${st.port} on ${st.addresses.length ? st.addresses.map((a) => a.address).join(', ') : 'this computer'}.`
+      ? t('On: listening on port {port} on {addresses}.', {
+          port: st.port,
+          addresses: st.addresses.length
+            ? st.addresses.map((a) => a.address).join(', ')
+            : t('this computer')
+        })
       : st.error
-        ? `Not listening: ${st.error}`
-        : 'Starting…'
+        ? t('Not listening: {error}', { error: st.error })
+        : t('Starting…')
 
   return (
     <SettingsCard
-      title="Phone link"
-      description="FloorPilot (the companion phone app) works the robots through this computer's VOS login (status, commands, remote control) and starts Download & analyze here, so the report is ready when you are back. A paired phone can also copy the locations' VOS logins, passwords included, to sign in to VOS by itself."
+      title={t('Phone link')}
+      description={t(
+        "FloorPilot (the companion phone app) works the robots through this computer's VOS login (status, commands, remote control) and starts Download & analyze here, so the report is ready when you are back. A paired phone can also copy the locations' VOS logins, passwords included, to sign in to VOS by itself."
+      )}
     >
       <div className="flex items-center justify-between gap-4 p-4">
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-medium text-gray-900">Let paired phones connect</div>
+          <div className="text-[13px] font-medium text-gray-900">
+            {t('Let paired phones connect')}
+          </div>
           <div
             className={cx(
               'mt-0.5 text-[11.5px]',
@@ -63,18 +73,18 @@ export function PhoneLinkCard(): React.JSX.Element | null {
         <Toggle
           checked={st.enabled}
           onChange={(v) => void run(() => api.saveSettings({ phoneLink: v }))}
-          ariaLabel="Phone link"
+          ariaLabel={t('Phone link')}
         />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4 p-4">
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-medium text-gray-900">Port</div>
+          <div className="text-[13px] font-medium text-gray-900">{t('Port')}</div>
           <div className="mt-0.5 text-[11.5px] text-gray-500">
-            On every network of this computer (default {DEFAULT_PHONE_PORT}). The first time,
-            Windows asks whether to allow the app on private networks: allow it. On a network
-            Windows calls public, phones cannot connect. On another network than the phone, install
-            Tailscale on both: its address is offered to the phone too.
+            {t(
+              'On every network of this computer (default {port}). The first time, Windows asks whether to allow the app on private networks: allow it. On a network Windows calls public, phones cannot connect. On another network than the phone, install Tailscale on both: its address is offered to the phone too.',
+              { port: DEFAULT_PHONE_PORT }
+            )}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -94,7 +104,7 @@ export function PhoneLinkCard(): React.JSX.Element | null {
               })
             }
           >
-            Apply
+            {t('Apply')}
           </Button>
         </div>
       </div>
@@ -102,11 +112,11 @@ export function PhoneLinkCard(): React.JSX.Element | null {
       <div className="space-y-3 p-4">
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
-            <div className="text-[13px] font-medium text-gray-900">Phones</div>
+            <div className="text-[13px] font-medium text-gray-900">{t('Phones')}</div>
             <div className="mt-0.5 text-[11.5px] text-gray-500">
               {paired.length
-                ? 'Each has its own key. Forget a phone you no longer use, or one that was lost.'
-                : 'None paired yet.'}
+                ? t('Each has its own key. Forget a phone you no longer use, or one that was lost.')
+                : t('None paired yet.')}
             </div>
           </div>
           <Button
@@ -114,10 +124,10 @@ export function PhoneLinkCard(): React.JSX.Element | null {
             variant="primary"
             icon={<Smartphone size={13} />}
             disabled={!st.listening}
-            title={st.listening ? undefined : 'Turn the phone link on first'}
+            title={st.listening ? undefined : t('Turn the phone link on first')}
             onClick={() => void run(async () => setPairing(await api.pairPhone()))}
           >
-            Pair a phone
+            {t('Pair a phone')}
           </Button>
         </div>
         {paired.map((d) => (
@@ -147,13 +157,20 @@ function DeviceRow({ d, onForget }: { d: PhoneDevice; onForget: () => void }): R
       <div className="min-w-0 flex-1">
         <div className="truncate text-[12.5px] font-medium text-gray-900">{d.name}</div>
         <div className="truncate text-[11px] text-gray-500">
-          Paired {when(d.pairedAt)}
-          {d.lastSeenAt && ` · last seen ${when(d.lastSeenAt)}`}
-          {d.lastAddress && ` from ${d.lastAddress}`}
+          {t('Paired {when}', { when: when(d.pairedAt) })}
+          {d.lastSeenAt &&
+            ` · ${
+              d.lastAddress
+                ? t('last seen {when} from {address}', {
+                    when: when(d.lastSeenAt),
+                    address: d.lastAddress
+                  })
+                : t('last seen {when}', { when: when(d.lastSeenAt) })
+            }`}
         </div>
       </div>
       <Button size="sm" variant="ghost" icon={<Trash2 size={12} />} onClick={onForget}>
-        Forget
+        {t('Forget')}
       </Button>
     </div>
   )
@@ -180,12 +197,12 @@ function PairDialog({
 
   return (
     <Modal
-      title={done ? 'Phone paired' : 'Pair a phone'}
+      title={done ? t('Phone paired') : t('Pair a phone')}
       width="max-w-md"
       onClose={() => onClose(done)}
       footer={
         <Button variant={done ? 'primary' : 'secondary'} onClick={() => onClose(done)}>
-          {done ? 'Done' : 'Cancel'}
+          {done ? t('Done') : t('Cancel')}
         </Button>
       }
     >
@@ -193,20 +210,22 @@ function PairDialog({
         <div className="flex items-center gap-2.5 py-6 text-[13px] text-gray-800">
           <Check size={18} className="text-emerald-600" />
           <span>
-            <b>{device?.name}</b> is paired. It can now reach this app whenever the phone link is
-            on.
+            {tj('{name} is paired. It can now reach this app whenever the phone link is on.', {
+              name: <b>{device?.name}</b>
+            })}
           </span>
         </div>
       ) : (
         <div className="space-y-3">
           <p className="text-[12.5px] leading-relaxed text-gray-600">
-            In FloorPilot on your phone, tap <b>Scan the pairing code</b> and scan this code within
-            15 minutes. It becomes that phone&apos;s key, so don&apos;t share it: anyone who has it
-            can act as that phone until you forget it here.
+            {tj(
+              "In FloorPilot on your phone, tap {scan} and scan this code within 15 minutes. It becomes that phone's key, so don't share it: anyone who has it can act as that phone until you forget it here.",
+              { scan: <b>{t('Scan the pairing code')}</b> }
+            )}
           </p>
           <div className="flex justify-center">
             {qr ? (
-              <img src={qr} alt="Pairing code" className="h-60 w-60 rounded-[8px] border" />
+              <img src={qr} alt={t('Pairing code')} className="h-60 w-60 rounded-[8px] border" />
             ) : (
               <div className="h-60 w-60" />
             )}
@@ -223,12 +242,13 @@ function PairDialog({
                 setCopied(true)
               }}
             >
-              {copied ? 'Copied' : 'Copy'}
+              {copied ? t('Copied') : t('Copy')}
             </Button>
           </div>
           <p className="text-[11.5px] text-gray-500">
-            No camera? Copy the code to the phone and paste it in the app instead. Waiting for the
-            phone…
+            {t(
+              'No camera? Copy the code to the phone and paste it in the app instead. Waiting for the phone…'
+            )}
           </p>
         </div>
       )}

@@ -67,6 +67,7 @@ import {
 } from '../lib/transcript'
 import { type LinkScope, LinkScopeContext } from '../lib/links'
 import { useNav } from '../lib/nav'
+import { dateLocale, t, tj, tl } from '../lib/i18n'
 import { StatusDot } from './LogsPage'
 
 export default function AnalysesPage({ analysisId }: { analysisId?: string }): React.JSX.Element {
@@ -107,7 +108,9 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
     <div className="flex h-full bg-white">
       <section className="flex w-80 shrink-0 flex-col border-r border-black/[0.08] bg-canvas">
         <header className="app-drag space-y-2.5 border-b border-black/[0.07] bg-canvas/90 px-3.5 py-3 backdrop-blur-xl">
-          <h1 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">Analyses</h1>
+          <h1 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
+            {t('Analyses')}
+          </h1>
           <div className="relative">
             <Search
               size={13}
@@ -115,7 +118,7 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
             />
             <input
               className={cx(searchInputCls, 'h-8 py-1')}
-              placeholder="Search…"
+              placeholder={t('Search…')}
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
@@ -126,23 +129,26 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
             <div className="space-y-2 p-3 text-[13px] leading-relaxed text-gray-500">
               <p>
                 {locAnalyses.length === 0 && activeLoc && locations.length > 1
-                  ? `No analyses in ${activeLoc.name} yet.`
-                  : 'No analyses yet.'}{' '}
-                Open a dump on the{' '}
-                <button
-                  className="font-medium text-brand-600 hover:underline"
-                  onClick={() => go({ page: 'logs' })}
-                >
-                  Log dumps
-                </button>{' '}
-                page and click <b>New analysis</b>.
+                  ? t('No analyses in {name} yet.', { name: activeLoc.name })
+                  : t('No analyses yet.')}{' '}
+                {tj('Open a dump on the {logs} page and click {new}.', {
+                  logs: (
+                    <button
+                      className="font-medium text-brand-600 hover:underline"
+                      onClick={() => go({ page: 'logs' })}
+                    >
+                      {t('Log dumps')}
+                    </button>
+                  ),
+                  new: <b>{t('New analysis')}</b>
+                })}
               </p>
               {locAnalyses.length === 0 && activeLoc && analyses.length > 0 && (
                 <button
                   className="text-[12px] font-medium text-brand-600 hover:underline"
                   onClick={() => void api.setActiveLocation(ALL_LOCATIONS)}
                 >
-                  Show all {analyses.length} analyses across all locations
+                  {t('Show all {n} analyses across all locations', { n: analyses.length })}
                 </button>
               )}
             </div>
@@ -200,8 +206,8 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
             locationName={locations.length > 1 ? locById.get(locIdOf(selected))?.name : undefined}
           />
         ) : (
-          <Empty icon={<ScrollText size={30} strokeWidth={1.6} />} title="Pick an analysis">
-            Or start a new one from a dump on the Log dumps page.
+          <Empty icon={<ScrollText size={30} strokeWidth={1.6} />} title={t('Pick an analysis')}>
+            {t('Or start a new one from a dump on the Log dumps page.')}
           </Empty>
         )}
       </section>
@@ -353,13 +359,13 @@ function AnalysisView({
                 </h2>
                 <button
                   className="rounded-md p-1 text-gray-400 transition-colors hover:bg-black/[0.05] hover:text-gray-800"
-                  title="Rename"
+                  title={t('Rename')}
                   onClick={async () => {
-                    const t = await prompt('Rename analysis', {
+                    const title = await prompt(t('Rename analysis'), {
                       defaultValue: meta.title,
-                      label: 'Title'
+                      label: t('Title')
                     })
-                    if (t) await api.renameAnalysis(meta.id, t)
+                    if (title) await api.renameAnalysis(meta.id, title)
                   }}
                 >
                   <Pencil size={13} />
@@ -377,21 +383,27 @@ function AnalysisView({
                 <span>· {meta.robotTypeName}</span>
                 <span>· {AGENT_LABELS[agentKindOf(meta.agent)]}</span>
                 {meta.model && <span>· {meta.model}</span>}
-                {meta.effort && <span>· effort {meta.effort}</span>}
+                {meta.effort && <span>· {t('effort {effort}', { effort: meta.effort })}</span>}
                 {meta.agyPlanner && (
-                  <span title="This analysis' own Orchestrator planner, over Settings'">
-                    · planner {meta.agyPlanner}
+                  <span title={t("This analysis' own Orchestrator planner, over Settings'")}>
+                    · {t('planner {name}', { name: meta.agyPlanner })}
                   </span>
                 )}
                 {meta.agyExecutor && (
-                  <span title="This analysis' own Orchestrator executor, over Settings'">
-                    · executor {meta.agyExecutor}
+                  <span title={t("This analysis' own Orchestrator executor, over Settings'")}>
+                    · {t('executor {name}', { name: meta.agyExecutor })}
                   </span>
                 )}
-                {reportLang && <span>· report: {reportLang.label}</span>}
+                {reportLang && (
+                  <span>· {t('report: {language}', { language: reportLang.label })}</span>
+                )}
                 {meta.skillVersion && (
-                  <span title="The skill snapshot this analysis ran with: SKILL.md version, then a fingerprint of the skill's files">
-                    · skill {skillVersionLabel(meta.skillVersion)}
+                  <span
+                    title={t(
+                      "The skill snapshot this analysis ran with: SKILL.md version, then a fingerprint of the skill's files"
+                    )}
+                  >
+                    · {t('skill {version}', { version: skillVersionLabel(meta.skillVersion) })}
                   </span>
                 )}
               </div>
@@ -405,7 +417,7 @@ function AnalysisView({
                   icon={<Square size={12} />}
                   onClick={() => api.stopAnalysis(meta.id)}
                 >
-                  Stop
+                  {t('Stop')}
                 </Button>
               )}
               {(stopped || failed) && (
@@ -415,9 +427,13 @@ function AnalysisView({
                   icon={<Play size={12} />}
                   disabled={continuing}
                   onClick={() => void resume()}
-                  title={`Resume the agent where it ${stopped ? 'stopped' : 'ended'}, in the same session`}
+                  title={
+                    stopped
+                      ? t('Resume the agent where it stopped, in the same session')
+                      : t('Resume the agent where it ended, in the same session')
+                  }
                 >
-                  Continue
+                  {t('Continue')}
                 </Button>
               )}
               {(stopped || failed) && (
@@ -426,31 +442,33 @@ function AnalysisView({
                   icon={<SlidersHorizontal size={12} />}
                   disabled={continuing}
                   onClick={() => setChoosing(true)}
-                  title="Continue on another model or agent: any model Claude Code, agy or Codex offers"
+                  title={t(
+                    'Continue on another model or agent: any model Claude Code, agy or Codex offers'
+                  )}
                 >
-                  Continue with…
+                  {t('Continue with…')}
                 </Button>
               )}
               <Button
                 size="sm"
                 icon={<FolderOpen size={13} />}
                 onClick={() => api.openWorkspace(meta.id)}
-                title="Open the agent's working folder"
+                title={t("Open the agent's working folder")}
               >
-                Workspace
+                {t('Workspace')}
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
                 className="text-gray-500 hover:text-red-600"
                 icon={<Trash2 size={14} />}
-                title="Delete analysis"
+                title={t('Delete analysis')}
                 onClick={async () => {
                   if (
                     await api.confirm(
-                      `Delete "${meta.title}"?`,
-                      'The transcript, report and workspace files are deleted.',
-                      'Delete'
+                      t('Delete "{title}"?', { title: meta.title }),
+                      t('The transcript, report and workspace files are deleted.'),
+                      t('Delete')
                     )
                   ) {
                     await api.deleteAnalysis(meta.id)
@@ -464,11 +482,11 @@ function AnalysisView({
             <SegmentedControl
               value={tab}
               onChange={setTab}
-              ariaLabel="Analysis view"
+              ariaLabel={t('Analysis view')}
               options={[
                 {
                   value: 'chat',
-                  label: 'Conversation',
+                  label: t('Conversation'),
                   icon: <MessageSquare size={13} />
                 },
                 {
@@ -476,7 +494,7 @@ function AnalysisView({
                   icon: <FileText size={13} />,
                   label: (
                     <span className="inline-flex items-center gap-1.5">
-                      Report
+                      {t('Report')}
                       {report !== null && (
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                       )}
@@ -486,11 +504,12 @@ function AnalysisView({
                 {
                   value: 'skill',
                   icon: <Lightbulb size={13} />,
-                  title:
-                    'Changes to the diagnosis skill this analysis suggested, apart from the report',
+                  title: t(
+                    'Changes to the diagnosis skill this analysis suggested, apart from the report'
+                  ),
                   label: (
                     <span className="inline-flex items-center gap-1.5">
-                      Skill suggestions
+                      {t('Skill suggestions')}
                       {suggestions.length > 0 && (
                         <span className="tabular-nums text-gray-400">{suggestions.length}</span>
                       )}
@@ -503,16 +522,21 @@ function AnalysisView({
             {agentKindOf(meta.agent) !== 'claude' ? (
               <div
                 className="text-[11.5px] text-gray-400 tabular-nums"
-                title={`${AGENT_LABELS[agentKindOf(meta.agent)]} does not report a cost`}
+                title={t('{agent} does not report a cost', {
+                  agent: AGENT_LABELS[agentKindOf(meta.agent)]
+                })}
               >
-                {meta.turns} turns · {formatDuration(meta.durationMs)}
+                {t('{n} turns', { n: meta.turns })} · {formatDuration(meta.durationMs)}
               </div>
             ) : (
               <div
                 className="text-[11.5px] text-gray-400 tabular-nums"
-                title="Cost as reported by Claude Code (API-equivalent when on a subscription plan)"
+                title={t(
+                  'Cost as reported by Claude Code (API-equivalent when on a subscription plan)'
+                )}
               >
-                {meta.turns} turns · {formatDuration(meta.durationMs)} · {formatCost(meta.costUsd)}
+                {t('{n} turns', { n: meta.turns })} · {formatDuration(meta.durationMs)} ·{' '}
+                {formatCost(meta.costUsd)}
               </div>
             )}
           </div>
@@ -550,10 +574,10 @@ function AnalysisView({
                   <div className="inline-flex items-center gap-2 rounded-full bg-brand-500/[0.08] px-3 py-1.5 text-[12.5px] font-medium text-brand-700">
                     <Loader2 size={13} className="animate-spin text-brand-500" />
                     {liveTool
-                      ? `Calling ${toolLabel(liveTool)}…`
+                      ? t('Calling {tool}…', { tool: toolLabel(liveTool) })
                       : liveText
-                        ? 'Writing…'
-                        : 'Working…'}
+                        ? t('Writing…')
+                        : t('Working…')}
                   </div>
                 )}
               </div>
@@ -564,10 +588,14 @@ function AnalysisView({
                   className="h-14 min-w-0 flex-1 resize-none bg-transparent px-2 py-1 text-[13px] text-gray-900 placeholder:text-gray-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                   placeholder={
                     running
-                      ? 'The agent is working…'
-                      : stopped || failed
-                        ? `${stopped ? 'Stopped' : 'Ended with an error'}. Click Continue to resume, or ask a follow-up (Enter to send)`
-                        : 'Ask a follow-up (Enter to send, Shift+Enter for a new line)'
+                      ? t('The agent is working…')
+                      : stopped
+                        ? t('Stopped. Click Continue to resume, or ask a follow-up (Enter to send)')
+                        : failed
+                          ? t(
+                              'Ended with an error. Click Continue to resume, or ask a follow-up (Enter to send)'
+                            )
+                          : t('Ask a follow-up (Enter to send, Shift+Enter for a new line)')
                   }
                   value={draft}
                   disabled={running}
@@ -587,7 +615,7 @@ function AnalysisView({
                   onClick={send}
                   className="mb-0.5 mr-0.5"
                 >
-                  Send
+                  {t('Send')}
                 </Button>
               </div>
               {sendError && (
@@ -620,7 +648,28 @@ const CONFIDENCE_COLORS: Record<AnalysisFindings['confidence'], string> = {
   low: '#8e8e93'
 }
 
-const categoryLabel = (c: string): string => c.replace(/_/g, ' ')
+const CATEGORY_LABELS: Record<string, string> = {
+  localization: tl('localization'),
+  obstacle: tl('obstacle'),
+  safety_edge: tl('safety edge'),
+  upper_structure_action: tl('upper structure action'),
+  workbin_sensors: tl('workbin sensors'),
+  camera_vision: tl('camera vision'),
+  motor_driver_power: tl('motor driver power'),
+  trajectory_tracking: tl('trajectory tracking'),
+  silent_stall: tl('silent stall'),
+  network: tl('network'),
+  other: tl('other')
+}
+
+const categoryLabel = (c: string): string =>
+  CATEGORY_LABELS[c] ? t(CATEGORY_LABELS[c]) : c.replace(/_/g, ' ')
+
+const CONFIDENCE_LABELS: Record<AnalysisFindings['confidence'], string> = {
+  high: tl('high confidence'),
+  medium: tl('medium confidence'),
+  low: tl('low confidence')
+}
 
 /** The agent's recorded conclusion under the analysis title: codes, fault family, confidence. */
 function FindingsChips({
@@ -633,7 +682,7 @@ function FindingsChips({
   return (
     <div
       className={cx('flex flex-wrap items-center gap-1.5', className)}
-      title={`Recorded by the agent: ${findings.cause}`}
+      title={t('Recorded by the agent: {cause}', { cause: findings.cause })}
     >
       {findings.codes.map((c) => (
         <Badge key={c} className="font-mono">
@@ -641,7 +690,11 @@ function FindingsChips({
         </Badge>
       ))}
       <Badge>{categoryLabel(findings.category)}</Badge>
-      <Badge color={CONFIDENCE_COLORS[findings.confidence]}>{findings.confidence} confidence</Badge>
+      <Badge color={CONFIDENCE_COLORS[findings.confidence]}>
+        {CONFIDENCE_LABELS[findings.confidence]
+          ? t(CONFIDENCE_LABELS[findings.confidence])
+          : findings.confidence}
+      </Badge>
     </div>
   )
 }
@@ -649,21 +702,23 @@ function FindingsChips({
 /** The findings the agent recorded (record_findings), above the report. */
 function FindingsCard({ findings }: { findings: AnalysisFindings }): React.JSX.Element {
   const where = [
-    findings.qr && `QR ${findings.qr}`,
+    findings.qr && t('QR {qr}', { qr: findings.qr }),
     findings.position && `x ${findings.position.x}, y ${findings.position.y} mm`
   ].filter(Boolean)
   return (
     <div className="rounded-[10px] border border-black/[0.08] bg-white px-4 py-3 text-[13px]">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
-          Findings
+          {t('Findings')}
         </span>
         <FindingsChips findings={findings} />
       </div>
       <p className="selectable mt-2 font-medium text-gray-900">{findings.cause}</p>
       {(findings.at || where.length > 0) && (
         <p className="mt-1 text-[12px] text-gray-500">
-          {[findings.at && `${findings.at} robot clock`, ...where].filter(Boolean).join(' · ')}
+          {[findings.at && t('{at} robot clock', { at: findings.at }), ...where]
+            .filter(Boolean)
+            .join(' · ')}
         </p>
       )}
       {findings.checks.length > 0 && (
@@ -679,13 +734,13 @@ function FindingsCard({ findings }: { findings: AnalysisFindings }): React.JSX.E
 
 function StatusBadge({ status }: { status: AnalysisMeta['status'] }): React.JSX.Element {
   const map = {
-    running: ['#007aff', 'Running'],
-    done: ['#28cd41', 'Done'],
-    error: ['#ff3b30', 'Error'],
-    stopped: ['#ff9f0a', 'Stopped']
+    running: ['#007aff', tl('Running')],
+    done: ['#28cd41', tl('Done')],
+    error: ['#ff3b30', tl('Error')],
+    stopped: ['#ff9f0a', tl('Stopped')]
   } as const
   const [color, label] = map[status]
-  return <Badge color={color}>{label}</Badge>
+  return <Badge color={color}>{t(label)}</Badge>
 }
 
 function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | null {
@@ -693,7 +748,9 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
     case 'user':
       return (
         <div className="rounded-[12px] border border-brand-500/20 bg-brand-50/75 px-4 py-3">
-          <div className="mb-1 text-[11px] font-semibold tracking-[0.01em] text-brand-700">You</div>
+          <div className="mb-1 text-[11px] font-semibold tracking-[0.01em] text-brand-700">
+            {t('You')}
+          </div>
           <div className="selectable whitespace-pre-wrap text-[13.5px] leading-relaxed text-gray-900">
             {item.text}
           </div>
@@ -703,16 +760,16 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
       return (
         <div
           className="flex items-center gap-3 text-[11.5px] font-medium text-gray-400"
-          title={`Sent to the agent: ${item.text}`}
+          title={t('Sent to the agent: {text}', { text: item.text })}
         >
           <span className="h-px flex-1 bg-black/[0.08]" />
           <span className="inline-flex items-center gap-1.5">
             <Play size={11} />
             {item.handoff
-              ? `Handed over to ${item.with}, in a new session`
+              ? t('Handed over to {agent}, in a new session', { agent: item.with ?? '' })
               : item.with
-                ? `Continued with ${item.with}`
-                : 'Continued'}
+                ? t('Continued with {agent}', { agent: item.with })
+                : t('Continued')}
           </span>
           <span className="h-px flex-1 bg-black/[0.08]" />
         </div>
@@ -730,7 +787,7 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
         <details className="text-[12px] text-gray-500">
           <summary className="flex cursor-pointer items-center gap-1.5 font-medium hover:text-gray-800">
             <Sparkles size={12} className="text-brand-500" />
-            Skill instructions loaded
+            {t('Skill instructions loaded')}
           </summary>
           <pre className="selectable mt-1.5 max-h-72 overflow-auto whitespace-pre-wrap rounded-[9px] border border-black/[0.07] bg-canvas p-2.5 text-[11.5px] text-gray-700">
             {item.text}
@@ -741,8 +798,10 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
       const customSkills = item.skills.filter((s) => !BUILTIN_SKILLS.has(s))
       return (
         <div className="text-[11.5px] text-gray-400">
-          Session started · {item.model}
-          {customSkills.length > 0 && <> · skill: {customSkills.join(', ')}</>}
+          {t('Session started · {model}', { model: item.model })}
+          {customSkills.length > 0 && (
+            <> · {t('skill: {names}', { names: customSkills.join(', ') })}</>
+          )}
         </div>
       )
     }
@@ -757,8 +816,10 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
           >
             {item.isError && <AlertTriangle size={13} />}
             <span>
-              {item.isError ? `Turn ended with an error (${item.subtype})` : 'Turn finished'} ·{' '}
-              {item.turns} steps · {formatDuration(item.durationMs)}
+              {item.isError
+                ? t('Turn ended with an error ({subtype})', { subtype: item.subtype })
+                : t('Turn finished')}{' '}
+              · {t('{n} steps', { n: item.turns })} · {formatDuration(item.durationMs)}
               {item.costUsd !== null && <> · {formatCost(item.costUsd)}</>}
             </span>
             {item.cache && <CacheHit turn={item.cache} first={item.firstRequest} />}
@@ -801,26 +862,31 @@ function LimitNotice({
 }): React.JSX.Element {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000)
-    return () => clearInterval(t)
+    const timer = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(timer)
   }, [])
   const resetsAt = limit.resetsAt ? Date.parse(limit.resetsAt) : null
   const gemini = limit.thirdParty && meta.agent === 'agy'
   const what = limit.thirdParty
-    ? "agy's quota for its Claude and GPT models is used up."
-    : `${AGENT_LABELS[agentKindOf(meta.agent)]} reached its usage limit.`
+    ? t("agy's quota for its Claude and GPT models is used up.")
+    : t('{agent} reached its usage limit.', { agent: AGENT_LABELS[agentKindOf(meta.agent)] })
   const when =
     resetsAt === null || !limit.resetsAt
-      ? 'It did not say when the limit lifts.'
+      ? t('It did not say when the limit lifts.')
       : resetsAt > now
-        ? `It resets at ${resetLabel(limit.resetsAt)}, in ${formatDuration(resetsAt - now)}: Continue on the same models before then ends the same way.`
-        : `It reset at ${resetLabel(limit.resetsAt)}: Continue picks up where the agent stopped.`
+        ? t(
+            'It resets at {when}, in {duration}: Continue on the same models before then ends the same way.',
+            { when: resetLabel(limit.resetsAt), duration: formatDuration(resetsAt - now) }
+          )
+        : t('It reset at {when}: Continue picks up where the agent stopped.', {
+            when: resetLabel(limit.resetsAt)
+          })
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[10px] border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-2.5 text-[13px] text-amber-900">
       <Clock size={15} className="shrink-0 text-amber-600" />
       <p className="min-w-0 flex-1">
         {what} {when}
-        {gemini && ' Gemini models have a quota of their own.'}
+        {gemini && <> {t('Gemini models have a quota of their own.')}</>}
       </p>
       {gemini && (
         <Button
@@ -829,9 +895,11 @@ function LimitNotice({
           icon={<Play size={12} />}
           disabled={busy}
           onClick={onGemini}
-          title="Continue this analysis now, with Gemini models in place of its Claude or GPT ones (the Orchestrator's planner or executor, or its model). For this analysis only: Settings stay as they are."
+          title={t(
+            "Continue this analysis now, with Gemini models in place of its Claude or GPT ones (the Orchestrator's planner or executor, or its model). For this analysis only: Settings stay as they are."
+          )}
         >
-          Continue on Gemini
+          {t('Continue on Gemini')}
         </Button>
       )}
       <Button
@@ -839,9 +907,9 @@ function LimitNotice({
         icon={<SlidersHorizontal size={12} />}
         disabled={busy}
         onClick={onChoose}
-        title="Continue on another model or agent: any model Claude Code, agy or Codex offers"
+        title={t('Continue on another model or agent: any model Claude Code, agy or Codex offers')}
       >
-        Continue with…
+        {t('Continue with…')}
       </Button>
     </div>
   )
@@ -862,16 +930,27 @@ function CacheHit({
   if (hit === null) return null
   const sent = (c: CacheUse): number => c.read + c.written + c.uncached
   const tip = [
-    `Prompt cache, this turn: ${formatTokens(turn.read)} input tokens read from the cache, ${formatTokens(turn.written)} written to it, ${formatTokens(turn.uncached)} sent without it.`,
+    t(
+      'Prompt cache, this turn: {read} input tokens read from the cache, {written} written to it, {uncached} sent without it.',
+      {
+        read: formatTokens(turn.read),
+        written: formatTokens(turn.written),
+        uncached: formatTokens(turn.uncached)
+      }
+    ),
     first &&
       sent(first) > 0 &&
-      `First request: ${formatTokens(first.read)} of ${formatTokens(sent(first))} from the cache (${cacheHitPercent(first)}%).`
+      t('First request: {read} of {sent} from the cache ({percent}%).', {
+        read: formatTokens(first.read),
+        sent: formatTokens(sent(first)),
+        percent: cacheHitPercent(first) ?? 0
+      })
   ]
     .filter(Boolean)
     .join('\n')
   return (
     <span className="-ml-1 cursor-help tabular-nums" title={tip}>
-      · cache hit {hit}%
+      · {t('cache hit {percent}%', { percent: hit })}
     </span>
   )
 }
@@ -945,7 +1024,7 @@ function ToolRow({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> }):
           {toolSummary(item.name, item.input)}
         </span>
         {pending && <Loader2 size={13} className="shrink-0 animate-spin text-brand-500" />}
-        {hasImages && <Badge>{item.result!.images.length} image(s)</Badge>}
+        {hasImages && <Badge>{t('{n} image(s)', { n: item.result!.images.length })}</Badge>}
       </button>
       {hasImages && !open && <ImageStrip result={item.result!} />}
       {open && (
@@ -993,7 +1072,9 @@ function ResultBody({ result }: { result: ToolResult }): React.JSX.Element {
               className="mt-1.5 block font-sans font-medium text-brand-600 hover:underline"
               onClick={() => setFull(true)}
             >
-              Show all ({result.text.length.toLocaleString()} chars)
+              {t('Show all ({n} chars)', {
+                n: result.text.length.toLocaleString(dateLocale())
+              })}
             </button>
           )}
         </pre>

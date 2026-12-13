@@ -35,6 +35,7 @@ import { agents } from './agents'
 import { codexArgs } from './codex'
 import { DEFAULT_AGY_DENY, getSettings } from './settings'
 import { broadcast, errMsg, nowIso, readJson, writeJson } from './util'
+import { t } from '../shared/i18n'
 
 interface SavedTranslation extends ReportLanguage {
   translatedAt: string
@@ -135,11 +136,11 @@ export async function startTranslation(id: string, lang: ReportLanguage): Promis
   const meta = await metaOf(id)
   checkCode(lang.code)
   const name = String(lang.name ?? '').trim()
-  if (!name) throw new Error('Name the language to translate into')
+  if (!name) throw new Error(t('Name the language to translate into'))
   const target: ReportLanguage = { code: lang.code, label: lang.label?.trim() || name, name }
-  if (runs.has(id)) throw new Error('A translation of this report is already running')
+  if (runs.has(id)) throw new Error(t('A translation of this report is already running'))
   const source = await readReport(id)
-  if (!source?.trim()) throw new Error('There is no report to translate yet')
+  if (!source?.trim()) throw new Error(t('There is no report to translate yet'))
 
   const run: Run = { lang: target, text: '', cancelled: false }
   runs.set(id, run)
@@ -161,7 +162,9 @@ export async function startTranslation(id: string, lang: ReportLanguage): Promis
     },
     (e) => {
       runs.delete(id)
-      const error = run.cancelled ? 'Translation cancelled.' : `Translation failed: ${errMsg(e)}`
+      const error = run.cancelled
+        ? t('Translation cancelled.')
+        : t('Translation failed: {error}', { error: errMsg(e) })
       emit(id, { lang: target.code, error })
     }
   )

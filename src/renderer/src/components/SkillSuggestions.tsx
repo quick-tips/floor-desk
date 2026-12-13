@@ -10,6 +10,7 @@ import {
 import { api, useAnalyses, useSkillSuggestions } from '../lib/hooks'
 import { timeAgo } from '../lib/format'
 import { useNav } from '../lib/nav'
+import { t, tl, tp } from '../lib/i18n'
 import { Markdown } from './Markdown'
 import { Badge, Button, Empty } from './ui'
 
@@ -17,6 +18,18 @@ const CONFIDENCE_COLORS: Record<SkillSuggestion['confidence'], string> = {
   high: '#30a46c',
   medium: '#ff9f0a',
   low: '#8e8e93'
+}
+
+const CONFIDENCE_LABELS: Record<SkillSuggestion['confidence'], string> = {
+  high: tl('high confidence'),
+  medium: tl('medium confidence'),
+  low: tl('low confidence')
+}
+
+const STATUS_LABELS: Record<SkillSuggestion['status'], string> = {
+  open: tl('open'),
+  done: tl('done'),
+  dismissed: tl('dismissed')
 }
 
 /**
@@ -38,10 +51,10 @@ export function AnalysisSkillSuggestions({
 
   if (text === null)
     return (
-      <Empty icon={<Lightbulb size={30} strokeWidth={1.6} />} title="No skill suggestions">
-        Changes the agent proposes to the diagnosis skill while analysing this dump show here, apart
-        from the report: a script that failed, a check it had to do by hand, a new failure mode, a
-        difference from what the skill describes.
+      <Empty icon={<Lightbulb size={30} strokeWidth={1.6} />} title={t('No skill suggestions')}>
+        {t(
+          'Changes the agent proposes to the diagnosis skill while analysing this dump show here, apart from the report: a script that failed, a check it had to do by hand, a new failure mode, a difference from what the skill describes.'
+        )}
       </Empty>
     )
 
@@ -49,14 +62,14 @@ export function AnalysisSkillSuggestions({
     <div className="space-y-3.5">
       <div className="flex items-center gap-1.5">
         <span className="text-[12.5px] text-gray-500">
-          {suggestions.length} suggestion{suggestions.length === 1 ? '' : 's'} · not part of the
-          report
+          {tp(suggestions.length, '{n} suggestion', '{n} suggestions')} ·{' '}
+          {t('not part of the report')}
         </span>
         <div className="flex-1" />
         <Button
           size="sm"
           icon={copied ? <Check size={13} /> : <ClipboardCopy size={13} />}
-          title="Copy as Markdown, to hand to an agent"
+          title={t('Copy as Markdown, to hand to an agent')}
           onClick={() => {
             void navigator.clipboard.writeText(text).then(() => {
               setCopied(true)
@@ -64,14 +77,14 @@ export function AnalysisSkillSuggestions({
             })
           }}
         >
-          Copy
+          {t('Copy')}
         </Button>
         <Button
           size="sm"
           icon={<Download size={13} />}
           onClick={() => api.exportSkillSuggestions(meta.id)}
         >
-          Save as…
+          {t('Save as…')}
         </Button>
       </div>
       <div className="mac-card p-6 sm:p-7">
@@ -97,9 +110,10 @@ export function SkillSuggestions({
 
   if (suggestions.length === 0)
     return (
-      <Empty icon={<Lightbulb size={30} strokeWidth={1.6} />} title="No suggestions yet">
-        Agents file proposed changes to the skill here as they analyse dumps: a script that failed,
-        a check they had to do by hand, a new failure mode.
+      <Empty icon={<Lightbulb size={30} strokeWidth={1.6} />} title={t('No suggestions yet')}>
+        {t(
+          'Agents file proposed changes to the skill here as they analyse dumps: a script that failed, a check they had to do by hand, a new failure mode.'
+        )}
       </Empty>
     )
 
@@ -136,25 +150,31 @@ function SuggestionCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[13.5px] font-semibold text-gray-900">{s.title}</span>
-            {s.status !== 'open' && <Badge>{s.status}</Badge>}
+            {s.status !== 'open' && (
+              <Badge>{STATUS_LABELS[s.status] ? t(STATUS_LABELS[s.status]) : s.status}</Badge>
+            )}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-gray-500">
             {fileExists ? (
               <button
                 className="font-mono font-medium text-brand-600 hover:underline"
                 onClick={() => onOpen(s.file)}
-                title={`Open ${s.file} in the editor`}
+                title={t('Open {file} in the editor', { file: s.file })}
               >
                 {s.file}
               </button>
             ) : (
-              <span className="font-mono" title="Not in the skill (yet)">
+              <span className="font-mono" title={t('Not in the skill (yet)')}>
                 {s.file}
               </span>
             )}
-            <Badge color={CONFIDENCE_COLORS[s.confidence]}>{s.confidence} confidence</Badge>
+            <Badge color={CONFIDENCE_COLORS[s.confidence]}>
+              {CONFIDENCE_LABELS[s.confidence] ? t(CONFIDENCE_LABELS[s.confidence]) : s.confidence}
+            </Badge>
             {s.sightings.length > 1 && (
-              <Badge color="#0a84ff">{s.sightings.length} analyses ran into it</Badge>
+              <Badge color="#0a84ff">
+                {t('{n} analyses ran into it', { n: s.sightings.length })}
+              </Badge>
             )}
             <span>· {timeAgo(s.updatedAt)}</span>
           </div>
@@ -164,7 +184,7 @@ function SuggestionCard({
             size="sm"
             variant="ghost"
             icon={copied ? <Check size={12} /> : <ClipboardCopy size={12} />}
-            title="Copy as Markdown, to hand to an agent that makes the change"
+            title={t('Copy as Markdown, to hand to an agent that makes the change')}
             onClick={() => {
               void navigator.clipboard.writeText(skillSuggestionMarkdown(s)).then(() => {
                 setCopied(true)
@@ -172,16 +192,24 @@ function SuggestionCard({
               })
             }}
           >
-            Copy
+            {t('Copy')}
           </Button>
           <Button
             size="sm"
             variant="ghost"
             className="text-gray-500 hover:text-red-600"
             icon={<Trash2 size={12} />}
-            title="Delete, once the skill has it or you decide against it: agents no longer see it"
+            title={t(
+              'Delete, once the skill has it or you decide against it: agents no longer see it'
+            )}
             onClick={async () => {
-              if (await api.confirm(`Delete the suggestion "${s.title}"?`, undefined, 'Delete'))
+              if (
+                await api.confirm(
+                  t('Delete the suggestion "{title}"?', { title: s.title }),
+                  undefined,
+                  t('Delete')
+                )
+              )
                 await api.deleteSkillSuggestion(s.id)
             }}
           />
@@ -199,12 +227,15 @@ function SuggestionCard({
                 {x.analysisTitle}
               </button>
             ) : (
-              <span className="font-medium text-gray-500" title="This analysis was deleted">
+              <span className="font-medium text-gray-500" title={t('This analysis was deleted')}>
                 {x.analysisTitle}
               </span>
             )}
             {x.skillVersion && (
-              <span className="text-gray-400"> · skill {skillVersionLabel(x.skillVersion)}</span>
+              <span className="text-gray-400">
+                {' '}
+                · {t('skill {version}', { version: skillVersionLabel(x.skillVersion) })}
+              </span>
             )}
             <span className="text-gray-400"> — </span>
             {x.why}
@@ -227,13 +258,13 @@ function SuggestionCard({
             className="mt-1 text-[12px] font-medium text-brand-600 hover:underline"
             onClick={() => setExpanded(!expanded)}
           >
-            {expanded ? 'Show less' : 'Show all'}
+            {expanded ? t('Show less') : t('Show all')}
           </button>
         )}
       </div>
       {s.check && (
         <p className="selectable mt-1.5 text-[12px] text-gray-600">
-          <span className="font-medium text-gray-700">Check: </span>
+          <span className="font-medium text-gray-700">{t('Check:')} </span>
           {s.check}
         </p>
       )}

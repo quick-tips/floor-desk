@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react'
 import { api } from './hooks'
 import { ipcError } from './format'
+import { t } from './i18n'
 
 export interface AddState {
   busy: boolean
@@ -33,7 +34,9 @@ export async function addMedia(dumpId: string, paths?: string[]): Promise<void> 
     set(dumpId, {
       busy: false,
       note: r.skipped.length
-        ? `Not added (not a photo or video, or already in this dump): ${r.skipped.join(', ')}`
+        ? t('Not added (not a photo or video, or already in this dump): {files}', {
+            files: r.skipped.join(', ')
+          })
         : ''
     })
   } catch (e) {

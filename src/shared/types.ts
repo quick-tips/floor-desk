@@ -1,5 +1,7 @@
 // Types shared by the main process, preload and renderer.
 
+import { tl } from './i18n'
+
 /** Agent CLI that runs an analysis: Claude Code (`claude`), the Antigravity CLI (`agy`) or Codex (`codex`). */
 export type AgentKind = 'claude' | 'agy' | 'codex'
 
@@ -50,6 +52,8 @@ export interface Location {
 export const ALL_LOCATIONS = '*'
 
 export interface Settings {
+  /** The app's interface language ('en' or 'zh-CN'); empty follows the system's. */
+  uiLanguage: string
   /** Agent CLI preselected for new analyses. */
   agent: AgentKind
   /** The Claude Code CLI executable. Empty finds the one installed (see agent-harness). */
@@ -436,13 +440,14 @@ export interface Dump {
 export type RuleField =
   'robot_type_name' | 'robot_type' | 'robot_type_code' | 'robot_code' | 'agv_model' | 'path'
 
+/** The fields a detection rule matches; labels are shown with t(). */
 export const RULE_FIELDS: { value: RuleField; label: string }[] = [
-  { value: 'robot_type_name', label: 'robot_type_name (e.g. M5)' },
-  { value: 'robot_type', label: 'robot_type (e.g. QINGLUAN)' },
-  { value: 'robot_type_code', label: 'robot_type_code (e.g. M5F-XBDQSCX-82)' },
+  { value: 'robot_type_name', label: tl('robot_type_name (e.g. M5)') },
+  { value: 'robot_type', label: tl('robot_type (e.g. QINGLUAN)') },
+  { value: 'robot_type_code', label: tl('robot_type_code (e.g. M5F-XBDQSCX-82)') },
   { value: 'robot_code', label: 'robot_code' },
-  { value: 'agv_model', label: 'adapted_agv_model (e.g. CARRIER)' },
-  { value: 'path', label: 'dump folder path' }
+  { value: 'agv_model', label: tl('adapted_agv_model (e.g. CARRIER)') },
+  { value: 'path', label: tl('dump folder path') }
 ]
 
 export interface DetectionRule {

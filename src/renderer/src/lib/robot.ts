@@ -1,4 +1,5 @@
 import { type Dump, type RobotType, SKILL_ID, type VosRobot } from "../../../shared/types";
+import { tp } from './i18n'
 
 /** A robot to download logs from: its VOS number and/or IP (the number is looked up by IP). */
 export interface LogsRobot {
@@ -71,7 +72,19 @@ export function suggestType(
   return {
     name: sibling?.vendor ? `${sibling.vendor} ${m.model}` : m.model,
     vendor: sibling?.vendor ?? '',
-    description: `Created from ${m.dumps.length} dump${m.dumps.length === 1 ? '' : 's'} with ${m.field} ${m.model}${m.family ? ` (${m.family})` : ''}.`,
+    description: m.family
+      ? tp(
+          m.dumps.length,
+          'Created from {n} dump with {field} {model} ({family}).',
+          'Created from {n} dumps with {field} {model} ({family}).',
+          { field: m.field, model: m.model, family: m.family }
+        )
+      : tp(
+          m.dumps.length,
+          'Created from {n} dump with {field} {model}.',
+          'Created from {n} dumps with {field} {model}.',
+          { field: m.field, model: m.model }
+        ),
     rules: [
       {
         field: m.field,

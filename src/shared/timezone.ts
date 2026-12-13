@@ -9,6 +9,7 @@
 
 import type { Dump, Location, RobotClockResult, TimeZoneReport } from "./types";
 import { collectedEpoch, utcOffsetLabel } from "./vos";
+import { en, type Translate } from './i18n'
 
 /** Whether `zone` is an IANA time zone name this runtime knows (e.g. America/New_York). */
 export function isTimeZone(zone: string): boolean {
@@ -207,29 +208,51 @@ function compareClock(
   }
 }
 
+// The texts below are in English for the agent; the window passes its t() to have them translated.
+
 /** "2 h", "30 min", "5 h 30 min". */
-export function hoursText(min: number): string {
+export function hoursText(min: number, t: Translate = en): string {
   const a = Math.abs(min)
   const h = Math.floor(a / 60)
   const m = a % 60
-  return [h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ') || '0 min'
+  return (
+    [h && t('{n} h', { n: h }), m && t('{n} min', { n: m })].filter(Boolean).join(' ') ||
+    t('{n} min', { n: 0 })
+  )
 }
 
 /** "America/New_York, UTC-5" or "UTC-5 like 4 of 5 robots here": what the robot is compared with. */
-export function siteClockText(c: Extract<ClockCheck, { status: 'ok' | 'off' }>): string {
+export function siteClockText(
+  c: Extract<ClockCheck, { status: 'ok' | 'off' }>,
+  t: Translate = en
+): string {
   return c.source === 'zone'
     ? `${c.zone}, ${utcOffsetLabel(c.siteMin)}`
-    : `${utcOffsetLabel(c.siteMin)}, like ${c.agree} of ${c.total} robots here`
+    : t('{offset}, like {agree} of {total} robots here', {
+        offset: utcOffsetLabel(c.siteMin),
+        agree: c.agree ?? '?',
+        total: c.total ?? '?'
+      })
 }
 
 /** The check in a sentence, e.g. "2 h behind the site's local time (America/New_York, UTC-5). …" */
-export function clockCheckText(c: ClockCheck): string {
+export function clockCheckText(c: ClockCheck, t: Translate = en): string {
   if (c.status === 'unknown') {
     return c.robotMin === undefined
-      ? 'The robot’s UTC offset was not found in the dump.'
-      : "Set the location's time zone to check it against the site's local time."
+      ? t('The robot’s UTC offset was not found in the dump.')
+      : t("Set the location's time zone to check it against the site's local time.")
   }
-  if (c.status === 'ok') return `Matches the site's local time (${siteClockText(c)}).`
+  const site = siteClockText(c, t)
+  if (c.status === 'ok') return t("Matches the site's local time ({site}).", { site })
   const d = c.robotMin - c.siteMin
-  return `${hoursText(d)} ${d < 0 ? 'behind' : 'ahead of'} the site's local time (${siteClockText(c)}). Its log times read that much ${d < 0 ? 'earlier' : 'later'} than the site's clocks.`
+  const hours = hoursText(d, t)
+  return d < 0
+    ? t(
+        "{hours} behind the site's local time ({site}). Its log times read that much earlier than the site's clocks.",
+        { hours, site }
+      )
+    : t(
+        "{hours} ahead of the site's local time ({site}). Its log times read that much later than the site's clocks.",
+        { hours, site }
+      )
 }

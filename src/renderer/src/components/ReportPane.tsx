@@ -26,6 +26,7 @@ import { cx, inputBase } from '../lib/cls'
 import { api } from '../lib/hooks'
 import { usePrompt } from '../lib/prompt'
 import { ipcError, timeAgo } from '../lib/format'
+import { t, tj } from '../lib/i18n'
 
 /** The language last picked for reading reports; opened first when an analysis has it. */
 const PREF_KEY = 'rla.reportLanguage'
@@ -136,9 +137,9 @@ export function ReportPane({
     if (!value) return
     if (value === OTHER) {
       const name = (
-        await prompt('Translate report', {
-          label: 'Language (in English, e.g. Polish)',
-          okLabel: 'Translate'
+        await prompt(t('Translate report'), {
+          label: t('Language (in English, e.g. Polish)'),
+          okLabel: t('Translate')
         })
       )?.trim()
       const lang = resolveReportLanguage(name)
@@ -165,10 +166,16 @@ export function ReportPane({
 
   if (report === null) {
     return (
-      <Empty icon={<FileText size={30} strokeWidth={1.6} />} title="No report yet">
-        The agent writes <code>report.md</code>
-        {origLang ? ` (in ${origLang.label})` : ''} in its workspace when it reaches a conclusion.
-        You can also ask it to in a follow-up.
+      <Empty icon={<FileText size={30} strokeWidth={1.6} />} title={t('No report yet')}>
+        {origLang
+          ? tj(
+              'The agent writes {file} (in {language}) in its workspace when it reaches a conclusion. You can also ask it to in a follow-up.',
+              { file: <code>report.md</code>, language: origLang.label }
+            )
+          : tj(
+              'The agent writes {file} in its workspace when it reaches a conclusion. You can also ask it to in a follow-up.',
+              { file: <code>report.md</code> }
+            )}
       </Empty>
     )
   }
@@ -187,27 +194,36 @@ export function ReportPane({
               active={!view}
               onClick={() => choose('')}
               title={
-                origLang ? `Original report (${reportLanguageOptionText(origLang)})` : undefined
+                origLang
+                  ? t('Original report ({language})', {
+                      language: reportLanguageOptionText(origLang)
+                    })
+                  : undefined
               }
             >
-              {origLang ? `Original (${origLang.label})` : 'Original'}
+              {origLang ? t('Original ({language})', { language: origLang.label }) : t('Original')}
             </LangPill>
-            {state.items.map((t) => {
-              const spinning = state.running?.code === t.code
+            {state.items.map((tr) => {
+              const spinning = state.running?.code === tr.code
               return (
                 <LangPill
-                  key={t.code}
-                  active={view === t.code}
-                  onClick={() => choose(t.code)}
+                  key={tr.code}
+                  active={view === tr.code}
+                  onClick={() => choose(tr.code)}
                   title={
-                    t.stale
-                      ? `${reportLanguageOptionText(t)} — outdated (report changed)`
-                      : `${reportLanguageOptionText(t)} — translated ${timeAgo(t.translatedAt)}`
+                    tr.stale
+                      ? t('{language} — outdated (report changed)', {
+                          language: reportLanguageOptionText(tr)
+                        })
+                      : t('{language} — translated {when}', {
+                          language: reportLanguageOptionText(tr),
+                          when: timeAgo(tr.translatedAt)
+                        })
                   }
                 >
                   {spinning && <Loader2 size={11} className="animate-spin text-brand-500" />}
-                  {t.label}
-                  {t.stale && !spinning && (
+                  {tr.label}
+                  {tr.stale && !spinning && (
                     <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                   )}
                 </LangPill>
@@ -227,7 +243,9 @@ export function ReportPane({
           origLang && (
             <span
               className="inline-flex items-center gap-1.5 rounded-full border border-brand-500/20 bg-brand-500/[0.08] px-2.5 py-1 text-[12px] font-medium text-brand-700"
-              title={`Generated in ${reportLanguageOptionText(origLang)}`}
+              title={t('Generated in {language}', {
+                language: reportLanguageOptionText(origLang)
+              })}
             >
               <Languages size={12} />
               {origLang.label}
@@ -237,33 +255,35 @@ export function ReportPane({
         <div className="inline-flex items-center gap-1.5">
           {!hasTabs && !origLang && <Languages size={14} className="text-gray-400" />}
           <select
-            aria-label="Translate report to language"
+            aria-label={t('Translate report to language')}
             className={cx(inputBase, 'h-7 py-0.5 text-[12px]')}
             value=""
             disabled={busy}
             onChange={(e) => void pickTarget(e.target.value)}
             title={
-              busy ? 'A translation is running' : 'Translate the report with the analysis agent'
+              busy
+                ? t('A translation is running')
+                : t('Translate the report with the analysis agent')
             }
           >
-            <option value="">Translate to…</option>
+            <option value="">{t('Translate to…')}</option>
             {REPORT_LANGUAGES.map((l) => {
               const isOriginal = origCode === l.code
               return (
                 <option key={l.code} value={l.code} disabled={isOriginal}>
                   {reportLanguageOptionText(l)}
-                  {isOriginal ? ' (original)' : known.has(l.code) ? ' ✓' : ''}
+                  {isOriginal ? ` ${t('(original)')}` : known.has(l.code) ? ' ✓' : ''}
                 </option>
               )
             })}
-            <option value={OTHER}>Other language…</option>
+            <option value={OTHER}>{t('Other language…')}</option>
           </select>
         </div>
         <div className="flex-1" />
         {current && !runningHere && (
           <>
             <span className="text-[11.5px] text-gray-400 tabular-nums">
-              translated {timeAgo(current.translatedAt)}
+              {t('translated {when}', { when: timeAgo(current.translatedAt) })}
             </span>
             <Button
               size="sm"
@@ -271,16 +291,16 @@ export function ReportPane({
               icon={<RefreshCw size={12} />}
               disabled={busy}
               onClick={() => void start(current)}
-              title="Translate the current report again"
+              title={t('Translate the current report again')}
             >
-              Retranslate
+              {t('Retranslate')}
             </Button>
             <Button
               size="sm"
               variant="ghost"
               className="text-gray-500 hover:text-red-600"
               icon={<Trash2 size={13} />}
-              title="Delete this translation"
+              title={t('Delete this translation')}
               onClick={async () => {
                 await api.deleteReportTranslation(meta.id, current.code)
                 choose('')
@@ -295,7 +315,7 @@ export function ReportPane({
           disabled={runningHere || (!!view && text === null)}
           onClick={() => api.exportReport(meta.id, view || undefined)}
         >
-          Save as…
+          {t('Save as…')}
         </Button>
       </div>
 
@@ -310,8 +330,10 @@ export function ReportPane({
         <div className="flex items-center gap-2 rounded-[10px] border border-brand-500/20 bg-brand-500/[0.07] px-3.5 py-2.5 text-[13px] text-brand-700">
           <Loader2 size={14} className="animate-spin text-brand-500" />
           <span className="flex-1">
-            Translating to {viewing?.label}… {AGENT_LABELS[agentKindOf(meta.agent)]} translates
-            outside the conversation.
+            {t('Translating to {language}… {agent} translates outside the conversation.', {
+              language: viewing?.label ?? '',
+              agent: AGENT_LABELS[agentKindOf(meta.agent)]
+            })}
           </span>
           <Button
             size="sm"
@@ -319,7 +341,7 @@ export function ReportPane({
             icon={<Square size={11} />}
             onClick={() => api.cancelTranslation(meta.id)}
           >
-            Cancel
+            {t('Cancel')}
           </Button>
         </div>
       )}
@@ -327,14 +349,14 @@ export function ReportPane({
       {current?.stale && !runningHere && (
         <div className="flex items-center gap-2 rounded-[10px] border border-amber-500/25 bg-amber-500/[0.08] px-3.5 py-2.5 text-[13px] text-amber-800">
           <AlertTriangle size={14} className="shrink-0" />
-          <span className="flex-1">The report changed after this translation was made.</span>
+          <span className="flex-1">{t('The report changed after this translation was made.')}</span>
           <Button
             size="sm"
             icon={<RefreshCw size={12} />}
             disabled={busy}
             onClick={() => void start(current)}
           >
-            Retranslate
+            {t('Retranslate')}
           </Button>
         </div>
       )}
@@ -346,13 +368,13 @@ export function ReportPane({
           live ? (
             <Markdown text={live} className="prose-base" />
           ) : (
-            <p className="text-[13px] text-gray-500">Waiting for the agent…</p>
+            <p className="text-[13px] text-gray-500">{t('Waiting for the agent…')}</p>
           )
         ) : text !== null ? (
           <Markdown text={text} className="prose-base" />
         ) : (
           <div className="flex items-center gap-2 text-[13px] text-gray-500">
-            <Loader2 size={14} className="animate-spin text-brand-500" /> Loading…
+            <Loader2 size={14} className="animate-spin text-brand-500" /> {t('Loading…')}
           </div>
         )}
       </div>

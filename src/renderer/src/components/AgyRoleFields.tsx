@@ -1,6 +1,7 @@
 import { agyRoleName, isAgyOrchestrator, splitAgyRoleName } from "@dawnlit/agent-harness/models";
 import type { AgentModel } from "../../../shared/types";
 import { inputCls } from "../lib/cls";
+import { t } from '../lib/i18n'
 import { ModelOptions } from "./ModelOptions";
 import { Field } from "./ui";
 
@@ -33,10 +34,12 @@ export function AgyRoleFields({
   // a name no listed model goes by (or the list not in yet): shown as it is, until another is picked
   const unlisted = value !== '' && !choice
   const efforts = offered.find((m) => m.id === choice?.model)?.efforts ?? []
-  const Role = role === 'planner' ? 'Planner' : 'Executor'
   return (
     <div className="grid grid-cols-2 gap-4">
-      <Field label={`Orchestrator ${role}`} hint={hint}>
+      <Field
+        label={role === 'planner' ? t('Orchestrator planner') : t('Orchestrator executor')}
+        hint={hint}
+      >
         <select
           className={inputCls}
           value={unlisted ? value : (choice?.model ?? '')}
@@ -47,14 +50,14 @@ export function AgyRoleFields({
             onChange(id ? agyRoleName(models, id, choice?.effort) : '')
           }}
         >
-          <option value="">agy&apos;s choice</option>
+          <option value="">{t("agy's choice")}</option>
           <ModelOptions models={offered} note={providerNote} />
           {unlisted && <option value={value}>{value}</option>}
         </select>
       </Field>
       <Field
-        label={`${Role} effort`}
-        hint={choice && efforts.length === 0 ? 'Not adjustable for this model.' : undefined}
+        label={role === 'planner' ? t('Planner effort') : t('Executor effort')}
+        hint={choice && efforts.length === 0 ? t('Not adjustable for this model.') : undefined}
       >
         <select
           className={inputCls}
@@ -66,7 +69,7 @@ export function AgyRoleFields({
           {/* a leveled model is named with its level, so it has no default one */}
           {efforts.length === 0 && (
             <option value="">
-              {choice ? 'Not adjustable' : unlisted ? 'As named' : "agy's choice"}
+              {choice ? t('Not adjustable') : unlisted ? t('As named') : t("agy's choice")}
             </option>
           )}
           {efforts.map((x) => (

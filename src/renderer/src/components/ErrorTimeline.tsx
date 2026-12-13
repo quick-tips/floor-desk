@@ -3,6 +3,7 @@ import { AlertTriangle } from 'lucide-react'
 import type { VosFault } from '../../../shared/types'
 import { faultSpan, faultStateLabel, msToWall, sameFault, wallToMs } from '../../../shared/vos'
 import { cx } from '../lib/cls'
+import { t, tp } from '../lib/i18n'
 
 // Errors on a time axis: one lane per error code (in order of first occurrence), a bar from each
 // error's start to its end, and an "errors started" strip on top. Times are wall-clock ms (wallToMs).
@@ -55,13 +56,20 @@ function when(t: string | null, ref?: string | null): string {
   return ref && s.slice(0, 10) === ref.slice(0, 10) ? s.slice(11) : s.slice(5)
 }
 
-function durationText(ms: number): string {
+/** `round`: a whole number of the larger unit leaves the smaller one out ("5 min", not "5 min 0 s"). */
+function durationText(ms: number, round = false): string {
   const s = Math.round(ms / 1000)
-  if (s < 60) return `${s} s`
+  if (s < 60) return t('{n} s', { n: s })
   const m = Math.floor(s / 60)
-  if (m < 60) return `${m} min ${s % 60} s`
+  if (m < 60) {
+    return round && s % 60 === 0 ? t('{n} min', { n: m }) : t('{m} min {s} s', { m, s: s % 60 })
+  }
   const h = Math.floor(m / 60)
-  return h < 48 ? `${h} h ${m % 60} min` : `${Math.floor(h / 24)} d ${h % 24} h`
+  if (h < 48) {
+    return round && m % 60 === 0 ? t('{n} h', { n: h }) : t('{h} h {m} min', { h, m: m % 60 })
+  }
+  const d = Math.floor(h / 24)
+  return round && h % 24 === 0 ? t('{n} d', { n: d }) : t('{d} d {h} h', { d, h: h % 24 })
 }
 
 interface Placed {
@@ -265,10 +273,10 @@ export default function ErrorTimeline({
             className="flex shrink-0 flex-col justify-center px-4 text-[11px] leading-tight"
             style={{ width: LABEL_W }}
           >
-            <span className="font-medium text-gray-700">Errors started</span>
+            <span className="font-medium text-gray-700">{t('Errors started')}</span>
             {buckets.step > 0 && (
               <span className="text-gray-400">
-                per {durationText(buckets.step).replace(/ 0 (s|min|h)$/, '')}
+                {t('per {duration}', { duration: durationText(buckets.step, true) })}
               </span>
             )}
           </div>
@@ -340,7 +348,12 @@ export default function ErrorTimeline({
                       width: (dot ? DOT : bw) + pad * 2,
                       height: LANE_H
                     }}
-                    aria-label={`${p.f.code} from ${p.f.startTime ?? '?'} to ${p.f.endTime ?? 'now'}, ${faultStateLabel(p.f.state)}`}
+                    aria-label={t('{code} from {from} to {to}, {state}', {
+                      code: p.f.code,
+                      from: p.f.startTime ?? '?',
+                      to: p.f.endTime ?? t('now'),
+                      state: faultStateLabel(p.f.state, t)
+                    })}
                     onClick={() => onSelect(p.f)}
                     onPointerMove={(e) => tipAt(e, { kind: 'fault', p })}
                     onPointerLeave={() => setTip(null)}
@@ -394,7 +407,9 @@ export default function ErrorTimeline({
       </div>
 
       {placedCount === 0 && (
-        <p className="px-4 py-4 text-[13px] text-gray-500">No errors with a start time here.</p>
+        <p className="px-4 py-4 text-[13px] text-gray-500">
+          {t('No errors with a start time here.')}
+        </p>
       )}
 
       {tip && (
@@ -428,7 +443,7 @@ function Tooltip({
       {tip.kind === 'bucket' ? (
         <>
           <div className="font-semibold text-gray-900 tabular-nums">
-            {tip.count} error{tip.count === 1 ? '' : 's'} started
+            {tp(tip.count, '{n} error started', '{n} errors started')}
           </div>
           <div className="text-gray-500 tabular-nums">
             {msToWall(tip.from).slice(5, 16)} – {msToWall(tip.to).slice(11, 16)}
@@ -443,22 +458,22 @@ function Tooltip({
 
 function FaultTip({ p }: { p: Placed }): React.JSX.Element {
   const { f } = p
-  const state = faultStateLabel(f.state)
+  const state = faultStateLabel(f.state, t)
   return (
     <>
       <div className="font-semibold text-gray-900 tabular-nums">
-        {when(f.startTime)} → {p.active ? 'still active' : when(f.endTime, f.startTime)}
+        {when(f.startTime)} → {p.active ? t('still active') : when(f.endTime, f.startTime)}
       </div>
       <div className="text-gray-500 tabular-nums">
         {f.duration || durationText(p.end - p.start)}
-        {p.active && ' so far'}
+        {p.active && ` ${t('so far')}`}
       </div>
       <div className="mt-1.5 flex items-center gap-2">
         <span
           className="h-2 w-2 shrink-0 rounded-full"
           style={{ background: p.active ? COLOR_ACTIVE : COLOR_CLEARED }}
         />
-        <span className="font-mono font-medium text-gray-900">{f.code || '(no code)'}</span>
+        <span className="font-mono font-medium text-gray-900">{f.code || t('(no code)')}</span>
         {f.level && (
           <span className="rounded-full bg-black/[0.06] px-1.5 py-[1px] text-[10px] font-medium text-gray-700">
             {/^\d+$/.test(f.level) ? `L${f.level}` : f.level}
@@ -472,9 +487,15 @@ function FaultTip({ p }: { p: Placed }): React.JSX.Element {
         )}
       </div>
       {f.desc && <div className="mt-1 text-gray-700">{f.desc}</div>}
-      {f.x && f.y && <div className="mt-0.5 text-gray-400">at {`${f.x}, ${f.y}`}</div>}
+      {f.x && f.y && (
+        <div className="mt-0.5 text-gray-400">
+          {t('at {position}', { position: `${f.x}, ${f.y}` })}
+        </div>
+      )}
       <div className="mt-1.5 text-[11px] text-gray-400">
-        Click for details{f.logId !== undefined ? ' and the error log' : ''}.
+        {f.logId !== undefined
+          ? t('Click for details and the error log.')
+          : t('Click for details.')}
       </div>
     </>
   )
@@ -486,16 +507,16 @@ export function TimelineLegend({ marker }: { marker?: string }): React.JSX.Eleme
     <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] text-gray-500">
       <span className="flex items-center gap-1.5">
         <span className="h-2.5 w-4 rounded-full" style={{ background: COLOR_CLEARED }} />
-        Error (start → end)
+        {t('Error (start → end)')}
       </span>
       <span className="flex items-center gap-1.5">
         <span className="h-2.5 w-4 rounded-full" style={{ background: COLOR_ACTIVE }} />
         <AlertTriangle size={11} className="text-red-500" />
-        Still active
+        {t('Still active')}
       </span>
       <span className="flex items-center gap-1.5">
         <span className="h-2 w-2 rounded-full" style={{ background: COLOR_CLEARED }} />
-        Too short for a bar at this zoom
+        {t('Too short for a bar at this zoom')}
       </span>
       {marker && (
         <span className="flex items-center gap-1.5">

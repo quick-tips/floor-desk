@@ -2,6 +2,7 @@ import { useContext } from 'react'
 import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { cx } from '../lib/cls'
+import { t } from '../lib/i18n'
 import { isWebLink, LinkScopeContext, looksLikePath, openLink, useLinkPath } from '../lib/links'
 
 /**
@@ -44,7 +45,7 @@ function keepFileLinks(url: string, key: string): string {
   return defaultUrlTransform(url)
 }
 
-const FILE_HINT = 'Click to open · Shift+click to show in its folder'
+const fileHint = (): string => t('Click to open · Shift+click to show in its folder')
 
 function LinkOut({
   href,
@@ -58,7 +59,7 @@ function LinkOut({
   return (
     <a
       href={href}
-      title={href && !href.startsWith('#') ? (web ? href : `${href}\n${FILE_HINT}`) : undefined}
+      title={href && !href.startsWith('#') ? (web ? href : `${href}\n${fileHint()}`) : undefined}
       onClick={(e) => {
         e.preventDefault()
         if (href && !href.startsWith('#')) void openLink(scope, href, e.shiftKey)
@@ -86,7 +87,7 @@ function Code({
     <a
       href={web ? text : undefined}
       className="cursor-pointer decoration-dotted underline-offset-2"
-      title={web ? text : `${path}\n${FILE_HINT}`}
+      title={web ? text : `${path}\n${fileHint()}`}
       onClick={(e) => {
         e.preventDefault()
         void openLink(scope, web ? text : path!, e.shiftKey)

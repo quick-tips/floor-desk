@@ -4,6 +4,7 @@ import { ALL_LOCATIONS, type Dump, type Settings } from "../../../shared/types";
 import { cx } from "../lib/cls";
 import { activeLocationOf, api } from "../lib/hooks";
 import { useNav } from "../lib/nav";
+import { t } from '../lib/i18n'
 
 /**
  * Location picker at the top of the sidebar: switch between configured locations, view all
@@ -44,7 +45,7 @@ export default function LocationSwitcher({
 
   const isAll = settings?.activeLocationId === ALL_LOCATIONS
   const active = activeLocationOf(settings)
-  const label = isAll ? 'All locations' : (active?.name ?? 'Loading…')
+  const label = isAll ? t('All locations') : (active?.name ?? t('Loading…'))
 
   const choose = async (id: string): Promise<void> => {
     setOpen(false)
@@ -58,7 +59,7 @@ export default function LocationSwitcher({
         type="button"
         disabled={!settings}
         onClick={() => setOpen((v) => !v)}
-        title={isAll ? 'Showing all locations' : `Active location: ${label}`}
+        title={isAll ? t('Showing all locations') : t('Active location: {name}', { name: label })}
         className={cx(
           'flex w-full items-center gap-2 rounded-[8px] border px-2.5 py-1.5 text-left text-[12.5px] transition-[background-color,border-color,box-shadow]',
           open
@@ -76,7 +77,7 @@ export default function LocationSwitcher({
       {open && settings && (
         <div className="mac-popover absolute left-2.5 right-2.5 top-full z-50 mt-1.5 overflow-hidden rounded-[10px] bg-white/[0.96] p-1 text-gray-800 backdrop-blur-2xl">
           <div className="px-2 py-1 text-[10.5px] font-semibold tracking-[0.02em] text-gray-400">
-            Location
+            {t('Location')}
           </div>
           <div className="max-h-60 space-y-0.5 overflow-y-auto">
             {settings.locations.map((loc) => {
@@ -121,7 +122,7 @@ export default function LocationSwitcher({
                 <Globe size={12} className="text-gray-400" />
               )}
             </span>
-            <span className="min-w-0 flex-1 truncate">All locations</span>
+            <span className="min-w-0 flex-1 truncate">{t('All locations')}</span>
             <span className="shrink-0 text-[11px] text-gray-400 tabular-nums">{dumps.length}</span>
           </button>
           <div className="my-1 border-t border-black/[0.07]" />
@@ -134,7 +135,7 @@ export default function LocationSwitcher({
             className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[12.5px] text-gray-600 transition-colors hover:bg-black/[0.05] hover:text-gray-900"
           >
             <SlidersHorizontal size={12} className="w-3.5 shrink-0 text-gray-400" />
-            <span>Manage locations…</span>
+            <span>{t('Manage locations…')}</span>
           </button>
         </div>
       )}

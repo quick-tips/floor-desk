@@ -21,8 +21,9 @@ import { cx } from '../lib/cls'
 import { formatBytes, ipcError } from '../lib/format'
 import { api } from '../lib/hooks'
 import { addMedia, useAddState } from '../lib/mediaAdd'
+import { dateLocale, t, tj } from '../lib/i18n'
 
-const trash = (): string => (api.platform === 'darwin' ? 'the Trash' : 'the Recycle Bin')
+const trash = (): string => (api.platform === 'darwin' ? t('the Trash') : t('the Recycle Bin'))
 
 export default function DumpMediaCard({ dump }: { dump: Dump }): React.JSX.Element {
   const [items, setItems] = useState<DumpMedia[] | null>(null)
@@ -56,35 +57,35 @@ export default function DumpMediaCard({ dump }: { dump: Dump }): React.JSX.Eleme
     <section className="mac-card p-3.5">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="text-[11.5px] font-semibold text-gray-500">
-          Photos & videos{items?.length ? ` (${items.length})` : ''}
+          {items?.length ? t('Photos & videos ({n})', { n: items.length }) : t('Photos & videos')}
         </h3>
         <div className="flex items-center gap-3">
           {add.busy && <Loader2 size={12} className="animate-spin text-brand-500" />}
           {!!items?.length && (
             <button
               className="text-[11.5px] font-medium text-brand-600 hover:underline"
-              title="Open the dump's _media folder"
+              title={t("Open the dump's _media folder")}
               onClick={() => void api.openDumpMediaFolder(dump.id).catch(console.error)}
             >
-              Folder
+              {t('Folder')}
             </button>
           )}
           <button
             className="text-[11.5px] font-medium text-brand-600 hover:underline disabled:opacity-45"
             disabled={add.busy}
-            title="Copy photos and videos from this computer into the dump"
+            title={t('Copy photos and videos from this computer into the dump')}
             onClick={() => void addMedia(dump.id)}
           >
-            {add.busy ? 'Adding…' : 'Add…'}
+            {add.busy ? t('Adding…') : t('Add…')}
           </button>
         </div>
       </div>
       {items && items.length === 0 && (
         <p className="text-[12px] leading-snug text-gray-400">
-          None yet. Drop photos and videos on this page or click Add…, or take them with FloorPilot
-          on a paired phone (Logs → this dump). They are kept in the dump&apos;s{' '}
-          <span className="font-mono">_media</span> folder, so Export 7z takes them along and the
-          agent can look at the photos.
+          {tj(
+            "None yet. Drop photos and videos on this page or click Add…, or take them with FloorPilot on a paired phone (Logs → this dump). They are kept in the dump's {folder} folder, so Export 7z takes them along and the agent can look at the photos.",
+            { folder: <span className="font-mono">_media</span> }
+          )}
         </p>
       )}
       {!!items?.length && (
@@ -128,7 +129,7 @@ function Tile({
   return (
     <button
       onClick={onOpen}
-      title={`${m.name}\n${formatBytes(m.size)} · taken ${new Date(m.takenAt).toLocaleString()}`}
+      title={`${m.name}\n${formatBytes(m.size)} · ${t('taken {date}', { date: new Date(m.takenAt).toLocaleString(dateLocale()) })}`}
       className="group relative aspect-square overflow-hidden rounded-[6px] bg-black/[0.05] ring-1 ring-black/[0.06] transition-shadow hover:ring-2 hover:ring-brand-500/60"
     >
       {failed ? (
@@ -215,9 +216,9 @@ function MediaViewer({
 
   const remove = async (): Promise<void> => {
     const ok = await api.confirm(
-      `Move ${m.name} to ${trash()}?`,
-      `It is taken out of this log dump. You can restore it from ${trash()}.`,
-      'Move'
+      t('Move {name} to {trash}?', { name: m.name, trash: trash() }),
+      t('It is taken out of this log dump. You can restore it from {trash}.', { trash: trash() }),
+      t('Move')
     )
     if (!ok) return
     setError('')
@@ -237,26 +238,27 @@ function MediaViewer({
         <div className="min-w-0 flex-1">
           <div className="selectable truncate font-mono text-[13px]">{m.name}</div>
           <div className="text-[11.5px] text-white/55 tabular-nums">
-            {index + 1} of {items.length} · {m.kind} · {formatBytes(m.size)} · taken{' '}
-            {new Date(m.takenAt).toLocaleString()}
+            {t('{i} of {n}', { i: index + 1, n: items.length })} ·{' '}
+            {m.kind === 'video' ? t('video') : t('photo')} · {formatBytes(m.size)} ·{' '}
+            {t('taken {date}', { date: new Date(m.takenAt).toLocaleString(dateLocale()) })}
           </div>
         </div>
         <ViewerButton
           icon={<ExternalLink size={13} />}
-          title="Open it in the system's viewer or player"
+          title={t("Open it in the system's viewer or player")}
           onClick={() => void api.openPath(m.path)}
         >
-          Open
+          {t('Open')}
         </ViewerButton>
         <ViewerButton icon={<FolderOpen size={13} />} onClick={() => void api.showItem(m.path)}>
-          Show in folder
+          {t('Show in folder')}
         </ViewerButton>
         <ViewerButton icon={<Trash2 size={13} />} onClick={() => void remove()}>
-          Delete
+          {t('Delete')}
         </ViewerButton>
         <button
-          aria-label="Close"
-          title="Close (Esc)"
+          aria-label={t('Close')}
+          title={t('Close (Esc)')}
           onClick={onClose}
           className="ml-1 flex h-8 w-8 items-center justify-center rounded-full text-white/80 hover:bg-white/[0.12] hover:text-white"
         >
@@ -276,14 +278,19 @@ function MediaViewer({
           >
             {m.kind === 'video' ? <Film size={34} /> : <ImageIcon size={34} />}
             <p>
-              This {m.kind} can&apos;t be shown here (its format or codec isn&apos;t one the app
-              plays).
+              {m.kind === 'video'
+                ? t("This video can't be shown here (its format or codec isn't one the app plays).")
+                : t(
+                    "This photo can't be shown here (its format or codec isn't one the app plays)."
+                  )}
             </p>
             <ViewerButton
               icon={<ExternalLink size={13} />}
               onClick={() => void api.openPath(m.path)}
             >
-              Open in the system&apos;s {m.kind === 'video' ? 'player' : 'viewer'}
+              {m.kind === 'video'
+                ? t("Open in the system's player")
+                : t("Open in the system's viewer")}
             </ViewerButton>
           </div>
         ) : m.kind === 'photo' ? (
@@ -309,7 +316,7 @@ function MediaViewer({
         )}
         {prev && (
           <button
-            aria-label="Previous"
+            aria-label={t('Previous')}
             className={cx(arrow, 'left-3')}
             onClick={(e) => {
               stop(e)
@@ -321,7 +328,7 @@ function MediaViewer({
         )}
         {next && (
           <button
-            aria-label="Next"
+            aria-label={t('Next')}
             className={cx(arrow, 'right-3')}
             onClick={(e) => {
               stop(e)

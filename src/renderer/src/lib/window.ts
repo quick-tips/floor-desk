@@ -1,16 +1,17 @@
 import { useState } from 'react'
 import { wallMsOf } from '../../../shared/vos'
+import { tl } from './i18n'
 
 export const HOUR = 3600e3
 const MINUTE = 60e3
 
-/** Time-window presets: label, length in ms. */
+/** Time-window presets: label (shown with t()), length in ms. */
 export const SPANS: [string, number][] = [
-  ['1 h', HOUR],
-  ['6 h', 6 * HOUR],
-  ['24 h', 24 * HOUR],
-  ['3 d', 72 * HOUR],
-  ['7 d', 168 * HOUR]
+  [tl('1 h'), HOUR],
+  [tl('6 h'), 6 * HOUR],
+  [tl('24 h'), 24 * HOUR],
+  [tl('3 d'), 72 * HOUR],
+  [tl('7 d'), 168 * HOUR]
 ]
 
 const nowWall = (): number => wallMsOf(new Date())

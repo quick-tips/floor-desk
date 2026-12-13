@@ -60,26 +60,36 @@ import {
 } from '../../../shared/timezone'
 import { suggestType, typeOf, unmatchedModels } from '../lib/robot'
 import { useNav } from '../lib/nav'
+import { dateLocale, t, tj, tl, tp } from '../lib/i18n'
 
 const SOURCE_ICON = {
   library: <HardDrive size={13} />,
   linked: <Link2 size={13} />
 }
 const SOURCE_LABEL = {
-  library: 'In the app library (copied / extracted)',
-  linked: 'Indexed in place'
+  library: tl('In the app library (copied / extracted)'),
+  linked: tl('Indexed in place')
 }
 const IP_SOURCE: Record<DumpIpSource, { label: string; title: string }> = {
-  name: { label: 'folder name', title: 'The dump folder (or one above it) is named <ip>_<time>' },
+  name: {
+    label: tl('folder name'),
+    title: tl('The dump folder (or one above it) is named <ip>_<time>')
+  },
   logsFolder: {
-    label: 'logs folder',
-    title: 'The logs folder inside the dump is named <ip>_<time>'
+    label: tl('logs folder'),
+    title: tl('The logs folder inside the dump is named <ip>_<time>')
   },
   ifconfig: {
     label: 'ifconfig.log',
-    title: "The address of the interface with the default route (wifi.log's route table)"
+    title: tl("The address of the interface with the default route (wifi.log's route table)")
   },
-  pm2: { label: 'pm2 agent log', title: "The robotNo in nav_client's pm2_agent.log" }
+  pm2: { label: tl('pm2 agent log'), title: tl("The robotNo in nav_client's pm2_agent.log") }
+}
+const STATUS_TITLE: Record<string, string> = {
+  running: tl('Running'),
+  done: tl('Done'),
+  error: tl('Error'),
+  stopped: tl('Stopped')
 }
 
 /** The date the list is sorted by: when the robot's logs were collected, or added to the library. */
@@ -225,7 +235,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
       <section className="flex min-w-0 flex-1 flex-col">
         <header className="app-drag flex min-h-[52px] flex-wrap items-center gap-2 border-b border-black/[0.08] bg-white/90 px-4 py-2 backdrop-blur-xl">
           <h1 className="mr-1.5 text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
-            Log dumps
+            {t('Log dumps')}
           </h1>
           <div className="relative w-60">
             <Search
@@ -234,7 +244,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
             />
             <input
               className={cx(searchInputCls, 'h-8 py-1')}
-              placeholder="Search IP, robot code, notes…"
+              placeholder={t('Search IP, robot code, notes…')}
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
@@ -244,19 +254,19 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
           >
-            <option value="all">All robot types</option>
-            {types.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
+            <option value="all">{t('All robot types')}</option>
+            {types.map((ty) => (
+              <option key={ty.id} value={ty.id}>
+                {ty.name}
               </option>
             ))}
-            <option value="none">Unassigned</option>
+            <option value="none">{t('Unassigned')}</option>
           </select>
           <div className="flex-1" />
           {isAll && locations.length > 1 && targetLoc && (
             <label
               className="flex items-center gap-1.5 text-[12px] text-gray-500"
-              title="Location for newly added folders, archives, and VOS downloads"
+              title={t('Location for newly added folders, archives, and VOS downloads')}
             >
               <MapPin size={13} className="shrink-0 text-gray-400" />
               <select
@@ -266,7 +276,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
               >
                 {locations.map((l) => (
                   <option key={l.id} value={l.id}>
-                    Import to: {l.name}
+                    {t('Import to: {name}', { name: l.name })}
                   </option>
                 ))}
               </select>
@@ -276,10 +286,13 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
             <Button
               size="sm"
               icon={<Download size={13} />}
-              title={`Download a robot's logs around a time from ${targetLoc.name}'s VOS, and optionally analyze them as soon as they arrive`}
+              title={t(
+                "Download a robot's logs around a time from {name}'s VOS, and optionally analyze them as soon as they arrive",
+                { name: targetLoc.name }
+              )}
               onClick={() => setFromVos(true)}
             >
-              From VOS
+              {t('From VOS')}
             </Button>
           )}
           <Button
@@ -287,12 +300,14 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
             icon={<FolderInput size={13} />}
             onClick={async () => {
               const p = await api.pickFolder(
-                targetLoc ? `Add a log dump folder to ${targetLoc.name}` : 'Add a log dump folder'
+                targetLoc
+                  ? t('Add a log dump folder to {name}', { name: targetLoc.name })
+                  : t('Add a log dump folder')
               )
               if (p) await api.importPaths([p], targetLoc?.id)
             }}
           >
-            Add folder
+            {t('Add folder')}
           </Button>
           <Button
             size="sm"
@@ -302,16 +317,16 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
               if (ps.length) await api.importPaths(ps, targetLoc?.id)
             }}
           >
-            Add archives
+            {t('Add archives')}
           </Button>
           <Button
             size="sm"
             variant="ghost"
             icon={<RefreshCw size={13} className={lib.scanning ? 'animate-spin' : ''} />}
             onClick={() => api.rescan()}
-            title="Rescan log folders"
+            title={t('Rescan log folders')}
           >
-            Rescan
+            {t('Rescan')}
           </Button>
         </header>
 
@@ -334,7 +349,9 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                     {Math.floor(j.progress * 100)}%
                   </span>
                 )}
-                {j.status === 'cancelled' && <span className="text-gray-500">— cancelled</span>}
+                {j.status === 'cancelled' && (
+                  <span className="text-gray-500">— {t('cancelled')}</span>
+                )}
                 {j.error && <span className="truncate text-red-600">— {j.error}</span>}
                 <span className="text-gray-400 tabular-nums">{timeAgo(j.startedAt)}</span>
                 {j.status === 'running' && j.cancellable && (
@@ -342,7 +359,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                     className="text-[11.5px] font-medium text-brand-600 hover:underline"
                     onClick={() => void api.cancelJob(j.id)}
                   >
-                    Cancel
+                    {t('Cancel')}
                   </button>
                 )}
                 {j.status === 'done' && j.outputPath && (
@@ -350,7 +367,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                     className="text-[11.5px] font-medium text-brand-600 hover:underline"
                     onClick={() => void api.showItem(j.outputPath!)}
                   >
-                    Show in folder
+                    {t('Show in folder')}
                   </button>
                 )}
               </div>
@@ -360,7 +377,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                 className="text-[11.5px] font-medium text-brand-600 hover:underline"
                 onClick={() => api.clearFinishedJobs()}
               >
-                Clear finished
+                {t('Clear finished')}
               </button>
             )}
           </div>
@@ -372,23 +389,24 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
               icon={<FolderSearch size={30} strokeWidth={1.6} />}
               title={
                 lib.scanning
-                  ? 'Scanning…'
+                  ? t('Scanning…')
                   : activeLoc && locations.length > 1
-                    ? `No log dumps in ${activeLoc.name} yet`
-                    : 'No log dumps yet'
+                    ? t('No log dumps in {name} yet', { name: activeLoc.name })
+                    : t('No log dumps yet')
               }
             >
-              Drop dump folders or .tar.gz / .7z archives here, use <b>Add folder</b>
-              {targetLoc?.vosServer.trim() ? (
-                <>
-                  , or download a robot&apos;s logs with <b>From VOS</b>
-                </>
-              ) : null}
-              .
+              {targetLoc?.vosServer.trim()
+                ? tj(
+                    "Drop dump folders or .tar.gz / .7z archives here, use {add}, or download a robot's logs with {vos}.",
+                    { add: <b>{t('Add folder')}</b>, vos: <b>{t('From VOS')}</b> }
+                  )
+                : tj('Drop dump folders or .tar.gz / .7z archives here, or use {add}.', {
+                    add: <b>{t('Add folder')}</b>
+                  })}
               {activeLoc && lib.dumps.length > 0 && (
                 <div className="mt-3">
                   <Button size="sm" onClick={() => void api.setActiveLocation(ALL_LOCATIONS)}>
-                    Show all {lib.dumps.length} dumps across all locations
+                    {t('Show all {n} dumps across all locations', { n: lib.dumps.length })}
                   </Button>
                 </div>
               )}
@@ -397,36 +415,38 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
             <table className="w-full border-collapse text-[13px]">
               <thead className="sticky top-0 z-10 border-b border-black/[0.08] bg-[#fafafa]/95 text-left text-[11px] font-semibold text-gray-500 backdrop-blur-md">
                 <tr>
-                  <th className="px-4 py-2 font-semibold">Dump</th>
-                  {showLocColumn && <th className="px-2.5 py-2 font-semibold">Location</th>}
-                  <th className="px-2.5 py-2 font-semibold">Robot type</th>
-                  <th className="px-2.5 py-2 font-semibold">Robot</th>
+                  <th className="px-4 py-2 font-semibold">{t('Dump')}</th>
+                  {showLocColumn && <th className="px-2.5 py-2 font-semibold">{t('Location')}</th>}
+                  <th className="px-2.5 py-2 font-semibold">{t('Robot type')}</th>
+                  <th className="px-2.5 py-2 font-semibold">{t('Robot')}</th>
                   <SortHeader
-                    label="Collected"
-                    what="when the robot's logs were collected"
+                    label={t('Collected')}
+                    what={t("when the robot's logs were collected")}
                     k="collected"
                     sort={sort}
                     onSort={sortBy}
                   />
                   <th
                     className="px-2.5 py-2 font-semibold"
-                    title="The UTC offset the robot logs in, checked against its location's time zone (or, without one, the offset most of the location's robots log in)"
+                    title={t(
+                      "The UTC offset the robot logs in, checked against its location's time zone (or, without one, the offset most of the location's robots log in)"
+                    )}
                   >
-                    Time zone
+                    {t('Time zone')}
                   </th>
                   <SortHeader
-                    label="Added"
-                    what="when the dump was added to the library"
+                    label={t('Added')}
+                    what={t('when the dump was added to the library')}
                     k="added"
                     sort={sort}
                     onSort={sortBy}
                   />
-                  <th className="px-2.5 py-2 pr-4 text-right font-semibold">Analyses</th>
+                  <th className="px-2.5 py-2 pr-4 text-right font-semibold">{t('Analyses')}</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((d) => {
-                  const t = typeOf(d, types)
+                  const ty = typeOf(d, types)
                   const locName = locById.get(d.locationId)?.name
                   const isSelected = d.id === dumpId
                   return (
@@ -444,7 +464,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                         <div className="flex items-center gap-2">
                           <span
                             className={cx(isSelected ? 'text-brand-600' : 'text-gray-400')}
-                            title={SOURCE_LABEL[d.source]}
+                            title={t(SOURCE_LABEL[d.source])}
                           >
                             {SOURCE_ICON[d.source]}
                           </span>
@@ -459,7 +479,11 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                           {!!d.mediaCount && (
                             <span
                               className="inline-flex items-center gap-0.5 text-[11px] text-gray-400 tabular-nums"
-                              title={`${d.mediaCount} photo${d.mediaCount === 1 ? '' : 's'} and video${d.mediaCount === 1 ? '' : 's'} attached`}
+                              title={tp(
+                                d.mediaCount,
+                                '{n} photo and video attached',
+                                '{n} photos and videos attached'
+                              )}
                             >
                               <Camera size={11} />
                               {d.mediaCount}
@@ -476,13 +500,13 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                         </td>
                       )}
                       <td className="px-2.5 py-2">
-                        {t ? (
-                          <Badge color={t.color}>
-                            {t.name}
-                            {d.overrideTypeId && <span title="Set manually">*</span>}
+                        {ty ? (
+                          <Badge color={ty.color}>
+                            {ty.name}
+                            {d.overrideTypeId && <span title={t('Set manually')}>*</span>}
                           </Badge>
                         ) : (
-                          <Badge>Unassigned</Badge>
+                          <Badge>{t('Unassigned')}</Badge>
                         )}
                       </td>
                       <td className="px-2.5 py-2 font-mono text-[12px] text-gray-600">
@@ -496,7 +520,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                       </td>
                       <td
                         className="whitespace-nowrap px-2.5 py-2 text-[12.5px] text-gray-500 tabular-nums"
-                        title={new Date(d.addedAt).toLocaleString()}
+                        title={new Date(d.addedAt).toLocaleString(dateLocale())}
                       >
                         {timeAgo(d.addedAt)}
                       </td>
@@ -511,31 +535,35 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
           )}
         </div>
         <footer className="border-t border-black/[0.07] bg-canvas/85 px-4 py-1.5 text-[11.5px] text-gray-500 tabular-nums">
-          {filtered.length} of {locDumps.length} dumps
+          {t('{shown} of {total} dumps', { shown: filtered.length, total: locDumps.length })}
           {clocksOff > 0 && (
             <span className="text-amber-700">
               {' · '}
-              {clocksOff} off the site&apos;s time zone
+              {t("{n} off the site's time zone", { n: clocksOff })}
             </span>
           )}
           {activeLoc && lib.dumps.length > locDumps.length && (
-            <span> ({lib.dumps.length} across all locations)</span>
+            <span> {t('({n} across all locations)', { n: lib.dumps.length })}</span>
           )}
           {lib.hiddenCount > 0 && (
             <>
               {' · '}
-              {lib.hiddenCount} hidden{' '}
+              {t('{n} hidden', { n: lib.hiddenCount })}{' '}
               <button
                 className="font-medium text-brand-600 hover:underline"
                 onClick={() => api.unhideAll()}
               >
-                show again
+                {t('show again')}
               </button>
             </>
           )}
-          {' · drop folders or archives anywhere on this page to import'}
-          {selected && ', photos and videos to add them to the open dump'}
-          {targetLoc && locations.length > 1 && ` into ${targetLoc.name}`}
+          {' · '}
+          {targetLoc && locations.length > 1
+            ? t('drop folders or archives anywhere on this page to import into {location}', {
+                location: targetLoc.name
+              })
+            : t('drop folders or archives anywhere on this page to import')}
+          {selected && t(', photos and videos to add them to the open dump')}
         </footer>
       </section>
 
@@ -554,17 +582,15 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
               <Upload size={24} />
             </div>
             <div className="text-[14px] font-semibold tracking-[-0.01em] text-gray-900">
-              {dragMedia && selected ? (
-                <>
-                  Drop photos and videos to add them to{' '}
-                  <span className="font-mono">{selected.name}</span>
-                </>
-              ) : (
-                <>
-                  Drop dump folders or archives to import
-                  {targetLoc && locations.length > 1 ? ` into ${targetLoc.name}` : ''}
-                </>
-              )}
+              {dragMedia && selected
+                ? tj('Drop photos and videos to add them to {name}', {
+                    name: <span className="font-mono">{selected.name}</span>
+                  })
+                : targetLoc && locations.length > 1
+                  ? t('Drop dump folders or archives to import into {location}', {
+                      location: targetLoc.name
+                    })
+                  : t('Drop dump folders or archives to import')}
             </div>
           </div>
         </div>
@@ -602,8 +628,10 @@ function SortHeader({
         )}
         title={
           active
-            ? `Sorted by ${what}, ${sort.desc ? 'newest' : 'oldest'} first. Click for ${sort.desc ? 'oldest' : 'newest'} first.`
-            : `Sort by ${what}, newest first`
+            ? sort.desc
+              ? t('Sorted by {what}, newest first. Click for oldest first.', { what })
+              : t('Sorted by {what}, oldest first. Click for newest first.', { what })
+            : t('Sort by {what}, newest first', { what })
         }
         onClick={() => onSort(k)}
       >
@@ -629,7 +657,7 @@ function ClockCell({ check }: { check?: ClockCheck }): React.JSX.Element {
   return check.status === 'off' ? (
     <span
       className="inline-flex items-center gap-1 rounded-[5px] bg-amber-500/[0.12] px-1.5 py-0.5 text-[12px] font-medium text-amber-800 tabular-nums"
-      title={`${label}: ${clockCheckText(check)}`}
+      title={`${label}: ${clockCheckText(check, t)}`}
     >
       <AlertTriangle size={11} />
       {label}
@@ -637,7 +665,7 @@ function ClockCell({ check }: { check?: ClockCheck }): React.JSX.Element {
   ) : (
     <span
       className="text-[12px] text-gray-500 tabular-nums"
-      title={`${label}: ${clockCheckText(check)}`}
+      title={`${label}: ${clockCheckText(check, t)}`}
     >
       {label}
     </span>
@@ -656,7 +684,7 @@ function DumpDetail({
   const { go, newAnalysis } = useNav()
   const [analyses] = useAnalyses()
   const [notes, setNotes] = useState(dump.notes)
-  const detected = types.find((t) => t.id === dump.detectedTypeId)
+  const detected = types.find((ty) => ty.id === dump.detectedTypeId)
   const [lib] = useLibrary()
   const model = unmatchedModels([dump], types)[0]
   const location = locations.find((l) => l.id === dump.locationId)
@@ -694,18 +722,20 @@ function DumpDetail({
             icon={<Play size={13} />}
             onClick={() => newAnalysis(dump.id)}
           >
-            New analysis
+            {t('New analysis')}
           </Button>
           <Button size="sm" icon={<FolderOpen size={13} />} onClick={() => api.openPath(dump.path)}>
-            Open
+            {t('Open')}
           </Button>
           <Button
             size="sm"
             icon={<FileArchive size={13} />}
-            title="Save this dump as a .7z, compressed as small as it gets (LZMA2, level 9, solid). The files go in unchanged; progress shows in the jobs list."
+            title={t(
+              'Save this dump as a .7z, compressed as small as it gets (LZMA2, level 9, solid). The files go in unchanged; progress shows in the jobs list.'
+            )}
             onClick={() => void api.exportDump(dump.id)}
           >
-            Export 7z
+            {t('Export 7z')}
           </Button>
           <div className="flex-1" />
           <Button
@@ -713,17 +743,21 @@ function DumpDetail({
             variant="ghost"
             className="text-gray-500 hover:text-red-600"
             icon={<Trash2 size={14} />}
-            title="Remove from list"
+            title={t('Remove from list')}
             onClick={async () => {
               const inLibrary = dump.source === 'library'
               const ok = await api.confirm(
                 inLibrary
-                  ? 'Delete this dump from the app library?'
-                  : 'Hide this dump from the list?',
+                  ? t('Delete this dump from the app library?')
+                  : t('Hide this dump from the list?'),
                 inLibrary
-                  ? 'The extracted/copied files in the library folder will be deleted. The original archive is not touched.'
-                  : 'Files on disk are not touched. You can show hidden dumps again from the footer.',
-                inLibrary ? 'Delete files' : 'Hide'
+                  ? t(
+                      'The extracted/copied files in the library folder will be deleted. The original archive is not touched.'
+                    )
+                  : t(
+                      'Files on disk are not touched. You can show hidden dumps again from the footer.'
+                    ),
+                inLibrary ? t('Delete files') : t('Hide')
               )
               if (ok) {
                 await api.removeDump(dump.id, inLibrary)
@@ -738,12 +772,12 @@ function DumpDetail({
         <div className="mac-card divide-y divide-black/[0.06]">
           <section className="space-y-1.5 p-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-[11.5px] font-semibold text-gray-500">Location</h3>
+              <h3 className="text-[11.5px] font-semibold text-gray-500">{t('Location')}</h3>
               <button
                 className="text-[11.5px] font-medium text-brand-600 hover:underline"
                 onClick={() => go({ page: 'locations', locationId: dump.locationId })}
               >
-                Manage
+                {t('Manage')}
               </button>
             </div>
             <select
@@ -761,32 +795,32 @@ function DumpDetail({
           </section>
 
           <section className="space-y-1.5 p-3">
-            <h3 className="text-[11.5px] font-semibold text-gray-500">Robot type</h3>
+            <h3 className="text-[11.5px] font-semibold text-gray-500">{t('Robot type')}</h3>
             <select
               className={inputCls}
               value={dump.overrideTypeId ?? ''}
               onChange={(e) => api.setDumpType(dump.id, e.target.value || null)}
             >
-              <option value="">Auto-detect → {detected ? detected.name : 'no match'}</option>
-              {types.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} (manual)
+              <option value="">
+                {t('Auto-detect → {name}', { name: detected ? detected.name : t('no match') })}
+              </option>
+              {types.map((ty) => (
+                <option key={ty.id} value={ty.id}>
+                  {t('{name} (manual)', { name: ty.name })}
                 </option>
               ))}
             </select>
             {!detected && !dump.overrideTypeId && (
               <div className="space-y-2 pt-1">
                 <p className="text-[11.5px] leading-snug text-amber-700">
-                  No robot type matches
-                  {model ? (
-                    <>
-                      {' '}
-                      model <span className="font-mono font-medium">{model.model}</span>
-                    </>
-                  ) : (
-                    ' this dump (it has no params-v9.json)'
-                  )}
-                  . Pick one above, or create a type for it.
+                  {model
+                    ? tj(
+                        'No robot type matches model {model}. Pick one above, or create a type for it.',
+                        { model: <span className="font-mono font-medium">{model.model}</span> }
+                      )
+                    : t(
+                        'No robot type matches this dump (it has no params-v9.json). Pick one above, or create a type for it.'
+                      )}
                 </p>
                 {model && (
                   <Button
@@ -800,7 +834,7 @@ function DumpDetail({
                       })
                     }
                   >
-                    Create robot type for {model.model}
+                    {t('Create robot type for {model}', { model: model.model })}
                   </Button>
                 )}
               </div>
@@ -811,7 +845,7 @@ function DumpDetail({
         <VosErrorsPanel dump={dump} />
 
         <section className="mac-card p-3.5">
-          <h3 className="mb-2 text-[11.5px] font-semibold text-gray-500">Details</h3>
+          <h3 className="mb-2 text-[11.5px] font-semibold text-gray-500">{t('Details')}</h3>
           <dl className="selectable grid grid-cols-[104px_1fr] gap-x-3 gap-y-1.5 text-[12.5px]">
             <dt className="text-gray-500">IP</dt>
             <dd className="min-w-0 text-gray-900">
@@ -819,36 +853,37 @@ function DumpDetail({
               {dump.ipSource && (
                 <span
                   className="ml-1.5 text-[11px] text-gray-400"
-                  title={IP_SOURCE[dump.ipSource].title}
+                  title={t(IP_SOURCE[dump.ipSource].title)}
                 >
-                  from {IP_SOURCE[dump.ipSource].label}
+                  {t('from {source}', { source: t(IP_SOURCE[dump.ipSource].label) })}
                 </span>
               )}
             </dd>
-            <dt className="text-gray-500">Collected</dt>
+            <dt className="text-gray-500">{t('Collected')}</dt>
             <dd className="text-gray-900 tabular-nums">
               {formatCollected(dump.collectedAt)}
               {dump.collectedAt && (
                 <span
                   className="ml-1.5 text-[11px] text-gray-400"
-                  title="The robot's own clock, from the logs folder it named when collecting. The UTC offset comes from the dump's log lines."
+                  title={t(
+                    "The robot's own clock, from the logs folder it named when collecting. The UTC offset comes from the dump's log lines."
+                  )}
                 >
-                  robot clock
                   {dump.utcOffsetMin === undefined
-                    ? ', UTC offset not found'
-                    : `, ${utcOffsetLabel(dump.utcOffsetMin)}`}
+                    ? t('robot clock, UTC offset not found')
+                    : t('robot clock, {offset}', { offset: utcOffsetLabel(dump.utcOffsetMin) })}
                 </span>
               )}
             </dd>
-            <dt className="text-gray-500">Time zone</dt>
+            <dt className="text-gray-500">{t('Time zone')}</dt>
             <dd className="min-w-0 text-gray-900">
               <ClockCell check={clock} />
               {dump.robot.timeZone && (
                 <span
                   className="ml-1.5 text-[11px] text-gray-400"
-                  title="The time zone set on the robot: pts_info.timeZone in params-v9.json"
+                  title={t('The time zone set on the robot: pts_info.timeZone in params-v9.json')}
                 >
-                  set on robot: {dump.robot.timeZone}
+                  {t('set on robot: {zone}', { zone: dump.robot.timeZone })}
                 </span>
               )}
               <p
@@ -857,7 +892,7 @@ function DumpDetail({
                   clock.status === 'off' ? 'text-amber-700' : 'text-gray-500'
                 )}
               >
-                {clockCheckText(clock)}
+                {clockCheckText(clock, t)}
                 {clock.status === 'unknown' && clock.robotMin !== undefined && (
                   <>
                     {' '}
@@ -865,7 +900,7 @@ function DumpDetail({
                       className="font-medium text-brand-600 hover:underline"
                       onClick={() => go({ page: 'locations', locationId: dump.locationId })}
                     >
-                      Set it
+                      {t('Set it')}
                     </button>
                   </>
                 )}
@@ -873,29 +908,31 @@ function DumpDetail({
             </dd>
             {dump.requestedAt && (
               <>
-                <dt className="text-gray-500">Asked for</dt>
+                <dt className="text-gray-500">{t('Asked for')}</dt>
                 <dd
                   className="text-gray-900 tabular-nums"
-                  title="The time in the dump folder's name: the time asked for when the logs were downloaded from VOS, on the clock of the computer that asked."
+                  title={t(
+                    "The time in the dump folder's name: the time asked for when the logs were downloaded from VOS, on the clock of the computer that asked."
+                  )}
                 >
                   {formatCollected(dump.requestedAt)}
-                  <span className="ml-1.5 text-[11px] text-gray-400">folder name</span>
+                  <span className="ml-1.5 text-[11px] text-gray-400">{t('folder name')}</span>
                 </dd>
               </>
             )}
-            <dt className="text-gray-500">Robot code</dt>
+            <dt className="text-gray-500">{t('Robot code')}</dt>
             <dd className="font-mono text-gray-900">{r.robotCode ?? '—'}</dd>
-            <dt className="text-gray-500">Type name</dt>
+            <dt className="text-gray-500">{t('Type name')}</dt>
             <dd className="text-gray-900">
               {[r.robotTypeName, r.robotType, r.robotTypeCode].filter(Boolean).join(' · ') || '—'}
             </dd>
-            <dt className="text-gray-500">AGV model</dt>
+            <dt className="text-gray-500">{t('AGV model')}</dt>
             <dd className="text-gray-900">{r.agvModel ?? '—'}</dd>
-            <dt className="text-gray-500">Source</dt>
-            <dd className="text-gray-900">{SOURCE_LABEL[dump.source]}</dd>
+            <dt className="text-gray-500">{t('Source')}</dt>
+            <dd className="text-gray-900">{t(SOURCE_LABEL[dump.source])}</dd>
             {dump.archivePath && (
               <>
-                <dt className="text-gray-500">Archive</dt>
+                <dt className="text-gray-500">{t('Archive')}</dt>
                 <dd
                   className="truncate font-mono text-[11.5px] text-gray-700"
                   title={dump.archivePath}
@@ -916,7 +953,7 @@ function DumpDetail({
           {Object.keys(dump.versions).length > mainVersions.length && (
             <details className="mt-2.5 border-t border-black/[0.06] pt-2 text-[12px]">
               <summary className="cursor-pointer font-medium text-gray-600 hover:text-gray-900">
-                All {Object.keys(dump.versions).length} component versions
+                {t('All {n} component versions', { n: Object.keys(dump.versions).length })}
               </summary>
               <dl className="selectable mt-1.5 grid grid-cols-[145px_1fr] gap-x-3 gap-y-1">
                 {Object.entries(dump.versions).map(([k, v]) => (
@@ -932,7 +969,7 @@ function DumpDetail({
 
         {dump.modules.length > 0 && (
           <section className="mac-card p-3.5">
-            <h3 className="mb-2 text-[11.5px] font-semibold text-gray-500">Log modules</h3>
+            <h3 className="mb-2 text-[11.5px] font-semibold text-gray-500">{t('Log modules')}</h3>
             <div className="flex flex-wrap gap-1">
               {dump.modules.map((m) => (
                 <Badge key={m}>{m}</Badge>
@@ -944,10 +981,10 @@ function DumpDetail({
         <DumpMediaCard dump={dump} />
 
         <section className="mac-card p-3.5">
-          <h3 className="mb-2 text-[11.5px] font-semibold text-gray-500">Notes</h3>
+          <h3 className="mb-2 text-[11.5px] font-semibold text-gray-500">{t('Notes')}</h3>
           <textarea
             className={cx(inputCls, 'h-20 resize-y')}
-            placeholder="What happened on site, ticket number, fault code…"
+            placeholder={t('What happened on site, ticket number, fault code…')}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             onBlur={() => notes !== dump.notes && api.setDumpNotes(dump.id, notes)}
@@ -956,9 +993,9 @@ function DumpDetail({
 
         <section className="mac-card p-3.5">
           <h3 className="mb-2 text-[11.5px] font-semibold text-gray-500">
-            Analyses ({forDump.length})
+            {t('Analyses ({n})', { n: forDump.length })}
           </h3>
-          {forDump.length === 0 && <p className="text-[12px] text-gray-400">None yet.</p>}
+          {forDump.length === 0 && <p className="text-[12px] text-gray-400">{t('None yet.')}</p>}
           <div className="space-y-0.5">
             {forDump.map((a) => (
               <button
@@ -990,7 +1027,7 @@ export function StatusDot({ status }: { status: string }): React.JSX.Element {
         status === 'error' && 'bg-red-500',
         status === 'stopped' && 'bg-amber-500'
       )}
-      title={status}
+      title={STATUS_TITLE[status] ? t(STATUS_TITLE[status]) : status}
     />
   )
 }

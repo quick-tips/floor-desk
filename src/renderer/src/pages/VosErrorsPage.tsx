@@ -45,17 +45,19 @@ import { activeLocationOf, api, useAutoRefresh, useSettings } from '../lib/hooks
 import { useNav } from '../lib/nav'
 import { logsRobotOf } from '../lib/robot'
 import { ipcError } from '../lib/format'
+import { t, tl, tp } from '../lib/i18n'
 
 const STATUS: Record<number, [string, string]> = {
-  0: ['offline', 'bg-gray-300'],
-  1: ['online', 'bg-emerald-500'],
-  2: ['under repair', 'bg-amber-500']
+  0: [tl('offline'), 'bg-gray-300'],
+  1: [tl('online'), 'bg-emerald-500'],
+  2: [tl('under repair'), 'bg-amber-500']
 }
 
 /** A time to mark on a robot's timeline: the dump collection, or an event opened from the trace. */
 interface Focus {
   /** Wall time "YYYY-MM-DD HH:mm:ss". */
   at: string
+  /** Shown with t(), as `button`. */
   label: string
   /** Button that puts it back in the window. */
   button: string
@@ -87,7 +89,7 @@ export default function VosErrorsPage({
       ? {
           kind: 'robot',
           robot: initial,
-          focus: at ? { at, label: 'dump collected', button: 'Dump time' } : undefined
+          focus: at ? { at, label: tl('dump collected'), button: tl('Dump time') } : undefined
         }
       : { kind: 'fleet' }
   )
@@ -99,11 +101,15 @@ export default function VosErrorsPage({
     try {
       const robot = (await api.vosRobots(ip, activeLoc?.id)).find((r) => r.ip === ip)
       if (!robot) {
-        setNotice(`VOS's robot list has no robot with IP ${ip}.`)
+        setNotice(t("VOS's robot list has no robot with IP {ip}.", { ip }))
         return
       }
       const wall = msToWall(wallMsOf(new Date(time)))
-      setSel({ kind: 'robot', robot, focus: { at: wall, label: 'event', button: 'Event time' } })
+      setSel({
+        kind: 'robot',
+        robot,
+        focus: { at: wall, label: tl('event'), button: tl('Event time') }
+      })
     } catch (e) {
       setNotice(ipcError(e))
     }
@@ -111,14 +117,22 @@ export default function VosErrorsPage({
 
   if (!settings) {
     return (
-      <Empty icon={<Loader2 size={28} className="animate-spin" />} title="Loading VOS errors…" />
+      <Empty
+        icon={<Loader2 size={28} className="animate-spin" />}
+        title={t('Loading VOS errors…')}
+      />
     )
   }
 
   if (isAll) {
     return (
-      <Empty icon={<MapPin size={30} strokeWidth={1.6} />} title="Choose a location for VOS errors">
-        VOS connects to one site at a time. Pick a location to browse its robots and Error History.
+      <Empty
+        icon={<MapPin size={30} strokeWidth={1.6} />}
+        title={t('Choose a location for VOS errors')}
+      >
+        {t(
+          'VOS connects to one site at a time. Pick a location to browse its robots and Error History.'
+        )}
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           {settings.locations.map((loc) => (
             <Button
@@ -128,7 +142,7 @@ export default function VosErrorsPage({
             >
               <span>{loc.name}</span>
               <span className="font-mono text-[11.5px] text-gray-400">
-                {loc.vosServer.trim() || 'not set up'}
+                {loc.vosServer.trim() || t('not set up')}
               </span>
             </Button>
           ))}
@@ -141,17 +155,22 @@ export default function VosErrorsPage({
     return (
       <Empty
         icon={<History size={30} strokeWidth={1.6} />}
-        title={activeLoc ? `VOS is not connected for ${activeLoc.name}` : 'VOS is not connected'}
+        title={
+          activeLoc
+            ? t('VOS is not connected for {name}', { name: activeLoc.name })
+            : t('VOS is not connected')
+        }
       >
-        Connect VOS (Vehicle Operation Suit) in Locations to browse robots&apos; Error History and
-        download their error logs.
+        {t(
+          "Connect VOS (Vehicle Operation Suit) in Locations to browse robots' Error History and download their error logs."
+        )}
         <div className="mt-3">
           <Button
             variant="primary"
             icon={<SettingsIcon size={13} />}
             onClick={() => go({ page: 'locations', locationId: activeLoc?.id })}
           >
-            Set up VOS
+            {t('Set up VOS')}
           </Button>
         </div>
       </Empty>
@@ -255,7 +274,7 @@ function RobotPicker({
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
             <h1 className="text-[15px] font-semibold leading-tight tracking-[-0.015em] text-gray-900">
-              VOS errors
+              {t('VOS errors')}
             </h1>
             {locationName && (
               <div className="truncate text-[11.5px] text-gray-500">{locationName}</div>
@@ -266,7 +285,7 @@ function RobotPicker({
             variant="ghost"
             className="h-7 w-7 px-0"
             disabled={busy}
-            title="Reload the robot list"
+            title={t('Reload the robot list')}
             icon={<RefreshCw size={12} className={busy ? 'animate-spin' : ''} />}
             onClick={() => setReload((x) => x + 1)}
           />
@@ -278,7 +297,7 @@ function RobotPicker({
           />
           <input
             className={cx(searchInputCls, 'h-8 py-1')}
-            placeholder="IP, robot code or VIN"
+            placeholder={t('IP, robot code or VIN')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -309,10 +328,10 @@ function RobotPicker({
                 fleet ? 'font-semibold text-brand-900' : 'font-medium text-gray-900'
               )}
             >
-              All robots
+              {t('All robots')}
             </span>
             <span className="block truncate text-[11px] text-gray-500">
-              Event trace: faults, operations, hardware
+              {t('Event trace: faults, operations, hardware')}
             </span>
           </span>
         </button>
@@ -327,11 +346,14 @@ function RobotPicker({
         )}
         {robots === null && busy && (
           <p className="flex items-center gap-1.5 p-2.5 text-[12px] text-gray-500">
-            <Loader2 size={12} className="animate-spin text-brand-500" /> Loading robots from VOS…
+            <Loader2 size={12} className="animate-spin text-brand-500" />{' '}
+            {t('Loading robots from VOS…')}
           </p>
         )}
         {robots?.length === 0 && (
-          <p className="p-2.5 text-[12px] text-gray-500">No robot in VOS matches “{q}”.</p>
+          <p className="p-2.5 text-[12px] text-gray-500">
+            {t('No robot in VOS matches “{q}”.', { q })}
+          </p>
         )}
         {robots?.map((r) => {
           const [statusLabel, dot] = STATUS[r.status ?? -1] ?? ['', '']
@@ -349,7 +371,10 @@ function RobotPicker({
             >
               <div className="flex items-center gap-2 text-[13px]">
                 {dot && (
-                  <span className={cx('h-2 w-2 shrink-0 rounded-full', dot)} title={statusLabel} />
+                  <span
+                    className={cx('h-2 w-2 shrink-0 rounded-full', dot)}
+                    title={statusLabel && t(statusLabel)}
+                  />
                 )}
                 <span
                   className={cx(
@@ -371,7 +396,7 @@ function RobotPicker({
         })}
         {robots && robots.length >= 100 && (
           <p className="p-2.5 text-[11px] text-gray-400">
-            Showing the first 100. Search to narrow the list.
+            {t('Showing the first 100. Search to narrow the list.')}
           </p>
         )}
       </div>
@@ -379,7 +404,7 @@ function RobotPicker({
   )
 }
 
-const FLEET_SPANS: [string, number][] = [...SPANS, ['14 d', 336 * HOUR]]
+const FLEET_SPANS: [string, number][] = [...SPANS, [tl('14 d'), 336 * HOUR]]
 
 const sortNatural = (xs: string[]): string[] =>
   [...xs].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
@@ -496,11 +521,12 @@ function FleetEvents({
       <header className="app-drag flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-2 border-b border-black/[0.08] bg-white/90 px-4 py-2.5 backdrop-blur-xl">
         <div className="min-w-0">
           <div className="text-[14.5px] font-semibold tracking-[-0.015em] text-gray-900">
-            All robots
+            {t('All robots')}
           </div>
           <div className="text-[11.5px] text-gray-500">
-            Faults, VOS operations and hardware events (e-stop, safety bumper, buttons) on one
-            timeline, as VOS&apos;s Statistical Report → Event Trace
+            {t(
+              "Faults, VOS operations and hardware events (e-stop, safety bumper, buttons) on one timeline, as VOS's Statistical Report → Event Trace"
+            )}
           </div>
         </div>
         <div className="flex-1" />
@@ -514,7 +540,7 @@ function FleetEvents({
             setReload((x) => x + 1)
           }}
         >
-          Refresh
+          {t('Refresh')}
         </Button>
       </header>
 
@@ -532,7 +558,7 @@ function FleetEvents({
             <div
               className="inline-flex items-center rounded-[8px] bg-black/[0.06] p-[2px]"
               role="group"
-              aria-label="Bot kind"
+              aria-label={t('Bot kind')}
             >
               <button
                 type="button"
@@ -544,7 +570,7 @@ function FleetEvents({
                     : 'text-gray-600 hover:text-gray-900'
                 )}
               >
-                All kinds
+                {t('All kinds')}
               </button>
               {allKinds.map((k) => {
                 const on = activeKinds.includes(k)
@@ -553,7 +579,12 @@ function FleetEvents({
                   <button
                     key={k}
                     type="button"
-                    title={`${k} (${n} robot${n === 1 ? '' : 's'}) — ${api.platform === 'darwin' ? '⌘-click' : 'Ctrl-click'} to pick several`}
+                    title={tp(
+                      n,
+                      '{kind} ({n} robot) — {click} to pick several',
+                      '{kind} ({n} robots) — {click} to pick several',
+                      { kind: k, click: api.platform === 'darwin' ? t('⌘-click') : t('Ctrl-click') }
+                    )}
                     onClick={(e) => pickKind(k, e.ctrlKey || e.metaKey)}
                     className={cx(
                       'flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium tabular-nums transition-[background-color,color,box-shadow]',
@@ -572,10 +603,10 @@ function FleetEvents({
             <select
               className={cx(inputBase, 'h-7 max-w-40 py-0.5 text-[12px]')}
               value={activeKinds[0] ?? ''}
-              title="Bot kind"
+              title={t('Bot kind')}
               onChange={(e) => pickKind(e.target.value, false)}
             >
-              <option value="">All kinds</option>
+              <option value="">{t('All kinds')}</option>
               {allKinds.map((k) => (
                 <option key={k} value={k}>
                   {k} ({kindCounts.get(k) ?? 0})
@@ -586,14 +617,14 @@ function FleetEvents({
         <select
           className={cx(inputBase, 'h-7 max-w-40 py-0.5 text-[12px]')}
           value={effType}
-          title="Robot primary category"
+          title={t('Robot primary category')}
           onChange={(e) => {
             setType(e.target.value)
             setSubType('')
             setIp('')
           }}
         >
-          <option value="">All categories</option>
+          <option value="">{t('All categories')}</option>
           {types.map((t) => (
             <option key={t} value={t}>
               {t}
@@ -603,13 +634,13 @@ function FleetEvents({
         <select
           className={cx(inputBase, 'h-7 max-w-40 py-0.5 text-[12px]')}
           value={effSubType}
-          title="Robot secondary category"
+          title={t('Robot secondary category')}
           onChange={(e) => {
             setSubType(e.target.value)
             setIp('')
           }}
         >
-          <option value="">All subcategories</option>
+          <option value="">{t('All subcategories')}</option>
           {subTypes.map((t) => (
             <option key={t} value={t}>
               {t}
@@ -619,12 +650,13 @@ function FleetEvents({
         <select
           className={cx(inputBase, 'h-7 max-w-52 py-0.5 text-[12px]')}
           value={effIp}
-          title="Robot"
+          title={t('Robot')}
           onChange={(e) => setIp(e.target.value)}
         >
           <option value="">
-            All robots
-            {activeKinds.length > 0 || effType || effSubType ? ` (${matching.length})` : ''}
+            {activeKinds.length > 0 || effType || effSubType
+              ? t('All robots ({n})', { n: matching.length })
+              : t('All robots')}
           </option>
           {matching.map((r) => (
             <option key={r.ip} value={r.ip}>
@@ -637,7 +669,7 @@ function FleetEvents({
       {(notice || robotsError) && (
         <div className="selectable mx-4 mt-3 flex gap-1.5 rounded-[9px] border border-red-500/20 bg-red-500/[0.06] p-2.5 text-[12px] text-red-700">
           <AlertTriangle size={13} className="mt-0.5 shrink-0" />
-          {notice || `Robot list: ${robotsError}`}
+          {notice || t('Robot list: {error}', { error: robotsError })}
         </div>
       )}
 
@@ -651,7 +683,7 @@ function FleetEvents({
         showRobot
         onOpenRobot={onOpenRobot}
         onBrowsing={(b) => (browsing.current = b)}
-        missingHint="Until then, pick a robot on the left to see its Error History."
+        missingHint={t('Until then, pick a robot on the left to see its Error History.')}
       />
     </>
   )
@@ -663,9 +695,9 @@ const hhmmss = (ms: number): string => msToWall(ms).slice(11, 19)
 type View = 'timeline' | 'events' | 'list'
 
 const VIEWS: { value: View; label: string; icon: React.ReactNode }[] = [
-  { value: 'timeline', label: 'Timeline', icon: <GanttChart size={13} /> },
-  { value: 'events', label: 'Events', icon: <Activity size={13} /> },
-  { value: 'list', label: 'List', icon: <List size={13} /> }
+  { value: 'timeline', label: tl('Timeline'), icon: <GanttChart size={13} /> },
+  { value: 'events', label: tl('Events'), icon: <Activity size={13} /> },
+  { value: 'list', label: tl('List'), icon: <List size={13} /> }
 ]
 
 /**
@@ -769,16 +801,19 @@ function ErrorHistory({
         <Button
           size="sm"
           icon={<Download size={13} />}
-          title={`The robot's own logs around a time you pick (default: ${focus ? `the ${focus.label} time` : 'now'}), as Robot Logs → Download; optionally analyzed as soon as they arrive`}
+          title={t(
+            "The robot's own logs around a time you pick (default: {default}), as Robot Logs → Download; optionally analyzed as soon as they arrive",
+            { default: focus ? t('the {label} time', { label: t(focus.label) }) : t('now') }
+          )}
           onClick={() => setLogs({ at: focus?.at ?? msToWall(wallMsOf(new Date())) })}
         >
-          Download logs
+          {t('Download logs')}
         </Button>
         <SegmentedControl
           value={view}
           onChange={setView}
-          options={VIEWS}
-          ariaLabel="Error history view"
+          options={VIEWS.map((v) => ({ ...v, label: t(v.label) }))}
+          ariaLabel={t('Error history view')}
         />
         <Button
           size="sm"
@@ -790,7 +825,7 @@ function ErrorHistory({
             setReload((x) => x + 1)
           }}
         >
-          Refresh
+          {t('Refresh')}
         </Button>
       </header>
 
@@ -801,10 +836,10 @@ function ErrorHistory({
             <Button
               size="sm"
               variant="ghost"
-              title={`Put the ${focus.label} time back in the window`}
+              title={t('Put the {label} time back in the window', { label: t(focus.label) })}
               onClick={() => setEnd(atMs + span / 3)}
             >
-              {focus.button}
+              {t(focus.button)}
             </Button>
           )}
         </WindowControls>
@@ -822,7 +857,7 @@ function ErrorHistory({
             />
             <input
               className={cx(searchInputCls, 'h-7 py-0.5 text-[12px]')}
-              placeholder="Search errors (Enter)"
+              placeholder={t('Search errors (Enter)')}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value)
@@ -844,11 +879,11 @@ function ErrorHistory({
             refreshKey={tick}
             showRobot={false}
             onBrowsing={(b) => (browsing.current = b)}
-            missingHint="Until then, Timeline and List show this robot's Error History."
+            missingHint={t("Until then, Timeline and List show this robot's Error History.")}
           />
         ) : (
           <p className="p-4 text-[13px] text-gray-500">
-            VOS lists no IP for this robot, and its event trace is looked up by IP.
+            {t('VOS lists no IP for this robot, and its event trace is looked up by IP.')}
           </p>
         )
       ) : (
@@ -864,19 +899,24 @@ function ErrorHistory({
             <span className="flex items-center gap-1.5 tabular-nums">
               {busy && <Loader2 size={11} className="animate-spin text-brand-500" />}
               {data
-                ? `${data.faults.length} error${data.faults.length === 1 ? '' : 's'}`
-                : 'Loading'}{' '}
-              from {short(from)} to {short(end)}
-              {keyword && ` matching "${keyword}"`}
+                ? tp(
+                    data.faults.length,
+                    '{n} error from {from} to {to}',
+                    '{n} errors from {from} to {to}',
+                    { from: short(from), to: short(end) }
+                  )
+                : t('Loading from {from} to {to}', { from: short(from), to: short(end) })}
+              {keyword && <> {t('matching "{keyword}"', { keyword })}</>}
             </span>
             {view === 'timeline' && (
-              <TimelineLegend marker={markerShown ? focus?.label : undefined} />
+              <TimelineLegend marker={markerShown && focus ? t(focus.label) : undefined} />
             )}
           </div>
           {data?.truncated && (
             <p className="px-4 pb-1 text-[11.5px] text-amber-700">
-              VOS has more newer errors than the app pages through, so the start of this window may
-              be missing. Search to narrow it down.
+              {t(
+                'VOS has more newer errors than the app pages through, so the start of this window may be missing. Search to narrow it down.'
+              )}
             </p>
           )}
 
@@ -888,16 +928,16 @@ function ErrorHistory({
           >
             {!data && busy && (
               <p className="flex items-center gap-1.5 p-4 text-[12px] text-gray-500">
-                <Loader2 size={12} className="animate-spin text-brand-500" /> Loading Error History
-                from VOS…
+                <Loader2 size={12} className="animate-spin text-brand-500" />{' '}
+                {t('Loading Error History from VOS…')}
               </p>
             )}
             {data && data.faults.length === 0 && (
               <p className="p-4 text-[13px] text-gray-500">
                 {keyword
-                  ? `No errors match "${keyword}" in this window.`
-                  : 'VOS recorded no errors for this robot in this window.'}{' '}
-                Try a longer window or move it earlier.
+                  ? t('No errors match "{keyword}" in this window.', { keyword })
+                  : t('VOS recorded no errors for this robot in this window.')}{' '}
+                {t('Try a longer window or move it earlier.')}
               </p>
             )}
             {data && data.faults.length > 0 && view === 'timeline' && (
@@ -908,7 +948,7 @@ function ErrorHistory({
                 now={now}
                 marker={
                   atMs !== null && focus
-                    ? { at: atMs, label: `${focus.label} ${hhmmss(atMs)}` }
+                    ? { at: atMs, label: `${t(focus.label)} ${hhmmss(atMs)}` }
                     : undefined
                 }
                 selected={selected}
@@ -967,7 +1007,7 @@ function SelectedError({
   onClose: () => void
 }): React.JSX.Element {
   const active = f.state === 1 && !f.endTime
-  const state = faultStateLabel(f.state)
+  const state = faultStateLabel(f.state, t)
   return (
     <footer className="flex items-start gap-3 border-t border-black/[0.08] bg-canvas/95 px-4 py-2.5 text-[12px] backdrop-blur-md">
       <span
@@ -976,9 +1016,9 @@ function SelectedError({
       />
       <div className="selectable min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2.5">
-          <span className="font-mono font-semibold text-gray-900">{f.code || '(no code)'}</span>
+          <span className="font-mono font-semibold text-gray-900">{f.code || t('(no code)')}</span>
           <span className="font-mono text-gray-700 tabular-nums">
-            {f.startTime?.slice(0, 19) ?? '?'} → {f.endTime?.slice(11, 19) ?? 'still active'}
+            {f.startTime?.slice(0, 19) ?? '?'} → {f.endTime?.slice(11, 19) ?? t('still active')}
           </span>
           {f.duration && <span className="text-gray-500 tabular-nums">{f.duration}</span>}
           {f.level && (
@@ -997,7 +1037,11 @@ function SelectedError({
               {state}
             </span>
           )}
-          {f.x && f.y && <span className="text-gray-400">at {`${f.x}, ${f.y}`}</span>}
+          {f.x && f.y && (
+            <span className="text-gray-400">
+              {t('at {position}', { position: `${f.x}, ${f.y}` })}
+            </span>
+          )}
         </div>
         {f.desc && <div className="mt-0.5 text-gray-600">{f.desc}</div>}
       </div>
@@ -1005,16 +1049,18 @@ function SelectedError({
       {f.startTime && (
         <button
           className="inline-flex items-center gap-1 whitespace-nowrap rounded-[6px] px-2 py-1 text-[11.5px] font-medium text-brand-600 transition-colors hover:bg-brand-500/[0.09]"
-          title="The robot's own logs around this error's start (as Robot Logs → Download), and analyze them"
+          title={t(
+            "The robot's own logs around this error's start (as Robot Logs → Download), and analyze them"
+          )}
           onClick={() => onLogs(f)}
         >
           <Download size={12} />
-          Robot logs
+          {t('Robot logs')}
         </button>
       )}
       <button
         className="flex h-6 w-6 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-black/[0.06] hover:text-gray-800"
-        aria-label="Close"
+        aria-label={t('Close')}
         onClick={onClose}
       >
         <X size={13} />
@@ -1036,15 +1082,15 @@ function ErrorTable({
     <table className="w-full border-collapse text-[12px]">
       <thead className="sticky top-0 z-10 border-b border-black/[0.08] bg-[#fafafa]/95 text-left text-[11px] font-semibold text-gray-500 backdrop-blur-md">
         <tr>
-          <th className="px-4 py-2 font-semibold">Start</th>
-          <th className="px-2.5 py-2 font-semibold">End</th>
-          <th className="px-2.5 py-2 font-semibold">Code</th>
-          <th className="px-2.5 py-2 font-semibold">Description</th>
-          <th className="px-2.5 py-2 font-semibold">Level</th>
-          <th className="px-2.5 py-2 font-semibold">State</th>
-          <th className="px-2.5 py-2 font-semibold">Duration</th>
-          <th className="px-2.5 py-2 font-semibold">Position</th>
-          <th className="px-2.5 py-2 font-semibold">Error log</th>
+          <th className="px-4 py-2 font-semibold">{t('Start')}</th>
+          <th className="px-2.5 py-2 font-semibold">{t('End')}</th>
+          <th className="px-2.5 py-2 font-semibold">{t('Code')}</th>
+          <th className="px-2.5 py-2 font-semibold">{t('Description')}</th>
+          <th className="px-2.5 py-2 font-semibold">{t('Level')}</th>
+          <th className="px-2.5 py-2 font-semibold">{t('State')}</th>
+          <th className="px-2.5 py-2 font-semibold">{t('Duration')}</th>
+          <th className="px-2.5 py-2 font-semibold">{t('Position')}</th>
+          <th className="px-2.5 py-2 font-semibold">{t('Error log')}</th>
         </tr>
       </thead>
       <tbody className="selectable">
@@ -1072,7 +1118,7 @@ function ErrorTable({
                 f.state === 1 ? 'text-red-600' : 'text-gray-500'
               )}
             >
-              {faultStateLabel(f.state)}
+              {faultStateLabel(f.state, t)}
             </td>
             <td className="whitespace-nowrap px-2.5 py-2 text-gray-600 tabular-nums">
               {f.duration}

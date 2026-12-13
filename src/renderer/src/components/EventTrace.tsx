@@ -18,45 +18,47 @@ import RobotLogsDialog from './RobotLogsDialog'
 import { cx, inputBase, searchInputCls, tagStyle } from '../lib/cls'
 import { api } from '../lib/hooks'
 import { formatBytes, ipcError } from '../lib/format'
+import { t, tl, tp } from '../lib/i18n'
 
 // The VOS event trace (Statistical Report → Event Trace): faults on the left, VOS operations and
 // hardware events (e-stop, safety bumper, buttons...) on the right, times in the middle, newest
 // first. VOS pages oldest first, so the list starts at its last page and older pages load as you
 // scroll.
 
+/** `label` is shown with t(); the agent is told it in English (describe). */
 const KIND: Record<
   VosEventKind,
   { label: string; color: string; icon: typeof AlertTriangle; left: boolean }
 > = {
-  fault: { label: 'Fault started', color: '#ff3b30', icon: AlertTriangle, left: true },
-  faultEnd: { label: 'Fault recovered', color: '#28cd41', icon: CheckCircle2, left: true },
-  operation: { label: 'VOS operation', color: '#007aff', icon: UserRound, left: false },
-  hardware: { label: 'Hardware event', color: '#f56c00', icon: Cpu, left: false }
+  fault: { label: tl('Fault started'), color: '#ff3b30', icon: AlertTriangle, left: true },
+  faultEnd: { label: tl('Fault recovered'), color: '#28cd41', icon: CheckCircle2, left: true },
+  operation: { label: tl('VOS operation'), color: '#007aff', icon: UserRound, left: false },
+  hardware: { label: tl('Hardware event'), color: '#f56c00', icon: Cpu, left: false }
 }
 
-/** VOS's hardware action keys, with its own English wording. */
+/** VOS's hardware action keys, with its own English wording (shown with t()). */
 const HARDWARE: Record<string, string> = {
-  estopPressed: 'Onboard emergency stop activated',
-  estopReleased: 'Onboard emergency stop released',
-  edgeTouched: 'Safety bumper triggered',
-  edgeReleased: 'Safety bumper released',
-  lockEngaged: 'Lock engaged (lock lever pulled down)',
-  lockReleased: 'Lock released',
-  resetPressed: 'RESET button pressed',
-  resetReleased: 'RESET button released',
-  startPressed: 'START button pressed',
-  startReleased: 'START button released',
-  ceSystemMode: 'Switched to system CE mode',
-  ceStandaloneMode: 'Switched to standalone CE mode'
+  estopPressed: tl('Onboard emergency stop activated'),
+  estopReleased: tl('Onboard emergency stop released'),
+  edgeTouched: tl('Safety bumper triggered'),
+  edgeReleased: tl('Safety bumper released'),
+  lockEngaged: tl('Lock engaged (lock lever pulled down)'),
+  lockReleased: tl('Lock released'),
+  resetPressed: tl('RESET button pressed'),
+  resetReleased: tl('RESET button released'),
+  startPressed: tl('START button pressed'),
+  startReleased: tl('START button released'),
+  ceSystemMode: tl('Switched to system CE mode'),
+  ceStandaloneMode: tl('Switched to standalone CE mode')
 }
 
 type Source = '' | 'FAULT' | 'OPERATION' | 'HARDWARE'
 
 const SOURCES: [Source, string, string][] = [
-  ['', 'All events', 'Code or action'],
-  ['FAULT', 'Faults', 'Fault code'],
-  ['OPERATION', 'VOS operations', 'Operation'],
-  ['HARDWARE', 'Hardware events', 'Hardware action']
+  ['', tl('All events'), tl('Code or action')],
+  ['FAULT', tl('Faults'), tl('Fault code')],
+  ['OPERATION', tl('VOS operations'), tl('Operation')],
+  ['HARDWARE', tl('Hardware events'), tl('Hardware action')]
 ]
 
 const pad = (n: number, w = 2): string => String(n).padStart(w, '0')
@@ -286,7 +288,7 @@ export default function EventTrace({
         <div className="selectable flex gap-1.5 rounded-[9px] border border-amber-500/25 bg-amber-500/[0.07] p-2.5 text-[12px] text-amber-800">
           <Info size={13} className="mt-0.5 shrink-0" />
           <span>
-            {eventTraceMissingText(missing)}
+            {eventTraceMissingText(missing, t)}
             {missingHint && ` ${missingHint}`}
           </span>
         </div>
@@ -313,7 +315,7 @@ export default function EventTrace({
         >
           {SOURCES.map(([s, label]) => (
             <option key={s} value={s}>
-              {label}
+              {t(label)}
             </option>
           ))}
         </select>
@@ -327,7 +329,7 @@ export default function EventTrace({
           <Search size={13} className="pointer-events-none absolute left-2.5 top-2 text-gray-400" />
           <input
             className={cx(searchInputCls, 'h-7 py-0.5 text-[12px]')}
-            placeholder={`${placeholder} (Enter)`}
+            placeholder={t('{what} (Enter)', { what: placeholder && t(placeholder) })}
             value={text}
             onChange={(e) => {
               setText(e.target.value)
@@ -341,10 +343,10 @@ export default function EventTrace({
           )}
           {current && !res.error && (
             <>
-              {total} event{total === 1 ? '' : 's'}
-              <Dot color={KIND.fault.color} /> faults {faults}
+              {tp(total, '{n} event', '{n} events')}
+              <Dot color={KIND.fault.color} /> {t('faults {n}', { n: faults })}
               <Dot color={KIND.operation.color} />
-              <Dot color={KIND.hardware.color} /> operations &amp; hardware {others}
+              <Dot color={KIND.hardware.color} /> {t('operations & hardware {n}', { n: others })}
             </>
           )}
         </span>
@@ -352,10 +354,13 @@ export default function EventTrace({
         {exported?.state === 'done' && (
           <button
             className="inline-flex items-center gap-1 text-[11.5px] font-medium text-brand-600 hover:underline"
-            title={`Saved ${exported.d.file} (${formatBytes(exported.d.bytes)})`}
+            title={t('Saved {file} ({size})', {
+              file: exported.d.file,
+              size: formatBytes(exported.d.bytes)
+            })}
             onClick={() => void api.showItem(exported.d.file)}
           >
-            <FolderOpen size={12} /> Show export
+            <FolderOpen size={12} /> {t('Show export')}
           </button>
         )}
         {exported?.state === 'error' && (
@@ -366,7 +371,9 @@ export default function EventTrace({
         <Button
           size="sm"
           disabled={!current || !total || exported?.state === 'busy'}
-          title="Export these events as an Excel file (VOS's own export) to your Downloads folder"
+          title={t(
+            "Export these events as an Excel file (VOS's own export) to your Downloads folder"
+          )}
           icon={
             exported?.state === 'busy' ? (
               <Loader2 size={12} className="animate-spin" />
@@ -376,7 +383,7 @@ export default function EventTrace({
           }
           onClick={() => void exportNow()}
         >
-          Export
+          {t('Export')}
         </Button>
       </div>
 
@@ -388,7 +395,7 @@ export default function EventTrace({
         onScroll={(e) => onBrowsing?.(e.currentTarget.scrollTop > BROWSING_PX)}
       >
         {ips === null && (
-          <p className="py-4 text-[13px] text-gray-500">No robot matches these filters.</p>
+          <p className="py-4 text-[13px] text-gray-500">{t('No robot matches these filters.')}</p>
         )}
         {res?.error && (
           <div className="selectable mt-3 flex gap-1.5 rounded-[9px] border border-red-500/20 bg-red-500/[0.06] p-2.5 text-[12px] text-red-700">
@@ -398,21 +405,24 @@ export default function EventTrace({
         )}
         {!res && loading && (
           <p className="flex items-center gap-1.5 py-4 text-[12px] text-gray-500">
-            <Loader2 size={12} className="animate-spin text-brand-500" /> Loading events from VOS…
+            <Loader2 size={12} className="animate-spin text-brand-500" />{' '}
+            {t('Loading events from VOS…')}
           </p>
         )}
         {current && !res.error && events.length === 0 && (
           <p className="py-4 text-[13px] text-gray-500">
-            No events match these filters in this window. Try a longer window or another event type.
+            {t(
+              'No events match these filters in this window. Try a longer window or another event type.'
+            )}
           </p>
         )}
 
         {events.length > 0 && (
           <>
             <div className="sticky top-0 z-10 grid grid-cols-[minmax(0,1fr)_8.5rem_minmax(0,1fr)] gap-x-4 bg-[#f9f9fb]/92 py-2 text-center text-[11px] font-semibold text-gray-500 backdrop-blur-md">
-              <span>Faults</span>
-              <span>Time</span>
-              <span>VOS operations / hardware</span>
+              <span>{t('Faults')}</span>
+              <span>{t('Time')}</span>
+              <span>{t('VOS operations / hardware')}</span>
             </div>
             <div className="relative">
               <div
@@ -463,10 +473,15 @@ export default function EventTrace({
             <div ref={sentinel} className="flex justify-center py-4 text-[11.5px] text-gray-400">
               {hasMore ? (
                 <Button size="sm" variant="secondary" disabled={loadingMore} onClick={loadMore}>
-                  {loadingMore ? 'Loading…' : `Load older (${events.length} of ${total} shown)`}
+                  {loadingMore
+                    ? t('Loading…')
+                    : t('Load older ({shown} of {total} shown)', {
+                        shown: events.length,
+                        total
+                      })}
                 </Button>
               ) : (
-                current && !res.error && 'Start of the window'
+                current && !res.error && t('Start of the window')
               )}
             </div>
           </>
@@ -495,6 +510,7 @@ function EventCard({
   const Icon = k.icon
   const [logsOpen, setLogsOpen] = useState(false)
   const tag = ev.kind === 'hardware' ? (HARDWARE[ev.behavior] ?? ev.behavior) : ev.behavior
+  const shownTag = ev.kind === 'hardware' && HARDWARE[ev.behavior] ? t(tag) : tag
   const content =
     ev.content && ev.content !== '-' && ev.content !== ev.behavior && ev.content !== tag
       ? ev.content
@@ -509,10 +525,10 @@ function EventCard({
         >
           <Icon size={11} />
         </span>
-        <span className="font-semibold text-gray-900">{k.label}</span>
+        <span className="font-semibold text-gray-900">{t(k.label)}</span>
         {tag && (
           <span className="selectable rounded-md bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-gray-800">
-            {tag}
+            {shownTag}
             {ev.count > 1 && <span className="text-gray-500"> × {ev.count}</span>}
           </span>
         )}
@@ -525,14 +541,14 @@ function EventCard({
         )}
         {ev.duration && <span className="text-gray-500 tabular-nums">{ev.duration}</span>}
         {ev.kind === 'operation' && ev.operator && (
-          <span className="text-gray-500">by {ev.operator}</span>
+          <span className="text-gray-500">{t('by {operator}', { operator: ev.operator })}</span>
         )}
       </div>
       {content &&
         (json !== undefined ? (
           <details className="mt-2">
             <summary className="cursor-pointer text-[11px] font-medium text-gray-500 hover:text-gray-800">
-              Details (JSON)
+              {t('Details (JSON)')}
             </summary>
             <pre className="selectable mt-1.5 max-h-60 overflow-auto rounded-[7px] bg-canvas p-2 font-mono text-[11px] text-gray-700">
               {JSON.stringify(json, null, 2)}
@@ -559,18 +575,21 @@ function EventCard({
             <span className="ml-auto flex items-center gap-3 whitespace-nowrap">
               <button
                 className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline"
-                title={`The robot's own logs around this ${k.label.toLowerCase()} (as Robot Logs → Download), and analyze them`}
+                title={t(
+                  "The robot's own logs around this {event} (as Robot Logs → Download), and analyze them",
+                  { event: t(k.label).toLowerCase() }
+                )}
                 onClick={() => setLogsOpen(true)}
               >
-                <Download size={11} /> Download logs
+                <Download size={11} /> {t('Download logs')}
               </button>
               {onOpenRobot && (
                 <button
                   className="font-medium text-brand-600 hover:underline"
-                  title="Open this robot's error timeline at this moment"
+                  title={t("Open this robot's error timeline at this moment")}
                   onClick={() => onOpenRobot(ev.robotIp, ev.time)}
                 >
-                  Robot timeline →
+                  {t('Robot timeline →')}
                 </button>
               )}
             </span>

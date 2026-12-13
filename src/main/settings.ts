@@ -1,3 +1,4 @@
+import { app } from 'electron'
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
@@ -11,6 +12,7 @@ import {
   normalizeReportLanguage,
   type Settings
 } from '../shared/types'
+import { resolveUiLanguage, setLanguage, t, UI_LANGUAGES } from '../shared/i18n'
 import { setDevToolsEnabled } from './devtools'
 import { broadcast, paths, readJson, slugify, writeJson } from './util'
 
@@ -77,8 +79,22 @@ function normalizeLocation(raw: Partial<Location>, fallbackId: string): Location
   }
 }
 
+/** The system's languages, most preferred first, that the interface language follows when not set. */
+export const systemLanguages = (): string[] => [
+  ...app.getPreferredSystemLanguages(),
+  app.getLocale()
+]
+
+const validUiLanguage = (l: unknown): string =>
+  UI_LANGUAGES.some((u) => u.code === l) ? (l as string) : ''
+
+/** Native dialogs and errors the main process shows follow the interface language. */
+const applyUiLanguage = (s: Settings): void =>
+  setLanguage(resolveUiLanguage(s.uiLanguage, systemLanguages()))
+
 function defaults(): Settings {
   return {
+    uiLanguage: '',
     agent: 'claude',
     claudePath: '',
     model: '',
@@ -165,6 +181,7 @@ export async function getSettings(): Promise<Settings> {
       : locations[0].id
 
   const loaded: Settings = {
+    uiLanguage: validUiLanguage(stored?.uiLanguage),
     agent: stored?.agent ? agentKindOf(stored.agent) : base.agent,
     claudePath: keptPath('claude', stored?.claudePath),
     model: stored?.model ?? base.model,
@@ -196,6 +213,7 @@ export async function getSettings(): Promise<Settings> {
   }
   cache = loaded
   setDevToolsEnabled(loaded.devTools)
+  applyUiLanguage(loaded)
 
   if (firstRun || migrated) await writeJson(file(), loaded)
   return loaded
@@ -215,13 +233,15 @@ export async function saveSettings(patch: Partial<Settings>): Promise<Settings> 
   if (rest.reportLanguage !== undefined) {
     rest.reportLanguage = normalizeReportLanguage(rest.reportLanguage)
   }
+  if (rest.uiLanguage !== undefined) rest.uiLanguage = validUiLanguage(rest.uiLanguage)
   if (rest.phonePort !== undefined && !validPort(rest.phonePort)) {
-    throw new Error('The phone link port must be a whole number from 1024 to 65535')
+    throw new Error(t('The phone link port must be a whole number from 1024 to 65535'))
   }
   const next: Settings = { ...current, ...rest }
   cache = next
   await writeJson(file(), next)
   setDevToolsEnabled(next.devTools)
+  applyUiLanguage(next)
   broadcast('settings:changed')
   return next
 }
@@ -284,7 +304,7 @@ export async function deleteLocation(
   id: string
 ): Promise<{ settings: Settings; fallbackId: string }> {
   const current = await getSettings()
-  if (current.locations.length <= 1) throw new Error('At least one location is required')
+  if (current.locations.length <= 1) throw new Error(t('At least one location is required'))
   if (!current.locations.some((l) => l.id === id)) throw new Error(`Location not found: ${id}`)
   const locations = current.locations.filter((l) => l.id !== id)
   const fallbackId = locations[0].id

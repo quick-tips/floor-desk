@@ -44,6 +44,8 @@ import type { DumpMedia } from './media'
 /** The API exposed to the renderer as `window.api` (see src/preload/index.ts). */
 export interface RlaApi {
   platform: 'darwin' | 'win32'
+  /** The system's languages, most preferred first, as the main process reads them. */
+  systemLanguages: string[]
 
   pathForFile(file: File): string
 

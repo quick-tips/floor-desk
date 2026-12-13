@@ -8,6 +8,7 @@
 // differences between two walls on the same clock come out right without any time zone.
 
 import type { Dump, VosEventTraceMissing, VosFault } from "./types";
+import { en, type Translate } from './i18n'
 
 /** Minutes after the collection time still counted as "around the collection". */
 export const VOS_AFTER_MINUTES = 10
@@ -189,14 +190,22 @@ export function errorLogKey(vin: string, f: VosFault): string {
   return `${vin}|${f.logId ?? ''}`
 }
 
-export function faultStateLabel(state: number | null): string {
-  return state === 1 ? 'active' : state === 0 ? 'cleared' : ''
+/** In English for prompts; the window passes its t(). */
+export function faultStateLabel(state: number | null, t: Translate = en): string {
+  return state === 1 ? t('active') : state === 0 ? t('cleared') : ''
 }
 
-/** Why a VOS server shows no Event Trace. */
-export function eventTraceMissingText(m: VosEventTraceMissing): string {
-  const runs = m.serverVersion ? `, and this server runs ${m.serverVersion}` : ''
-  return `This VOS server has no Event Trace: it came with VOS server ${m.since}${runs}. Upgrade the VOS server to see faults, VOS operations and hardware events here.`
+/** Why a VOS server shows no Event Trace (in English for the agent unless given a t()). */
+export function eventTraceMissingText(m: VosEventTraceMissing, t: Translate = en): string {
+  return m.serverVersion
+    ? t(
+        'This VOS server has no Event Trace: it came with VOS server {since}, and this server runs {version}. Upgrade the VOS server to see faults, VOS operations and hardware events here.',
+        { since: m.since, version: m.serverVersion }
+      )
+    : t(
+        'This VOS server has no Event Trace: it came with VOS server {since}. Upgrade the VOS server to see faults, VOS operations and hardware events here.',
+        { since: m.since }
+      )
 }
 
 /**

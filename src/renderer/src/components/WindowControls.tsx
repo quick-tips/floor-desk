@@ -4,6 +4,7 @@ import { msToWall, wallMsOf, wallToMs } from "../../../shared/vos";
 import { Button } from "./ui";
 import { cx, inputBase } from "../lib/cls";
 import { SPANS } from "../lib/window";
+import { t } from '../lib/i18n'
 
 /**
  * A time window as a span ending at `end` (wall-clock ms, see wallToMs): span presets, ◀ ▶ to move
@@ -26,13 +27,14 @@ export function WindowControls({
   onEnd: (end: number) => void
   children?: ReactNode
 }): React.JSX.Element {
-  const spanLabel = spans.find(([, s]) => s === span)?.[0] ?? ''
+  const found = spans.find(([, s]) => s === span)?.[0]
+  const spanLabel = found ? t(found) : ''
   return (
     <>
       <div
         className="inline-flex items-center rounded-[8px] bg-black/[0.06] p-[2px]"
         role="group"
-        aria-label="Time span"
+        aria-label={t('Time span')}
       >
         {spans.map(([label, s]) => (
           <button
@@ -46,7 +48,7 @@ export function WindowControls({
                 : 'text-gray-600 hover:text-gray-900'
             )}
           >
-            {label}
+            {t(label)}
           </button>
         ))}
       </div>
@@ -55,33 +57,33 @@ export function WindowControls({
           size="sm"
           variant="ghost"
           className="px-1.5"
-          title={`${spanLabel} earlier`}
-          aria-label={`${spanLabel} earlier`}
+          title={t('{span} earlier', { span: spanLabel })}
+          aria-label={t('{span} earlier', { span: spanLabel })}
           icon={<ChevronLeft size={14} />}
           onClick={() => onEnd(end - span)}
         />
         <input
           type="datetime-local"
           className={cx(inputBase, 'h-7 py-0.5 text-[12px] tabular-nums')}
-          title="End of the window"
+          title={t('End of the window')}
           value={msToWall(end).slice(0, 16).replace(' ', 'T')}
           onChange={(e) => {
-            const t = wallToMs(e.target.value)
-            if (t !== null) onEnd(t)
+            const ms = wallToMs(e.target.value)
+            if (ms !== null) onEnd(ms)
           }}
         />
         <Button
           size="sm"
           variant="ghost"
           className="px-1.5"
-          title={`${spanLabel} later`}
-          aria-label={`${spanLabel} later`}
+          title={t('{span} later', { span: spanLabel })}
+          aria-label={t('{span} later', { span: spanLabel })}
           disabled={end >= now}
           icon={<ChevronRight size={14} />}
           onClick={() => onEnd(end + span)}
         />
         <Button size="sm" variant="secondary" onClick={() => onEnd(wallMsOf(new Date()))}>
-          Now
+          {t('Now')}
         </Button>
         {children}
       </div>

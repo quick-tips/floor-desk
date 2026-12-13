@@ -36,8 +36,10 @@ import { cx, inputBase } from '../lib/cls'
 import { api, useSettings } from '../lib/hooks'
 import { ipcError, timeAgo } from '../lib/format'
 import { useNav } from '../lib/nav'
+import { dateLocale, t, tc, tj, tl } from '../lib/i18n'
 
-const VOS_STATUS: Record<number, string> = { 0: 'Offline', 1: 'Online', 2: 'Repair' }
+/** Shown with t(). */
+const VOS_STATUS: Record<number, string> = { 0: tl('Offline'), 1: tl('Online'), 2: tl('Repair') }
 
 /** What a row shows, worked out from the robot's result and the site's local time. */
 interface Row {
@@ -215,16 +217,28 @@ export default function TimeZonesPage(): React.JSX.Element {
   const site = rows.find((x) => x.check.status !== 'unknown')?.check
 
   const copy = (): void => {
-    const head = ['IP', 'Robot code', 'VOS', 'Set on robot', 'Clock shows', 'Result', 'Checked']
+    const head = [
+      'IP',
+      t('Robot code'),
+      'VOS',
+      t('Set on robot'),
+      t('Clock shows'),
+      t('Result'),
+      t('Checked')
+    ]
     const lines = sorted.map(({ r, check, settingOff }) =>
       [
         r.ip ?? '',
         r.code ?? '',
-        r.status === undefined ? '' : (VOS_STATUS[r.status] ?? String(r.status)),
+        r.status === undefined
+          ? ''
+          : VOS_STATUS[r.status]
+            ? t(VOS_STATUS[r.status])
+            : String(r.status),
         r.timeZone ?? '',
         r.clockOffsetMin === undefined ? '' : utcOffsetLabel(r.clockOffsetMin),
         resultText(r, check, settingOff),
-        r.checkedAt ? new Date(r.checkedAt).toLocaleString() : ''
+        r.checkedAt ? new Date(r.checkedAt).toLocaleString(dateLocale()) : ''
       ].join('\t')
     )
     void navigator.clipboard.writeText([head.join('\t'), ...lines].join('\n')).then(() => {
@@ -233,13 +247,13 @@ export default function TimeZonesPage(): React.JSX.Element {
     })
   }
 
-  if (!settings) return <div className="p-6 text-[13px] text-gray-500">Loading…</div>
+  if (!settings) return <div className="p-6 text-[13px] text-gray-500">{t('Loading…')}</div>
 
   return (
     <div className="flex h-full flex-col bg-white">
       <header className="app-drag flex min-h-[52px] flex-wrap items-center gap-2 border-b border-black/[0.08] bg-white/90 px-4 py-2 backdrop-blur-xl">
         <h1 className="mr-1.5 text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
-          Robot time zones
+          {t('Robot time zones')}
         </h1>
         {!active && withVos.length > 1 && loc && (
           <label className="flex items-center gap-1.5 text-[12px] text-gray-500">
@@ -264,9 +278,9 @@ export default function TimeZonesPage(): React.JSX.Element {
             size="sm"
             icon={copied ? <Check size={13} /> : <Copy size={13} />}
             onClick={copy}
-            title="Copy the table (tab-separated, pastes into a spreadsheet)"
+            title={t('Copy the table (tab-separated, pastes into a spreadsheet)')}
           >
-            {copied ? 'Copied' : 'Copy'}
+            {copied ? t('Copied') : t('Copy')}
           </Button>
         )}
         {loc?.vosServer.trim() &&
@@ -275,9 +289,9 @@ export default function TimeZonesPage(): React.JSX.Element {
               size="sm"
               icon={<CircleStop size={13} />}
               onClick={() => void api.stopTimeZoneCheck(loc.id)}
-              title="Robots not asked yet are left out; the ones being asked finish"
+              title={t('Robots not asked yet are left out; the ones being asked finish')}
             >
-              Stop
+              {t('Stop')}
             </Button>
           ) : (
             <Button
@@ -286,18 +300,20 @@ export default function TimeZonesPage(): React.JSX.Element {
               icon={<Play size={13} />}
               onClick={() => void start()}
             >
-              Check all robots
+              {t('Check all robots')}
             </Button>
           ))}
       </header>
 
       {!loc || !loc.vosServer.trim() ? (
-        <Empty icon={<Clock3 size={30} strokeWidth={1.6} />} title="VOS is not set up">
-          {loc ? `${loc.name} has no VOS server.` : 'No location has a VOS server.'} This tool asks
-          every robot VOS lists for its time zone.
+        <Empty icon={<Clock3 size={30} strokeWidth={1.6} />} title={t('VOS is not set up')}>
+          {loc
+            ? t('{name} has no VOS server.', { name: loc.name })
+            : t('No location has a VOS server.')}{' '}
+          {t('This tool asks every robot VOS lists for its time zone.')}
           <div className="mt-3">
             <Button size="sm" onClick={() => go({ page: 'locations', locationId: loc?.id })}>
-              Set up VOS in Locations
+              {t('Set up VOS in Locations')}
             </Button>
           </div>
         </Empty>
@@ -305,27 +321,30 @@ export default function TimeZonesPage(): React.JSX.Element {
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="space-y-3 border-b border-black/[0.07] bg-canvas px-4 py-3 text-[12.5px]">
             <p className="max-w-4xl leading-snug text-gray-600">
-              Asks every robot VOS lists at <b className="font-semibold">{loc.name}</b> for its
-              smallest log package (basic info: uptime, about 130 KB and a few seconds each, four at
-              a time). It reads the time zone set on the robot (
-              <code className="text-[11.5px]">pts_info.timeZone</code>) and the offset its clock
-              shows. Robots VOS lists offline are not asked: their latest dump in the library stands
-              in.
+              {tj(
+                'Asks every robot VOS lists at {name} for its smallest log package (basic info: uptime, about 130 KB and a few seconds each, four at a time). It reads the time zone set on the robot ({setting}) and the offset its clock shows. Robots VOS lists offline are not asked: their latest dump in the library stands in.',
+                {
+                  name: <b className="font-semibold">{loc.name}</b>,
+                  setting: <code className="text-[11.5px]">pts_info.timeZone</code>
+                }
+              )}
             </p>
             <SiteLine loc={loc} zone={zone} check={site} />
             {error && <p className="font-medium text-red-600">{error}</p>}
             {report && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <Stat label="robots" n={counts.total} />
-                <Stat label="match" n={counts.ok} tone="ok" />
-                <Stat label="off the site's time" n={counts.off} tone="warn" />
-                <Stat label="no answer" n={counts.failed} tone="bad" />
-                <Stat label="offline" n={counts.offline} />
-                {running && <Stat label="to go" n={counts.pending} />}
+                <Stat label={tc('count', 'robots')} n={counts.total} />
+                <Stat label={tc('count', 'match')} n={counts.ok} tone="ok" />
+                <Stat label={tc('count', "off the site's time")} n={counts.off} tone="warn" />
+                <Stat label={tc('count', 'no answer')} n={counts.failed} tone="bad" />
+                <Stat label={tc('count', 'offline')} n={counts.offline} />
+                {running && <Stat label={tc('count', 'to go')} n={counts.pending} />}
                 <span className="ml-1 text-[11.5px] text-gray-500">
                   {running
-                    ? 'Checking…'
-                    : `Checked ${timeAgo(new Date(report.finishedAt ?? report.startedAt).toISOString())}`}
+                    ? t('Checking…')
+                    : t('Checked {when}', {
+                        when: timeAgo(new Date(report.finishedAt ?? report.startedAt).toISOString())
+                      })}
                 </span>
                 <div className="flex-1" />
                 <label className="flex items-center gap-1.5 text-[12px] text-gray-600">
@@ -334,7 +353,7 @@ export default function TimeZonesPage(): React.JSX.Element {
                     checked={onlyProblems}
                     onChange={(e) => setOnlyProblems(e.target.checked)}
                   />
-                  Problems only
+                  {t('Problems only')}
                 </label>
               </div>
             )}
@@ -349,42 +368,44 @@ export default function TimeZonesPage(): React.JSX.Element {
           </div>
 
           {!loaded ? null : !report ? (
-            <Empty icon={<Clock3 size={30} strokeWidth={1.6} />} title="Not checked yet">
-              Click <b>Check all robots</b> to read every robot&apos;s time zone through VOS.
+            <Empty icon={<Clock3 size={30} strokeWidth={1.6} />} title={t('Not checked yet')}>
+              {tj("Click {check} to read every robot's time zone through VOS.", {
+                check: <b>{t('Check all robots')}</b>
+              })}
             </Empty>
           ) : (
             <table className="w-full border-collapse text-[13px]">
               <thead className="sticky top-0 z-10 border-b border-black/[0.08] bg-[#fafafa]/95 text-left text-[11px] font-semibold text-gray-500 backdrop-blur-md">
                 <tr>
                   <SortHeader
-                    label="Robot"
+                    label={t('Robot')}
                     k="robot"
                     sort={sort}
                     onSort={sortBy}
                     className="px-4"
-                    order={['lowest IP first', 'highest IP first']}
+                    order={[t('lowest IP first'), t('highest IP first')]}
                   />
                   <th className="px-2.5 py-2 font-semibold">VOS</th>
                   <th
                     className="px-2.5 py-2 font-semibold"
-                    title="pts_info.timeZone in the robot's params-v9.json"
+                    title={t("pts_info.timeZone in the robot's params-v9.json")}
                   >
-                    Set on robot
+                    {t('Set on robot')}
                   </th>
                   <th
                     className="px-2.5 py-2 font-semibold"
-                    title="The UTC offset the robot's clock showed when it was asked"
+                    title={t("The UTC offset the robot's clock showed when it was asked")}
                   >
-                    Clock shows
+                    {t('Clock shows')}
                   </th>
                   <SortHeader
-                    label="Result"
+                    label={t('Result')}
                     k="result"
                     sort={sort}
                     onSort={sortBy}
-                    order={['problems first', 'matches first']}
+                    order={[t('problems first'), t('matches first')]}
                   />
-                  <th className="px-2.5 py-2 font-semibold">Checked</th>
+                  <th className="px-2.5 py-2 font-semibold">{t('Checked')}</th>
                   <th className="w-10 px-2.5 py-2 pr-4" />
                 </tr>
               </thead>
@@ -438,8 +459,12 @@ function SortHeader({
         )}
         title={
           active
-            ? `Sorted by ${label.toLowerCase()}, ${first}. Click for ${flipped}.`
-            : `Sort by ${label.toLowerCase()}, ${order[0]}`
+            ? t('Sorted by {what}, {first}. Click for {flipped}.', {
+                what: label.toLowerCase(),
+                first,
+                flipped
+              })
+            : t('Sort by {what}, {order}', { what: label.toLowerCase(), order: order[0] })
         }
         onClick={() => onSort(k)}
       >
@@ -465,24 +490,27 @@ function SiteLine({
   const nowMin = zone ? zoneOffsetMin(zone, now) : null
   return (
     <p className="text-gray-700">
-      {zone ? (
-        <>
-          Site time zone: <b className="font-semibold">{zone}</b>
-          {nowMin !== null && ` (${utcOffsetLabel(nowMin)} now)`}.
-        </>
-      ) : (
-        <>
-          No site time zone is set for {loc.name}
-          {check && check.status !== 'unknown' && check.source === 'robots'
-            ? `: robots are compared with ${siteClockText(check)}.`
-            : ': robots are compared with the offset most of them use.'}
-        </>
-      )}{' '}
+      {zone
+        ? nowMin !== null
+          ? tj('Site time zone: {zone} ({offset} now).', {
+              zone: <b className="font-semibold">{zone}</b>,
+              offset: utcOffsetLabel(nowMin)
+            })
+          : tj('Site time zone: {zone}.', { zone: <b className="font-semibold">{zone}</b> })
+        : check && check.status !== 'unknown' && check.source === 'robots'
+          ? t('No site time zone is set for {name}: robots are compared with {clock}.', {
+              name: loc.name,
+              clock: siteClockText(check, t)
+            })
+          : t(
+              'No site time zone is set for {name}: robots are compared with the offset most of them use.',
+              { name: loc.name }
+            )}{' '}
       <button
         className="font-medium text-brand-600 hover:underline"
         onClick={() => go({ page: 'locations', locationId: loc.id })}
       >
-        {zone ? 'Change' : 'Set it'}
+        {zone ? t('Change') : t('Set it')}
       </button>
     </p>
   )
@@ -535,7 +563,7 @@ function RobotRow({
       </td>
       <td className="px-2.5 py-2 text-[12px]">
         <span className={r.status === 1 ? 'text-gray-600' : 'text-gray-400'}>
-          {r.status === undefined ? '—' : (VOS_STATUS[r.status] ?? r.status)}
+          {r.status === undefined ? '—' : VOS_STATUS[r.status] ? t(VOS_STATUS[r.status]) : r.status}
         </span>
       </td>
       <td className="px-2.5 py-2 font-mono text-[12px] text-gray-800">
@@ -543,15 +571,15 @@ function RobotRow({
         {settingOff && (
           <span
             className="ml-1.5 inline-flex items-center gap-0.5 font-sans text-[11px] text-amber-700"
-            title="The robot's clock shows another offset than the time zone set on it"
+            title={t("The robot's clock shows another offset than the time zone set on it")}
           >
-            <AlertTriangle size={11} /> not applied
+            <AlertTriangle size={11} /> {t('not applied')}
           </span>
         )}
       </td>
       <td
         className="px-2.5 py-2 text-[12px] text-gray-800 tabular-nums"
-        title={r.robotTime ? `The robot's clock read ${r.robotTime}` : undefined}
+        title={r.robotTime ? t("The robot's clock read {time}", { time: r.robotTime }) : undefined}
       >
         {r.clockOffsetMin === undefined ? (
           <span className="text-gray-300">—</span>
@@ -564,9 +592,9 @@ function RobotRow({
       </td>
       <td className="whitespace-nowrap px-2.5 py-2 text-[12px] text-gray-500">
         {r.checkedAt ? (
-          <span title={new Date(r.checkedAt).toLocaleString()}>
+          <span title={new Date(r.checkedAt).toLocaleString(dateLocale())}>
             {timeAgo(new Date(r.checkedAt).toISOString())}
-            {fromDump && <span className="text-gray-400"> · dump</span>}
+            {fromDump && <span className="text-gray-400"> · {t('dump')}</span>}
           </span>
         ) : (
           <span className="text-gray-300">—</span>
@@ -579,7 +607,7 @@ function RobotRow({
             variant="ghost"
             icon={<RotateCw size={13} />}
             disabled={disabled}
-            title="Check this robot again"
+            title={t('Check this robot again')}
             onClick={onRecheck}
           />
         )}
@@ -597,11 +625,12 @@ function Result({
   check: ClockCheck
   settingOff: boolean
 }): React.JSX.Element {
-  if (r.state === 'waiting') return <span className="text-[12px] text-gray-400">Waiting</span>
+  if (r.state === 'waiting')
+    return <span className="text-[12px] text-gray-400">{t('Waiting')}</span>
   if (r.state === 'checking')
     return (
       <span className="inline-flex items-center gap-1.5 text-[12px] text-brand-600">
-        <Loader2 size={12} className="animate-spin" /> Asking the robot…
+        <Loader2 size={12} className="animate-spin" /> {t('Asking the robot…')}
       </span>
     )
   const text = resultText(r, check, settingOff)
@@ -609,23 +638,23 @@ function Result({
   const note =
     r.state === 'failed' ? (
       <span className="block text-[11px] leading-snug text-red-600" title={r.error}>
-        No answer: {r.error}
+        {t('No answer: {error}', { error: r.error ?? '' })}
       </span>
     ) : r.state === 'offline' || r.state === 'cancelled' || r.state === 'unchecked' ? (
       <span className="block text-[11px] text-gray-400">
         {r.state === 'offline'
-          ? 'Not asked (offline in VOS)'
+          ? t('Not asked (offline in VOS)')
           : r.state === 'cancelled'
-            ? 'Not asked (stopped)'
-            : 'Not checked yet'}
-        {r.source === 'dump' && `: from dump ${r.dumpName}`}
+            ? t('Not asked (stopped)')
+            : t('Not checked yet')}
+        {r.source === 'dump' && t(': from dump {name}', { name: r.dumpName ?? '' })}
       </span>
     ) : null
   return (
     <div className="min-w-0 max-w-[420px]">
       {check.status === 'unknown' ? (
         (r.source || !note) && (
-          <span className="text-[12px] text-gray-400">{r.source ? 'Offset unknown' : '—'}</span>
+          <span className="text-[12px] text-gray-400">{r.source ? t('Offset unknown') : '—'}</span>
         )
       ) : off ? (
         <span className="inline-flex items-center gap-1 rounded-[5px] bg-amber-500/[0.12] px-1.5 py-0.5 text-[12px] font-medium text-amber-800">
@@ -647,15 +676,22 @@ function Result({
 function resultText(r: RobotClockResult, check: ClockCheck, settingOff: boolean): string {
   if (r.state === 'waiting' || r.state === 'checking') return ''
   const parts: string[] = []
-  if (check.status === 'ok' && !settingOff) parts.push('Matches the site')
+  if (check.status === 'ok' && !settingOff) parts.push(t('Matches the site'))
   else if (check.status === 'off') {
     const d = check.robotMin - check.siteMin
-    parts.push(`${hoursText(d)} ${d < 0 ? 'behind' : 'ahead of'} the site`)
+    parts.push(
+      d < 0
+        ? t('{hours} behind the site', { hours: hoursText(d, t) })
+        : t('{hours} ahead of the site', { hours: hoursText(d, t) })
+    )
   }
   if (settingOff && r.timeZone && r.clockOffsetMin !== undefined)
     parts.push(
-      `Setting not applied: clock shows ${utcOffsetLabel(r.clockOffsetMin)}, set to ${r.timeZone}`
+      t('Setting not applied: clock shows {clock}, set to {zone}', {
+        clock: utcOffsetLabel(r.clockOffsetMin),
+        zone: r.timeZone
+      })
     )
-  if (r.state === 'failed') parts.push('no answer')
-  return parts.join('; ')
+  if (r.state === 'failed') parts.push(t('no answer'))
+  return parts.join(t('; '))
 }

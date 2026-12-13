@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { getLanguage, resolveUiLanguage, setLanguage } from '../../shared/i18n'
 import { Bot, Clock3, FolderTree, History, MapPin, ScrollText, Settings as SettingsIcon, Sparkles } from "lucide-react";
 import { PromptProvider } from "./components/ui";
 import LocationSwitcher from "./components/LocationSwitcher";
@@ -6,6 +7,7 @@ import { cx } from "./lib/cls";
 import { AnalysisPrefill, NavCtx, Route, ToolId } from "./lib/nav";
 import { api, useAnalyses, useJobs, useLibrary, useRobotTypes, useSettings } from "./lib/hooks";
 import { unmatchedModels } from "./lib/robot";
+import { t, tl } from './lib/i18n'
 import LogsPage from "./pages/LogsPage";
 import AnalysesPage from "./pages/AnalysesPage";
 import SkillPage from "./pages/SkillPage";
@@ -21,30 +23,34 @@ type NavItem = { page: Route['page']; label: string; icon: React.ReactNode; tool
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
-    label: 'Workspace',
+    label: tl('Workspace'),
     items: [
-      { page: 'logs', label: 'Log dumps', icon: <FolderTree size={16} strokeWidth={1.85} /> },
-      { page: 'vos', label: 'VOS errors', icon: <History size={16} strokeWidth={1.85} /> },
-      { page: 'analyses', label: 'Analyses', icon: <ScrollText size={16} strokeWidth={1.85} /> }
+      { page: 'logs', label: tl('Log dumps'), icon: <FolderTree size={16} strokeWidth={1.85} /> },
+      { page: 'vos', label: tl('VOS errors'), icon: <History size={16} strokeWidth={1.85} /> },
+      {
+        page: 'analyses',
+        label: tl('Analyses'),
+        icon: <ScrollText size={16} strokeWidth={1.85} />
+      }
     ]
   },
   {
-    label: 'Tools',
+    label: tl('Tools'),
     items: [
       {
         page: 'tools',
         tool: 'timezones',
-        label: 'Robot time zones',
+        label: tl('Robot time zones'),
         icon: <Clock3 size={16} strokeWidth={1.85} />
       }
     ]
   },
   {
-    label: 'Configure',
+    label: tl('Configure'),
     items: [
-      { page: 'skill', label: 'Skill', icon: <Sparkles size={16} strokeWidth={1.85} /> },
-      { page: 'robots', label: 'Robot types', icon: <Bot size={16} strokeWidth={1.85} /> },
-      { page: 'locations', label: 'Locations', icon: <MapPin size={16} strokeWidth={1.85} /> }
+      { page: 'skill', label: tl('Skill'), icon: <Sparkles size={16} strokeWidth={1.85} /> },
+      { page: 'robots', label: tl('Robot types'), icon: <Bot size={16} strokeWidth={1.85} /> },
+      { page: 'locations', label: tl('Locations'), icon: <MapPin size={16} strokeWidth={1.85} /> }
     ]
   }
 ]
@@ -62,6 +68,13 @@ function App(): React.JSX.Element {
   const newModels = unmatchedModels(lib.dumps, types).length
   const activeLocId = settings?.activeLocationId ?? ''
   const isMac = api.platform === 'darwin'
+
+  // Settings' interface language: everything below is drawn again in it (keyed on it) when it changes
+  const lang = settings ? resolveUiLanguage(settings.uiLanguage, api.systemLanguages) : getLanguage()
+  if (lang !== getLanguage()) setLanguage(lang)
+  useEffect(() => {
+    document.documentElement.lang = lang
+  }, [lang])
 
   const nav = useMemo(
     () => ({
@@ -88,7 +101,7 @@ function App(): React.JSX.Element {
         )}
       >
         {n.icon}
-        <span className="min-w-0 flex-1 truncate text-left">{n.label}</span>
+        <span className="min-w-0 flex-1 truncate text-left">{t(n.label)}</span>
         {n.page === 'analyses' && runningCount > 0 && (
           <span className="rounded-full bg-brand-500 px-1.5 py-[1px] text-[11px] font-semibold leading-tight text-white tabular-nums">
             {runningCount}
@@ -97,15 +110,15 @@ function App(): React.JSX.Element {
         {n.page === 'robots' && newModels > 0 && (
           <span
             className="rounded-full bg-brand-500/15 px-1.5 py-[1px] text-[11px] font-semibold leading-tight text-brand-700 tabular-nums"
-            title="Robot models in your dumps that no robot type matches"
+            title={t('Robot models in your dumps that no robot type matches')}
           >
-            {newModels} new
+            {t('{n} new', { n: newModels })}
           </span>
         )}
         {n.page === 'logs' && busyJobs > 0 && (
           <span
             className="h-2 w-2 animate-pulse rounded-full bg-brand-500"
-            title="Import running"
+            title={t('Import running')}
           />
         )}
       </button>
@@ -113,7 +126,7 @@ function App(): React.JSX.Element {
   }
 
   return (
-    <NavCtx.Provider value={nav}>
+    <NavCtx.Provider value={nav} key={lang}>
       <PromptProvider>
         <div className="flex h-full">
           <aside
@@ -131,7 +144,7 @@ function App(): React.JSX.Element {
               {NAV_GROUPS.map((g) => (
                 <div key={g.label} className="space-y-0.5">
                   <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-[0.01em] text-gray-500/90">
-                    {g.label}
+                    {t(g.label)}
                   </div>
                   {g.items.map(renderItem)}
                 </div>
@@ -141,7 +154,7 @@ function App(): React.JSX.Element {
             <div className="border-t border-black/[0.07] p-2.5">
               {renderItem({
                 page: 'settings',
-                label: 'Settings',
+                label: tl('Settings'),
                 icon: <SettingsIcon size={16} strokeWidth={1.85} />
               })}
             </div>

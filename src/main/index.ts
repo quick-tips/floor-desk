@@ -8,7 +8,7 @@ import { cancelAllJobs, rescan } from './library'
 import { registerMediaScheme, serveMedia } from './media'
 import { initPhoneLink } from './phone/server'
 import { getRobotTypes } from './robotTypes'
-import { getSettings } from './settings'
+import { getSettings, systemLanguages } from './settings'
 import { prepareSkill } from './skill'
 import { initVos } from './vos'
 import { cancelAll as cancelTranslations } from './translate'
@@ -42,7 +42,9 @@ function createWindow(): void {
         }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      sandbox: false,
+      // for the interface language when Settings leaves it to the system (see preload)
+      additionalArguments: [`--rla-languages=${systemLanguages().join(',')}`]
     }
   })
 
