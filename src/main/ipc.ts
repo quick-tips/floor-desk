@@ -198,6 +198,9 @@ export function registerIpc(): void {
   // ---- VOS
   h('vos:status', (_e, locationId?: string) => vos.getStatus(locationId))
   h('vos:detect', () => vos.detectFromVosApp())
+  h('vos:appHasPassword', (_e, server: string, user: string) =>
+    vos.vosAppHasPassword(String(server ?? ''), String(user ?? ''))
+  )
   h('vos:setPassword', (_e, locationId: string, password: string) =>
     vos.setPassword(locationId, password)
   )

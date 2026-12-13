@@ -55,6 +55,7 @@ const api: RlaApi = {
 
   vosStatus: (locationId) => inv('vos:status', locationId),
   vosDetect: () => inv('vos:detect'),
+  vosAppHasPassword: (server, user) => inv('vos:appHasPassword', server, user),
   vosSetPassword: (locationId, password) => inv('vos:setPassword', locationId, password),
   vosTest: (input) => inv('vos:test', input),
   getVosErrors: (dumpId) => inv('vos:getErrors', dumpId),

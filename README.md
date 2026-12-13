@@ -7,7 +7,8 @@ computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the pho
 
 - **Locations:** manage multiple warehouses/sites from the **Locations** page (or the switcher at
   the top of the left sidebar). Each location has its own library folder, VOS connection
-  (server, user, encrypted password, trusted certificate) and site notes for the agent. Switch
+  (server, user, encrypted password or the one the VOS app saved, trusted certificate) and site
+  notes for the agent. Switch
   locations to filter **Log dumps**, **Analyses** and **VOS errors**, or choose **All locations**
   to browse dumps and analyses across every site.
   New dumps join the active location and can be reassigned in their detail panel.
@@ -395,9 +396,9 @@ faults, …), for agy and Codex too.
 
 ## VOS (Vehicle Operation Suit)
 
-The app reads the same server the VOS desktop app uses (**Locations** → VOS; **Detect** copies the server
-and user from the installed VOS app, never its password). It never changes anything in VOS; it
-calls:
+The app reads the same server the VOS desktop app uses (**Locations** → VOS; **Detect** copies the server,
+user and site name from the installed VOS app; see the password below). It never changes anything
+in VOS; it calls:
 
 | Call                                  | Used for                                                                                           |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -487,6 +488,13 @@ calls:
   after you trust it, the app accepts exactly that certificate for VOS and nothing else.
 - The password is encrypted with Electron `safeStorage` (Windows DPAPI / macOS Keychain) in
   `data\vos-credentials.json`.
+- A location with no password of its own signs in with the one the VOS app saved, when the VOS app
+  remembers a login (its **Remember password** when signing in) for the same server and user:
+  `VOSLoginRememberMe` in its `config.json` (`%APPDATA%\VehcileOperationSuit\`, the VOS app's
+  spelling), where VOS keeps it unencrypted. It is read at every login and never copied, so a
+  password changed in the VOS app works here too; the password field says when it is in use. A
+  password entered in **Locations** is used instead. The VOS app remembers one login, so other
+  servers need their password entered here.
 - **raw** in the dump panel opens the first page of VOS's answer, to check the parsing if a VOS
   update changes the format.
 
@@ -575,7 +583,8 @@ phone ──(Wi-Fi or Tailscale, sealed requests)──> this app ──(VOS log
   `camera.frame` hands it to the phone, waiting up to a second for a new one
   (`src/main/phone/camera.ts`). A stream the phone stops asking about for 10 s is closed.
 - **VOS logins for the phone:** `vos.logins` gives a paired phone every location's VOS login
-  (server, user, password, trusted certificate, and the VOS app version installed here), so it can
+  (server, user, password, trusted certificate, and the VOS app version installed here; the
+  password is the location's own, else the one the VOS app saved for it), so it can
   sign in to VOS by itself, as FloorPilot's own VOS sites. FloorPilot asks for them when it pairs,
   and from its Settings. The password leaves this computer only sealed under that phone's key;
   the phone keeps it in its secure storage. Forget the phone here to stop it asking again.

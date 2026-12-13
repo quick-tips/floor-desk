@@ -1030,8 +1030,8 @@ const zhCN: Record<string, string> = {
   "Reads each robot's Error History from this location's VOS server, shows it next to the dump and gives the errors around the collection time to the agent. Read-only: nothing is changed in VOS.":
     '从此站点的 VOS 服务器读取每台机器人的错误历史，显示在日志包旁边，并将采集时间前后的错误提供给智能体。只读：不会更改 VOS 中的任何内容。',
   Server: '服务器',
-  'The address you log in to in the VOS app (host:port). Detect reads it from the installed VOS app.':
-    '在 VOS 应用中登录时使用的地址（host:port）。“检测”会从已安装的 VOS 应用中读取。',
+  'The address you log in to in the VOS app (host:port). Detect reads it, the user and the site name from the installed VOS app.':
+    '在 VOS 应用中登录时使用的地址（host:port）。“检测”会从已安装的 VOS 应用中读取它、用户名和站点名称。',
   'The VOS app settings were not found': '未找到 VOS 应用的设置',
   User: '用户名',
   Password: '密码',
@@ -1040,6 +1040,10 @@ const zhCN: Record<string, string> = {
   'your macOS Keychain': '你的 macOS 钥匙串',
   'your Windows login': '你的 Windows 登录',
   'Forget it': '清除',
+  'It is used instead of the one the VOS app saved.': '将使用它，而不是 VOS 应用保存的密码。',
+  'Signs in with the password the VOS app saved for this server and user, read from the VOS app each time. Type one here to use another.':
+    '使用 VOS 应用为此服务器和用户保存的密码登录，每次都从 VOS 应用读取。在此输入密码可改用其他密码。',
+  '•••••••• (from the VOS app)': '••••••••（来自 VOS 应用）',
   'Saved encrypted in your macOS Keychain when you click Save.':
     '点击“保存”时，会加密保存到你的 macOS 钥匙串中。',
   'Saved encrypted with your Windows login when you click Save.':
@@ -1248,6 +1252,8 @@ const zhCN: Record<string, string> = {
     'VOS 登录：{why}（本应用以本机安装的 VOS 应用身份登录，但未找到该应用。请安装 VOS 应用后重试。）',
   'VOS rejected the login. Check the user and password in Locations.':
     'VOS 拒绝了登录。请在“站点”中检查用户名和密码。',
+  '{error} (The password is the one the VOS app saved. Sign in to the VOS app again with Remember password, or enter the password in Locations.)':
+    '{error}（所用密码是 VOS 应用保存的密码。请在 VOS 应用中勾选“记住密码”重新登录，或在“站点”中输入密码。）',
   'IP {ip}': 'IP {ip}',
   'code {code}': '编号 {code}',
   'No robot in VOS with {what}. Enter its VIN below.':

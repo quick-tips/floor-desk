@@ -207,6 +207,8 @@ function LocationEditor({
   )
   const [vosTest, setVosTest] = useState<VosTestResult | null>(null)
   const [vosTesting, setVosTesting] = useState(false)
+  /** The installed VOS app saved a password for this server and user (used without one here). */
+  const [vosAppPassword, setVosAppPassword] = useState(false)
 
   useEffect(() => {
     if (!loc.id) return
@@ -218,6 +220,21 @@ function LocationEditor({
       live = false
     }
   }, [loc.id])
+
+  useEffect(() => {
+    let live = true
+    void api.vosAppHasPassword(loc.vosServer, loc.vosUser).then(
+      (has) => {
+        if (live) setVosAppPassword(has)
+      },
+      () => {
+        if (live) setVosAppPassword(false)
+      }
+    )
+    return () => {
+      live = false
+    }
+  }, [loc.vosServer, loc.vosUser])
 
   const set = <K extends keyof Location>(k: K, v: Location[K]): void => setLoc({ ...loc, [k]: v })
   const dirty = JSON.stringify(loc) !== JSON.stringify(savedSnapshot) || !!vosPassword
@@ -438,7 +455,7 @@ function LocationEditor({
             <Field
               label={t('Server')}
               hint={t(
-                'The address you log in to in the VOS app (host:port). Detect reads it from the installed VOS app.'
+                'The address you log in to in the VOS app (host:port). Detect reads it, the user and the site name from the installed VOS app.'
               )}
             >
               <div className="flex gap-2">
@@ -463,6 +480,7 @@ function LocationEditor({
                     if (d) {
                       setLoc({
                         ...loc,
+                        name: loc.name.trim() ? loc.name : d.name,
                         vosServer: d.server,
                         vosProtocol: d.protocol,
                         vosUser: d.user || loc.vosUser
@@ -497,6 +515,9 @@ function LocationEditor({
                             ? t('your macOS Keychain')
                             : t('your Windows login')
                       })}{' '}
+                      {vosAppPassword && (
+                        <>{t('It is used instead of the one the VOS app saved.')} </>
+                      )}
                       <button
                         type="button"
                         className="font-medium text-brand-600 hover:underline"
@@ -508,6 +529,10 @@ function LocationEditor({
                         {t('Forget it')}
                       </button>
                     </>
+                  ) : vosAppPassword ? (
+                    t(
+                      'Signs in with the password the VOS app saved for this server and user, read from the VOS app each time. Type one here to use another.'
+                    )
                   ) : api.platform === 'darwin' ? (
                     t('Saved encrypted in your macOS Keychain when you click Save.')
                   ) : (
@@ -519,7 +544,13 @@ function LocationEditor({
                   className={inputCls}
                   type="password"
                   autoComplete="new-password"
-                  placeholder={vosStatus?.hasPassword ? t('•••••••• (saved)') : ''}
+                  placeholder={
+                    vosStatus?.hasPassword
+                      ? t('•••••••• (saved)')
+                      : vosAppPassword
+                        ? t('•••••••• (from the VOS app)')
+                        : ''
+                  }
                   value={vosPassword}
                   onChange={(e) => setVosPassword(e.target.value)}
                 />

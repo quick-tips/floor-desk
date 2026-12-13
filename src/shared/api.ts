@@ -21,6 +21,7 @@ import type {
   SkillSuggestion,
   TimeZoneReport,
   UpdateStatus,
+  VosAppDetected,
   VosConnectionInput,
   VosDownload,
   VosErrorLogRequest,
@@ -164,8 +165,14 @@ export interface RlaApi {
   // VOS (Vehicle Operation Suit)
   vosStatus(locationId?: string): Promise<VosStatus>
 
-  /** Server and user from the installed VOS app's config (never its password). */
-  vosDetect(): Promise<{ server: string; protocol: 'https' | 'http'; user: string } | null>
+  /** Server, user and site name from the installed VOS app's config (never its password). */
+  vosDetect(): Promise<VosAppDetected | null>
+
+  /**
+   * Whether the installed VOS app saved a password for this server and user, which logins use when
+   * the location has none of its own.
+   */
+  vosAppHasPassword(server: string, user: string): Promise<boolean>
 
   /** Saves a location's password encrypted; '' removes it. */
   vosSetPassword(locationId: string, password: string): Promise<void>

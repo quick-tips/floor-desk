@@ -16,6 +16,7 @@ import { basename, extname, join } from 'path'
 import type {
   Dump,
   Settings,
+  VosAppDetected,
   VosCertInfo,
   VosConnectionInput,
   VosDownload,
@@ -363,8 +364,50 @@ async function clientId(): Promise<string> {
   return id
 }
 
+/** The VOS desktop app's own settings (its folder name is misspelled in recent versions), or null. */
+async function readVosAppConfig(): Promise<Rec | null> {
+  for (const dir of ['VehcileOperationSuit', 'VehicleOperationSuit']) {
+    const cfg = await readJson<unknown>(join(app.getPath('appData'), dir, 'config.json'), null)
+    if (isRec(cfg)) return cfg
+  }
+  return null
+}
+
+/**
+ * The password the installed VOS app saved for this server and user ("Remember password" when
+ * signing in to it), or null. VOS keeps it as typed in its config.json; it is read on every login,
+ * never copied, so a password changed in the VOS app is used here too.
+ */
+async function vosAppPassword(server: string, user: string): Promise<string | null> {
+  const cfg = await readVosAppConfig()
+  const r = cfg && isRec(cfg.VOSLoginRememberMe) ? cfg.VOSLoginRememberMe : null
+  if (!r || typeof r.pwd !== 'string' || !r.pwd) return null
+  const sameServer =
+    !!server.trim() &&
+    normalizeServer(str(r.server)).toLowerCase() === normalizeServer(server).toLowerCase()
+  return sameServer && !!user.trim() && str(r.user) === user.trim() ? r.pwd : null
+}
+
+/** Whether the installed VOS app saved a password for this server and user (for Locations). */
+export async function vosAppHasPassword(server: string, user: string): Promise<boolean> {
+  return !!(await vosAppPassword(server, user))
+}
+
+/** The password a location signs in with: its own, else the one the VOS app saved for it. */
+async function passwordFor(
+  locationId: string,
+  server: string,
+  user: string
+): Promise<{ password: string; fromVosApp: boolean } | null> {
+  const own = await readPassword(locationId)
+  if (own) return { password: own, fromVosApp: false }
+  const fromApp = await vosAppPassword(server, user)
+  return fromApp ? { password: fromApp, fromVosApp: true } : null
+}
+
 async function login(c: Conn): Promise<string> {
-  const pwd = c.password || (await readPassword(c.locationId))
+  const saved = c.password ? null : await passwordFor(c.locationId, c.server, c.user)
+  const pwd = c.password || saved?.password
   if (!c.user || !pwd) throw new Error(t('Enter the VOS user and password in Locations'))
   const clientVersion = await vosClientVersion()
   const answer = await post(c, '/ops/login', {
@@ -388,7 +431,19 @@ async function login(c: Conn): Promise<string> {
           )
     )
   }
-  const body = unwrap(answer, 'VOS login')
+  let body: Rec
+  try {
+    body = unwrap(answer, 'VOS login')
+  } catch (e) {
+    if (!saved?.fromVosApp) throw e
+    throw new Error(
+      t(
+        '{error} (The password is the one the VOS app saved. Sign in to the VOS app again with Remember password, or enter the password in Locations.)',
+        { error: errMsg(e) }
+      ),
+      { cause: e }
+    )
+  }
   const data = isRec(body.data) ? body.data : body
   const token = str(data.token ?? data.access_token ?? body.token).replace(/^Bearer\s+/i, '')
   if (!token) throw new Error('VOS login answered without a token')
@@ -467,8 +522,9 @@ function totalOf(b: Rec): number | null {
 
 /**
  * Every location's VOS login, for a paired phone to sign in to VOS by itself (the phone link's
- * vos.logins, sent sealed under that phone's key): server, user, password, the trusted certificate
- * and the VOS app version this app signs in as.
+ * vos.logins, sent sealed under that phone's key): server, user, password (the location's own, else
+ * the one the VOS app saved for it), the trusted certificate and the VOS app version this app signs
+ * in as.
  */
 export async function loginsForPhone(): Promise<PhoneVosLogin[]> {
   const s = await getSettings()
@@ -483,7 +539,7 @@ export async function loginsForPhone(): Promise<PhoneVosLogin[]> {
       server,
       protocol: loc.vosProtocol === 'http' ? 'http' : 'https',
       user: loc.vosUser.trim(),
-      password: (await readPassword(loc.id)) ?? '',
+      password: (await passwordFor(loc.id, server, loc.vosUser))?.password ?? '',
       fingerprint: loc.vosCertFingerprint,
       clientVersion
     })
@@ -497,26 +553,27 @@ export async function getStatus(locationId?: string): Promise<VosStatus> {
   return { hasPassword: !!(await readPassword(loc.id)) }
 }
 
-/** Server and user from the VOS app's own config, to pre-fill Settings (the password is not read). */
-export async function detectFromVosApp(): Promise<{
-  server: string
-  protocol: 'https' | 'http'
-  user: string
-} | null> {
-  for (const dir of ['VehcileOperationSuit', 'VehicleOperationSuit']) {
-    const cfg = await readJson<Rec | null>(join(app.getPath('appData'), dir, 'config.json'), null)
-    if (!cfg) continue
-    const remember = isRec(cfg.VOSLoginRememberMe) ? cfg.VOSLoginRememberMe : {}
-    const info = isRec(cfg.userInfo) ? cfg.userInfo : {}
-    const server = str(cfg.CurrentServer ?? remember.server)
-    if (!server) continue
-    return {
-      server,
-      protocol: str(cfg.protocol) === 'http' ? 'http' : 'https',
-      user: str(remember.user ?? info.user)
-    }
+/**
+ * Server, user and site name from the VOS app's own config, to fill in a location: the server it is
+ * signed in to, else the one it remembers. Its saved password is not copied: logins read it from
+ * the VOS app each time (vosAppPassword).
+ */
+export async function detectFromVosApp(): Promise<VosAppDetected | null> {
+  const cfg = await readVosAppConfig()
+  if (!cfg) return null
+  const remember = isRec(cfg.VOSLoginRememberMe) ? cfg.VOSLoginRememberMe : {}
+  const info = isRec(cfg.userInfo) ? cfg.userInfo : {}
+  const project = isRec(cfg.projectInfo) ? cfg.projectInfo : {}
+  const remembered = normalizeServer(str(remember.server))
+  // CurrentServer is '' while the VOS app is signed out.
+  const server = normalizeServer(str(cfg.CurrentServer)) || remembered
+  if (!server) return null
+  return {
+    server,
+    protocol: str(cfg.protocol) === 'http' ? 'http' : 'https',
+    user: (server === remembered && str(remember.user)) || str(info.user),
+    name: str(project.projectName)
   }
-  return null
 }
 
 export async function testConnection(input: VosConnectionInput): Promise<VosTestResult> {

@@ -359,6 +359,15 @@ export interface VosStatus {
   hasPassword: boolean
 }
 
+/** What Locations → Detect reads from the installed VOS app (never its password). */
+export interface VosAppDetected {
+  server: string
+  protocol: 'https' | 'http'
+  user: string
+  /** The site's project name as VOS reported it at the VOS app's last sign-in ('' if none). */
+  name: string
+}
+
 export interface VosConnectionInput {
   /** Location whose saved password to use when `password` is empty ('' for a new one). */
   locationId: string
