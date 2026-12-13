@@ -176,6 +176,7 @@ npm run dev          # development, hot reload
 npm run build:win    # Windows installer in dist/
 npm run build:mac    # macOS dmg in dist/
 npm run release      # Windows installer, published for installed copies to update to (see Updates)
+npm run nightly      # a nightly build of master, published as a prerelease (see Updates → Nightly builds)
 ```
 
 Use a separate profile (settings, skill, analyses) for testing:
@@ -234,6 +235,25 @@ not pushed (GitHub tags the release on its `master`). Then it builds the install
 as release `v<version>`: a draft first, which installed copies do not see, then the installer, its
 `.blockmap` and `latest.yml` (what installed copies check for updates) uploaded to it, then
 published at once. A draft left by a run that failed while uploading is replaced on the next run.
+
+**Nightly builds**: the **Nightly** workflow (`.github/workflows/nightly.yml`) builds `master` every
+night at 09:00 UTC (3 am in Chicago in winter) with `agent-harness`'s `main`, and publishes it as a
+GitHub **prerelease** named for the next release and the day, such as `1.0.3-nightly.20261212`
+(`.2`, `.3`, … for another the same day). The version goes only into the build: `package.json` and
+`master` are left as they are. Only the 3 newest nightlies are kept: each new one deletes the older
+ones and their tags. A night when neither `master` nor `agent-harness`'s `main` has changed since
+the newest nightly builds nothing (a quick check on a Linux runner, without starting the Windows
+build). Its notes link the changes since the latest release.
+
+- Copies installed from a release never update to a nightly: they ask GitHub for its latest
+  release, which is never a prerelease. A copy installed from a nightly (its installer is among the
+  prerelease's assets) updates to each newer nightly, never to a release itself: the next nightly
+  after a release has all of it. To go back to releases only, install a release by hand.
+- Build one now: **Actions → Nightly → Run workflow** (tick **force** to build even with nothing
+  new), or `gh workflow run nightly.yml`. On your computer, `npm run nightly` checks and builds as
+  `npm run release` does, and publishes the same way, but does not skip a night with nothing new.
+- It needs what a release needs, so it fails, rather than ship a copy that cannot update, with no
+  update token or one with under 30 days left: a failing nightly is an early warning to renew it.
 
 ## How an analysis runs
 
@@ -661,6 +681,8 @@ src/main/        Electron main process
   ipc.ts         IPC handlers
 src/preload/     exposes window.api
 src/renderer/    React UI (pages/, components/, lib/)
-scripts/release.mjs  npm run release: checks, builds and publishes a release (see Updates)
+scripts/release.mjs  npm run release: checks, builds and publishes a release (see Updates);
+                     npm run nightly: the same as a prerelease, keeping the 3 newest nightlies
 .github/workflows/release.yml  the Release workflow: npm run release on a Windows runner
+.github/workflows/nightly.yml  the Nightly workflow: npm run nightly each night something changed
 ```

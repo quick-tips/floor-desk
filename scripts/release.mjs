@@ -10,6 +10,13 @@
 // so no copy ever finds the release without its latest.yml. Notes from RELEASE_NOTES, if set.
 // It publishes with GH_TOKEN, else the GitHub CLI's sign-in (gh auth token). The Release workflow
 // (.github/workflows/release.yml) runs it on GitHub Actions.
+//
+// npm run nightly (--nightly): the same checks and build, but published as a prerelease of the
+// version above the latest release, stamped with the date (1.0.3-nightly.20261212), without
+// touching package.json. Copies installed from a release never see it (they ask GitHub for the
+// latest release, which is never a prerelease); a copy installed from a nightly updates to the next
+// one. Then it deletes the nightlies beyond the newest KEEP_NIGHTLIES, tags included. The Nightly
+// workflow (.github/workflows/nightly.yml) runs it every night something changed.
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- plain JavaScript: no types to write */
 import { execFileSync, spawn } from "node:child_process";
@@ -23,6 +30,11 @@ const OWNER = 'yudonglin'
 const REPO = 'floor-desk'
 /** Fewer days left on the update token than this: make a new one before releasing. */
 const MIN_TOKEN_DAYS = 30
+/** Nightly builds kept on GitHub: publishing one deletes the older ones beyond this. */
+const KEEP_NIGHTLIES = 3
+
+const nightly = process.argv.includes('--nightly')
+const isNightlyTag = (tag) => /^v\d+\.\d+\.\d+-nightly\./.test(tag)
 
 function fail(message) {
   console.error(`\n✗ ${message}\n`)
@@ -98,15 +110,17 @@ function upload(releaseId, file, token) {
   })
 }
 
+/** [major, minor, patch] of a version or tag. */
+const parts = (v) => v.replace(/^v/, '').split(/[.-]/).slice(0, 3).map(Number)
+
 /** True when version a is above b (major.minor.patch). */
 function isAbove(a, b) {
-  const parts = (v) => v.replace(/^v/, '').split(/[.-]/).slice(0, 3).map(Number)
   const [x, y] = [parts(a), parts(b)]
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]
   return false
 }
 
-const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
+const packageVersion = JSON.parse(readFileSync('package.json', 'utf8')).version
 
 // ---- the token built into the app, which it updates with
 const updateToken = loadEnv('production').MAIN_VITE_UPDATE_TOKEN?.trim()
@@ -175,18 +189,39 @@ if (releaseToken === updateToken) {
 const latest = await github('/releases/latest', releaseToken)
 if (latest.status === 401)
   fail('GitHub refused the token to publish with (GH_TOKEN or gh auth token).')
-if (latest.ok) {
-  const { tag_name: latestTag } = await latest.json()
+if (!latest.ok && latest.status !== 404)
+  fail(`Could not read the latest release (HTTP ${latest.status}).`)
+/** The latest release's tag (GitHub's latest is never a prerelease, so never a nightly), or null. */
+const latestTag = latest.ok ? (await latest.json()).tag_name : null
+let version = packageVersion
+if (nightly) {
+  // The next release's version: the latest raised by a patch, or package.json's when that is higher
+  // (raised by hand) or nothing is released yet. Then today's date, and .2, .3, … for another
+  // nightly the same day.
+  const [x, y, z] = latestTag ? parts(latestTag) : []
+  const next = latestTag ? `${x}.${y}.${z + 1}` : null
+  const base = next && !isAbove(packageVersion, next) ? next : parts(packageVersion).join('.')
+  const d = new Date()
+  const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+    .map((n) => String(n).padStart(2, '0'))
+    .join('')
+  const tags = new Set(
+    git('ls-remote', '--tags', 'origin')
+      .split('\n')
+      .map((line) => line.split('\trefs/tags/')[1])
+  )
+  version = `${base}-nightly.${day}`
+  for (let n = 2; tags.has(`v${version}`); n++) version = `${base}-nightly.${day}.${n}`
+  console.log(`Version: ${version} (nightly; latest release ${latestTag ?? 'none'}).`)
+} else if (latestTag) {
   if (!isAbove(version, latestTag)) {
     fail(
       `package.json's version ${version} must be above the latest release, ${latestTag}: raise it and commit.`
     )
   }
   console.log(`Version: ${version} (latest release ${latestTag}).`)
-} else if (latest.status === 404) {
-  console.log(`Version: ${version} (the first release).`)
 } else {
-  fail(`Could not read the latest release (HTTP ${latest.status}).`)
+  console.log(`Version: ${version} (the first release).`)
 }
 
 // ---- the code: the installer is built from the working tree, the tag goes on GitHub's master
@@ -210,7 +245,10 @@ if (remoteTag && remoteTag !== head) {
 
 // ---- build: the installer, its block map, and latest.yml, which installed copies check for updates
 await run('npm run build')
-await run('npx electron-builder --win --publish never')
+// a nightly's version goes into the packaged app's package.json (what app.getVersion() reads and
+// latest.yml says), not into ours
+const versionArg = nightly ? ` -c.extraMetadata.version=${version}` : ''
+await run(`npx electron-builder --win --publish never${versionArg}`)
 const latestYml = join('dist', 'latest.yml')
 const update = existsSync(latestYml) ? parseYaml(readFileSync(latestYml, 'utf8')) : null
 if (update?.version !== version || !update.path) {
@@ -225,16 +263,38 @@ async function api(method, path, body) {
   if (!r.ok) fail(`GitHub refused ${method} ${path} (HTTP ${r.status}): ${await r.text()}`)
   return r.status === 204 ? null : r.json()
 }
-// a draft left by an earlier run that failed while uploading
+/** A nightly's notes. Their last line names the commits it was built from: the Nightly workflow
+ *  builds nothing while the newest nightly's names the current ones. */
+function nightlyNotes() {
+  let harness = 'unknown'
+  try {
+    harness = git('-C', '../agent-harness', 'rev-parse', 'HEAD')
+  } catch {
+    // no ../agent-harness checkout
+  }
+  return [
+    `Nightly build of \`master\` at ${head}, for testing. Copies installed from a release do not ` +
+      'update to it; a copy installed from a nightly updates to the next nightly.',
+    ...(latestTag
+      ? [
+          `Changes since ${latestTag}: https://github.com/${OWNER}/${REPO}/compare/${latestTag}...${head}`
+        ]
+      : []),
+    `<!-- built from floor-desk@${head} agent-harness@${harness} -->`
+  ].join('\n\n')
+}
+// a draft left by an earlier run that failed while uploading (for a nightly, any day's)
 for (const old of await api('GET', '/releases?per_page=100')) {
-  if (old.draft && old.tag_name === tag) await api('DELETE', `/releases/${old.id}`)
+  if (old.draft && (old.tag_name === tag || (nightly && isNightlyTag(old.tag_name))))
+    await api('DELETE', `/releases/${old.id}`)
 }
 const draft = await api('POST', '/releases', {
   tag_name: tag,
   target_commitish: head,
   name: version,
-  body: process.env.RELEASE_NOTES?.trim() ?? '',
-  draft: true
+  body: nightly ? nightlyNotes() : (process.env.RELEASE_NOTES?.trim() ?? ''),
+  draft: true,
+  prerelease: nightly
 })
 for (const file of files) {
   const mb = (statSync(file).size / 1_048_576).toFixed(1)
@@ -247,7 +307,28 @@ for (const file of files) {
   )
 }
 const release = await api('PATCH', `/releases/${draft.id}`, { draft: false })
-console.log(
-  `\n✓ Published ${version}: ${release.html_url}\n` +
-    '  Installed copies download it the next time they start, or within 4 hours if they are open.'
-)
+if (!nightly) {
+  console.log(
+    `\n✓ Published ${version}: ${release.html_url}\n` +
+      '  Installed copies download it the next time they start, or within 4 hours if they are open.'
+  )
+} else {
+  console.log(
+    `\n✓ Published nightly ${version}: ${release.html_url}\n` +
+      '  Copies installed from a nightly download it the next time they start, or within 4 hours if\n' +
+      '  they are open. Copies installed from a release do not.'
+  )
+  // only the newest KEEP_NIGHTLIES nightlies stay, this one among them: the others go, tags too
+  const older = (await api('GET', '/releases?per_page=100'))
+    .filter((r) => !r.draft && isNightlyTag(r.tag_name) && r.id !== release.id)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+  for (const old of older.slice(KEEP_NIGHTLIES - 1)) {
+    await api('DELETE', `/releases/${old.id}`)
+    const r = await github(`/git/refs/tags/${old.tag_name}`, releaseToken, { method: 'DELETE' })
+    // 422: the tag is gone already
+    if (!r.ok && r.status !== 422) {
+      fail(`GitHub refused to delete the tag ${old.tag_name} (HTTP ${r.status}): ${await r.text()}`)
+    }
+    console.log(`Deleted the older nightly ${old.tag_name}.`)
+  }
+}
