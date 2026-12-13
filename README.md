@@ -12,6 +12,9 @@ computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the pho
   locations to filter **Log dumps**, **Analyses** and **VOS errors**, or choose **All locations**
   to browse dumps and analyses across every site.
   New dumps join the active location and can be reassigned in their detail panel.
+  When the VOS app on this computer signs in to another VOS server, the app offers to create a
+  location for it (filled in from the VOS app) or to switch to the location that has it; see
+  [VOS](#vos-vehicle-operation-suit).
 - **Log dumps:** a library of dump folders (one folder per location). It accepts drag & drop or browse, copies dumps into the
   active location's library, and extracts `.tar.gz` / `.7z` / `.zip` archives. The list sorts by when the logs were
   collected or when they were added (click the column header; again for oldest first). With
@@ -495,6 +498,20 @@ in VOS; it calls:
   password changed in the VOS app works here too; the password field says when it is in use. A
   password entered in **Locations** is used instead. The VOS app remembers one login, so other
   servers need their password entered here.
+- **Another site:** the app looks at the VOS app's `config.json` every 15 s (and when its window
+  comes to the front), reading it only when it changed. When the VOS app has signed in to a VOS
+  server other than the one it was last seen on (kept in `data\vos-app-server.json`, so a sign-in
+  while this app was closed counts too), a card in the bottom-right corner offers:
+  - **Create location**, for a server no location uses: a new location with the VOS app's server,
+    user and site name (its project name in VOS), and its saved password. **Test connection**
+    then shows the certificate to trust.
+  - **Switch to …**, for another location's server, unless all locations are listed. Not on the
+    first look (nothing seen before), only after a change.
+
+  **Not now** hides it until the VOS app signs in to another server. When the window isn't in
+  front, a system notification says so too (not at startup, when the window is opening anyway).
+  Settings → VOS → **Ask when the VOS app signs in to another site** turns it off.
+
 - **raw** in the dump panel opens the first page of VOS's answer, to check the parsing if a VOS
   update changes the format.
 
@@ -644,6 +661,7 @@ The folder keeps the app's former name, as `package.json`'s `name` and the `appI
 | `data\library.json`           | Dump index (location, overrides, notes, extracted archives)                                                                                                                                                   |
 | `data\vos-errors\`            | Cached VOS Error History per dump (`<dump id>.json`, `.raw.json` = VOS's answer)                                                                                                                              |
 | `data\vos-credentials.json`   | VOS passwords per location, encrypted                                                                                                                                                                         |
+| `data\vos-app-server.json`    | The VOS server the VOS app was last seen signed in to (for **Another site**)                                                                                                                                  |
 | `data\skill-suggestions.json` | Skill changes agents proposed (Skill → Ideas), with the analyses that ran into each                                                                                                                           |
 | `data\phone-devices.json`     | Phones paired with the phone link, each with its key encrypted                                                                                                                                                |
 | `skills\robot-log-diagnosis\` | Packaged app's writable skill copy (dev mode edits the repo's `skills\robot-log-diagnosis\` directly)                                                                                                         |

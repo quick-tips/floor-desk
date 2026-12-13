@@ -11,6 +11,7 @@ import { getRobotTypes } from './robotTypes'
 import { getSettings, systemLanguages } from './settings'
 import { prepareSkill } from './skill'
 import { initVos } from './vos'
+import { initVosAppWatch } from './vosAppWatch'
 import { cancelAll as cancelTranslations } from './translate'
 import { initUpdater } from './updater'
 
@@ -91,6 +92,7 @@ app.whenReady().then(async () => {
   initVos()
   initPhoneLink()
   createWindow()
+  initVosAppWatch()
   initUpdater()
 
   void rescan()

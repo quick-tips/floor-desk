@@ -1044,6 +1044,21 @@ const zhCN: Record<string, string> = {
   'Signs in with the password the VOS app saved for this server and user, read from the VOS app each time. Type one here to use another.':
     '使用 VOS 应用为此服务器和用户保存的密码登录，每次都从 VOS 应用读取。在此输入密码可改用其他密码。',
   '•••••••• (from the VOS app)': '••••••••（来自 VOS 应用）',
+  'New VOS site: {site}': '新的 VOS 站点：{site}',
+  'The VOS app signed in to {server}, which no location uses. Create a location for it?':
+    'VOS 应用已登录到 {server}，尚无站点使用该服务器。要为它创建站点吗？',
+  'The VOS app signed in to {server}, which no location uses. Create a location for it? Its server, user and name are filled in from the VOS app.':
+    'VOS 应用已登录到 {server}，尚无站点使用该服务器。要为它创建站点吗？服务器、用户名和名称将从 VOS 应用中填入。',
+  'The VOS app is at {name}': 'VOS 应用已登录到 {name}',
+  'The VOS app signed in to the VOS server of {name}. Switch FloorDesk to it?':
+    'VOS 应用已登录到 {name} 的 VOS 服务器。要将 FloorDesk 切换到该站点吗？',
+  'Create location': '创建站点',
+  'Switch to {name}': '切换到 {name}',
+  'Asks again when the VOS app signs in to another server': 'VOS 应用登录到其他服务器时会再次询问',
+  'Not now': '以后再说',
+  'Ask when the VOS app signs in to another site': 'VOS 应用登录到其他站点时询问',
+  "When the VOS app on this computer signs in to a VOS server no location uses, offer to create a location for it; when it is another location's server, offer to switch to it.":
+    '当本机的 VOS 应用登录到尚无站点使用的 VOS 服务器时，提议为其创建站点；若是其他站点的服务器，则提议切换到该站点。',
   'Saved encrypted in your macOS Keychain when you click Save.':
     '点击“保存”时，会加密保存到你的 macOS 钥匙串中。',
   'Saved encrypted with your Windows login when you click Save.':

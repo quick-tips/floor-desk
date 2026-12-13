@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { PromptProvider } from './components/ui'
 import LocationSwitcher from './components/LocationSwitcher'
+import VosAppPromptCard from './components/VosAppPromptCard'
 import { cx } from './lib/cls'
 import { AnalysisPrefill, NavCtx, Route, ToolId } from './lib/nav'
 import { api, useAnalyses, useJobs, useLibrary, useRobotTypes, useSettings } from './lib/hooks'
@@ -185,7 +186,9 @@ function App(): React.JSX.Element {
             {route.page === 'robots' && (
               <RobotTypesPage typeId={route.typeId} prefill={route.prefill} />
             )}
-            {route.page === 'locations' && <LocationsPage locationId={route.locationId} />}
+            {route.page === 'locations' && (
+              <LocationsPage locationId={route.locationId} prefill={route.prefill} />
+            )}
             {route.page === 'tools' && route.tool === 'timezones' && (
               <TimeZonesPage key={activeLocId} />
             )}
@@ -203,6 +206,7 @@ function App(): React.JSX.Element {
             }}
           />
         )}
+        <VosAppPromptCard />
       </PromptProvider>
     </NavCtx.Provider>
   )

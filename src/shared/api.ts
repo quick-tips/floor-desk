@@ -22,6 +22,7 @@ import type {
   TimeZoneReport,
   UpdateStatus,
   VosAppDetected,
+  VosAppPrompt,
   VosConnectionInput,
   VosDownload,
   VosErrorLogRequest,
@@ -173,6 +174,15 @@ export interface RlaApi {
    * the location has none of its own.
    */
   vosAppHasPassword(server: string, user: string): Promise<boolean>
+
+  /**
+   * What to offer since the installed VOS app signed in to another VOS server (create a location
+   * for it, or switch to the one that has it), or null.
+   */
+  vosAppPrompt(): Promise<VosAppPrompt | null>
+
+  /** Hides that offer until the VOS app signs in to another server. */
+  dismissVosAppPrompt(): Promise<void>
 
   /** Saves a location's password encrypted; '' removes it. */
   vosSetPassword(locationId: string, password: string): Promise<void>
@@ -342,6 +352,7 @@ export type RlaEventChannel =
   | 'analysis:event'
   | 'analysis:translation'
   | 'vos:changed'
+  | 'vosApp:prompt'
   | 'vos:download'
   | 'vos:robotLogs'
   | 'timeZones:changed'

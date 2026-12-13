@@ -59,7 +59,14 @@ function blankLocation(): Location {
   }
 }
 
-export default function LocationsPage({ locationId }: { locationId?: string }): React.JSX.Element {
+export default function LocationsPage({
+  locationId,
+  prefill
+}: {
+  locationId?: string
+  /** Values for a new location (locationId 'new'), e.g. from the VOS app. */
+  prefill?: Partial<Location>
+}): React.JSX.Element {
   const settings = useSettings()
   const [lib] = useLibrary()
   const [analyses] = useAnalyses()
@@ -88,7 +95,10 @@ export default function LocationsPage({ locationId }: { locationId?: string }): 
     : (locations.find((l) => l.id === locationId) ??
       locations.find((l) => l.id === settings?.activeLocationId) ??
       locations[0])
-  const fresh = useMemo(() => (isNew ? blankLocation() : null), [isNew])
+  const fresh = useMemo(
+    () => (isNew ? { ...blankLocation(), ...prefill, id: '' } : null),
+    [isNew, prefill]
+  )
   const draft = isNew ? fresh : (selected ?? null)
 
   if (!settings) return <div className="p-6 text-[13px] text-gray-500">{t('Loading…')}</div>
@@ -158,7 +168,7 @@ export default function LocationsPage({ locationId }: { locationId?: string }): 
       <section className="min-w-0 flex-1 overflow-y-auto bg-canvas">
         {draft ? (
           <LocationEditor
-            key={isNew ? 'new' : draft.id}
+            key={isNew ? `new|${prefill?.vosServer ?? ''}` : draft.id}
             initial={draft}
             settings={settings}
             dumps={draft.id ? lib.dumps.filter((d) => d.locationId === draft.id) : []}
@@ -480,7 +490,11 @@ function LocationEditor({
                     if (d) {
                       setLoc({
                         ...loc,
-                        name: loc.name.trim() ? loc.name : d.name,
+                        // a name not chosen yet (empty, or the new location's own) takes the site's
+                        name:
+                          d.name && (!loc.name.trim() || loc.name === t('New location'))
+                            ? d.name
+                            : loc.name,
                         vosServer: d.server,
                         vosProtocol: d.protocol,
                         vosUser: d.user || loc.vosUser

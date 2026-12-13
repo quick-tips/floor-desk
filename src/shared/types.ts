@@ -114,6 +114,11 @@ export interface Settings {
   /** How often the VOS errors page reloads while its window reaches the present, in seconds; 0 = never. */
   vosRefreshSeconds: number
   /**
+   * When the installed VOS app signs in to another VOS server, offer to create a location for it
+   * (no location has it) or to switch to the location that has it.
+   */
+  vosAppPrompts: boolean
+  /**
    * Allow Developer Tools (F12 / Ctrl+Shift+I). Defaults to on when running from source and off in
    * the installed app, which keeps its own settings.
    */
@@ -367,6 +372,14 @@ export interface VosAppDetected {
   /** The site's project name as VOS reported it at the VOS app's last sign-in ('' if none). */
   name: string
 }
+
+/**
+ * Offered when the installed VOS app signs in to another VOS server (src/main/vosAppWatch.ts):
+ * create a location for a server no location has, or switch to the location that has it.
+ */
+export type VosAppPrompt =
+  | { kind: 'create'; detected: VosAppDetected }
+  | { kind: 'switch'; detected: VosAppDetected; locationId: string; locationName: string }
 
 export interface VosConnectionInput {
   /** Location whose saved password to use when `password` is empty ('' for a new one). */

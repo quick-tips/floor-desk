@@ -364,13 +364,26 @@ async function clientId(): Promise<string> {
   return id
 }
 
-/** The VOS desktop app's own settings (its folder name is misspelled in recent versions), or null. */
+/** Where the VOS desktop app keeps its settings (its folder name is misspelled in recent versions). */
+export function vosAppConfigFiles(): string[] {
+  return ['VehcileOperationSuit', 'VehicleOperationSuit'].map((dir) =>
+    join(app.getPath('appData'), dir, 'config.json')
+  )
+}
+
+/** The VOS desktop app's own settings, or null. */
 async function readVosAppConfig(): Promise<Rec | null> {
-  for (const dir of ['VehcileOperationSuit', 'VehicleOperationSuit']) {
-    const cfg = await readJson<unknown>(join(app.getPath('appData'), dir, 'config.json'), null)
+  for (const file of vosAppConfigFiles()) {
+    const cfg = await readJson<unknown>(file, null)
     if (isRec(cfg)) return cfg
   }
   return null
+}
+
+/** Whether two VOS server addresses are the same server ("https://1.2.3.4:11015/" = "1.2.3.4:11015"). */
+export function sameVosServer(a: string, b: string): boolean {
+  const n = normalizeServer(a).toLowerCase()
+  return !!n && n === normalizeServer(b).toLowerCase()
 }
 
 /**
@@ -382,10 +395,9 @@ async function vosAppPassword(server: string, user: string): Promise<string | nu
   const cfg = await readVosAppConfig()
   const r = cfg && isRec(cfg.VOSLoginRememberMe) ? cfg.VOSLoginRememberMe : null
   if (!r || typeof r.pwd !== 'string' || !r.pwd) return null
-  const sameServer =
-    !!server.trim() &&
-    normalizeServer(str(r.server)).toLowerCase() === normalizeServer(server).toLowerCase()
-  return sameServer && !!user.trim() && str(r.user) === user.trim() ? r.pwd : null
+  return sameVosServer(server, str(r.server)) && !!user.trim() && str(r.user) === user.trim()
+    ? r.pwd
+    : null
 }
 
 /** Whether the installed VOS app saved a password for this server and user (for Locations). */

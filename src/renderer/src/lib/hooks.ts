@@ -13,7 +13,8 @@ import {
   type Settings,
   type SkillInfo,
   type SkillSuggestion,
-  type UpdateStatus
+  type UpdateStatus,
+  type VosAppPrompt
 } from '../../../shared/types'
 import { ipcError } from './format'
 
@@ -84,6 +85,16 @@ export function useJobs(): Job[] {
 
 export function useSettings(): Settings | null {
   const [d] = useIpcData<Settings | null>(api.getSettings, ['settings:changed'], null)
+  return d
+}
+
+/** What to offer since the installed VOS app signed in to another VOS server, or null. */
+export function useVosAppPrompt(): VosAppPrompt | null {
+  const [d] = useIpcData<VosAppPrompt | null>(
+    api.vosAppPrompt,
+    ['vosApp:prompt', 'settings:changed'],
+    null
+  )
   return d
 }
 

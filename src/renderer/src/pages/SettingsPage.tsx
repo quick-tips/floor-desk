@@ -722,6 +722,23 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 ariaLabel={t('Fetch VOS errors automatically')}
               />
             </div>
+            <div className="flex items-center justify-between gap-4 p-4">
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-medium text-gray-900">
+                  {t('Ask when the VOS app signs in to another site')}
+                </div>
+                <div className="mt-0.5 text-[11.5px] text-gray-500">
+                  {t(
+                    "When the VOS app on this computer signs in to a VOS server no location uses, offer to create a location for it; when it is another location's server, offer to switch to it."
+                  )}
+                </div>
+              </div>
+              <Toggle
+                checked={s.vosAppPrompts}
+                onChange={(v) => set('vosAppPrompts', v)}
+                ariaLabel={t('Ask when the VOS app signs in to another site')}
+              />
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-4 p-4">
               <div className="min-w-0 flex-1">
                 <div className="text-[13px] font-medium text-gray-900">
