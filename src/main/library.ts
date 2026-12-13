@@ -1,14 +1,25 @@
-import { spawn } from "child_process";
-import { createHash } from "crypto";
-import { promises as fsp } from "fs";
-import { basename, dirname, join, relative, sep } from "path";
-import type { Dump, Job, LibraryState, Settings } from "../shared/types";
+import { spawn } from 'child_process'
+import { createHash } from 'crypto'
+import { promises as fsp } from 'fs'
+import { basename, dirname, join, relative, sep } from 'path'
+import type { Dump, Job, LibraryState, Settings } from '../shared/types'
 import { t } from '../shared/i18n'
-import { DUMP_MEDIA_DIR, mediaKind } from "../shared/media";
-import { ptsTimeZone } from "../shared/timezone";
-import { detectType, getRobotTypes } from "./robotTypes";
-import { getSettings, resolveLocation } from "./settings";
-import { broadcast, errMsg, exists, isInside, moveFile, nowIso, paths, readJson, shortId, writeJson } from "./util";
+import { DUMP_MEDIA_DIR, mediaKind } from '../shared/media'
+import { ptsTimeZone } from '../shared/timezone'
+import { detectType, getRobotTypes } from './robotTypes'
+import { getSettings, resolveLocation } from './settings'
+import {
+  broadcast,
+  errMsg,
+  exists,
+  isInside,
+  moveFile,
+  nowIso,
+  paths,
+  readJson,
+  shortId,
+  writeJson
+} from './util'
 
 /** Files that mark the root folder of a robot log dump. */
 const MARKER_FILES = ['params-v9.json', 'versions-v9.csv', 'uptime.log']
@@ -788,7 +799,10 @@ export async function importArchive(
     const r = await extractArchive(archive, dest)
     if (r.job.status === 'error')
       throw new Error(
-        t('Could not extract {name}: {error}', { name: basename(archive), error: r.job.error ?? '' })
+        t('Could not extract {name}: {error}', {
+          name: basename(archive),
+          error: r.job.error ?? ''
+        })
       )
     now = r.archive
   }

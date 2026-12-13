@@ -5,11 +5,16 @@
 // agyStreamReader reads (as LitPath's does). agyConverter turns its events into the Claude Code
 // stream-json shapes the app already stores and renders (see convert.ts).
 
-import { promises as fsp } from "fs";
-import { join } from "path";
-import { type AgentToolCall, agyOrchestrator, agyRule, agyStreamReader } from "@dawnlit/agent-harness";
-import { StreamConverter } from "./convert";
-import { AGY_MCP_PLUGIN, AGY_MCP_SERVER, MCP_SERVER } from "./mcp/names";
+import { promises as fsp } from 'fs'
+import { join } from 'path'
+import {
+  type AgentToolCall,
+  agyOrchestrator,
+  agyRule,
+  agyStreamReader
+} from '@dawnlit/agent-harness'
+import { StreamConverter } from './convert'
+import { AGY_MCP_PLUGIN, AGY_MCP_SERVER, MCP_SERVER } from './mcp/names'
 
 /** agy reads its rules from AGENTS.md; it truncates a rule file above this size. */
 export const AGY_RULE_FILE_LIMIT = 24_000

@@ -8,12 +8,12 @@ import type {
   VosDownload,
   VosRobotLogRequest,
   VosRobotLogResult
-} from "../shared/types";
-import { createAnalysis } from "./agent";
-import { importArchive, runJob, setJobProgress, setJobStep } from "./library";
-import { getSettings, resolveLocation } from "./settings";
-import { broadcast, errMsg, formatBytes, mainEvents } from "./util";
-import * as vos from "./vos";
+} from '../shared/types'
+import { createAnalysis } from './agent'
+import { importArchive, runJob, setJobProgress, setJobStep } from './library'
+import { getSettings, resolveLocation } from './settings'
+import { broadcast, errMsg, formatBytes, mainEvents } from './util'
+import * as vos from './vos'
 import { t, tl } from '../shared/i18n'
 
 /** Runs once the logs are a dump, before its analysis starts; `step` says what it is doing. */

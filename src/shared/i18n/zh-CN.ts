@@ -139,6 +139,9 @@ const zhCN: Record<string, string> = {
   Updates: '更新',
   'Restart to update': '重启以更新',
   'Check now': '立即检查',
+  'Nightly builds': '每日构建版',
+  'Update to each nightly build of master too: the newest changes, less tested. Releases still come when newer. Off: releases only, and a nightly already installed stays until the next release.':
+    '同时更新到 master 的每个每日构建版：包含最新改动，但测试较少。有更新的正式版时仍会更新到正式版。关闭：只更新到正式版，已安装的每日构建版会保留到下一个正式版。',
   Off: '关闭',
   'Every minute': '每分钟',
   'Every {n} seconds': '每 {n} 秒',

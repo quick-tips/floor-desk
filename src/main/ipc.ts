@@ -52,7 +52,12 @@ export function registerIpc(): void {
 
   // ---- settings & environment
   h('settings:get', () => getSettings())
-  h('settings:save', (_e, patch: Partial<Settings>) => saveSettings(patch))
+  h('settings:save', async (_e, patch: Partial<Settings>) => {
+    const s = await saveSettings(patch)
+    // the check it starts can take a while: the save does not wait for it
+    if (patch.nightlyUpdates !== undefined) void updater.setNightlyUpdates(s.nightlyUpdates)
+    return s
+  })
 
   // ---- locations
   h('locations:setActive', (_e, id: string) => setActiveLocation(id))

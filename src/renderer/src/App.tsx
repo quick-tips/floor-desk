@@ -1,22 +1,31 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from 'react'
 import { getLanguage, resolveUiLanguage, setLanguage } from '../../shared/i18n'
-import { Bot, Clock3, FolderTree, History, MapPin, ScrollText, Settings as SettingsIcon, Sparkles } from "lucide-react";
-import { PromptProvider } from "./components/ui";
-import LocationSwitcher from "./components/LocationSwitcher";
-import { cx } from "./lib/cls";
-import { AnalysisPrefill, NavCtx, Route, ToolId } from "./lib/nav";
-import { api, useAnalyses, useJobs, useLibrary, useRobotTypes, useSettings } from "./lib/hooks";
-import { unmatchedModels } from "./lib/robot";
+import {
+  Bot,
+  Clock3,
+  FolderTree,
+  History,
+  MapPin,
+  ScrollText,
+  Settings as SettingsIcon,
+  Sparkles
+} from 'lucide-react'
+import { PromptProvider } from './components/ui'
+import LocationSwitcher from './components/LocationSwitcher'
+import { cx } from './lib/cls'
+import { AnalysisPrefill, NavCtx, Route, ToolId } from './lib/nav'
+import { api, useAnalyses, useJobs, useLibrary, useRobotTypes, useSettings } from './lib/hooks'
+import { unmatchedModels } from './lib/robot'
 import { t, tl } from './lib/i18n'
-import LogsPage from "./pages/LogsPage";
-import AnalysesPage from "./pages/AnalysesPage";
-import SkillPage from "./pages/SkillPage";
-import RobotTypesPage from "./pages/RobotTypesPage";
-import LocationsPage from "./pages/LocationsPage";
-import SettingsPage from "./pages/SettingsPage";
-import NewAnalysisModal from "./pages/NewAnalysisModal";
-import VosErrorsPage from "./pages/VosErrorsPage";
-import TimeZonesPage from "./pages/TimeZonesPage";
+import LogsPage from './pages/LogsPage'
+import AnalysesPage from './pages/AnalysesPage'
+import SkillPage from './pages/SkillPage'
+import RobotTypesPage from './pages/RobotTypesPage'
+import LocationsPage from './pages/LocationsPage'
+import SettingsPage from './pages/SettingsPage'
+import NewAnalysisModal from './pages/NewAnalysisModal'
+import VosErrorsPage from './pages/VosErrorsPage'
+import TimeZonesPage from './pages/TimeZonesPage'
 
 /** A sidebar entry: a page, or (with `tool`) one of the Tools pages. */
 type NavItem = { page: Route['page']; label: string; icon: React.ReactNode; tool?: ToolId }
@@ -70,7 +79,9 @@ function App(): React.JSX.Element {
   const isMac = api.platform === 'darwin'
 
   // Settings' interface language: everything below is drawn again in it (keyed on it) when it changes
-  const lang = settings ? resolveUiLanguage(settings.uiLanguage, api.systemLanguages) : getLanguage()
+  const lang = settings
+    ? resolveUiLanguage(settings.uiLanguage, api.systemLanguages)
+    : getLanguage()
   if (lang !== getLanguage()) setLanguage(lang)
   useEffect(() => {
     document.documentElement.lang = lang

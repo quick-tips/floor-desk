@@ -774,7 +774,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
 
           <PhoneLinkCard />
 
-          <UpdatesCard />
+          <UpdatesCard nightly={s.nightlyUpdates} onNightly={(v) => set('nightlyUpdates', v)} />
 
           <SettingsCard title={t('Advanced')}>
             <div className="flex items-center justify-between gap-4 p-4">
@@ -799,8 +799,17 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
   )
 }
 
-/** The app's version and its own update: where it stands, Check now, Restart to update. */
-function UpdatesCard(): React.JSX.Element | null {
+/**
+ * The app's version and its own update: where it stands, Check now, Restart to update, and whether
+ * it updates to nightly builds too.
+ */
+function UpdatesCard({
+  nightly,
+  onNightly
+}: {
+  nightly: boolean
+  onNightly: (on: boolean) => void
+}): React.JSX.Element | null {
   const u = useUpdateStatus()
   if (!u) return null
   const checked = u.checkedAt
@@ -866,6 +875,19 @@ function UpdatesCard(): React.JSX.Element | null {
           )
         )}
       </div>
+      {u.state !== 'off' && (
+        <div className="flex items-center justify-between gap-4 p-4">
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-medium text-gray-900">{t('Nightly builds')}</div>
+            <div className="mt-0.5 text-[11.5px] text-gray-500">
+              {t(
+                'Update to each nightly build of master too: the newest changes, less tested. Releases still come when newer. Off: releases only, and a nightly already installed stays until the next release.'
+              )}
+            </div>
+          </div>
+          <Toggle checked={nightly} onChange={onNightly} ariaLabel={t('Nightly builds')} />
+        </div>
+      )}
     </SettingsCard>
   )
 }

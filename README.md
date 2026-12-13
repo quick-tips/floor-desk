@@ -195,9 +195,10 @@ $env:RLA_USER_DATA = "C:\tmp\rla-test"; npm run dev
 The installed app updates itself from this repository's GitHub releases. It checks when it
 starts and every 4 hours, downloads a newer version in the background, then offers **Restart now**
 (saying which running analyses and jobs that would stop) or installs it when the app closes.
-**Settings → Updates** shows the version, where the update stands, **Check now**, and why a check
-failed. The repository is private, so the app reads the releases with a token built into it
-(`src/main/updater.ts`); development builds do not update themselves.
+**Settings → Updates** shows the version, where the update stands, **Check now**, why a check
+failed, and **Nightly builds**, which updates to nightlies too (below). The repository is private,
+so the app reads the releases with a token built into it (`src/main/updater.ts`); development
+builds do not update themselves.
 
 **The update token**: a fine-grained token that can only read this repository, so anyone who has
 the app can read the code with it, and nothing more. Make it once:
@@ -250,10 +251,15 @@ ones and their tags. A night when neither `master` nor `agent-harness`'s `main` 
 the newest nightly builds nothing (a quick check on a Linux runner, without starting the Windows
 build). Its notes link the changes since the latest release.
 
-- Copies installed from a release never update to a nightly: they ask GitHub for its latest
-  release, which is never a prerelease. A copy installed from a nightly (its installer is among the
-  prerelease's assets) updates to each newer nightly, never to a release itself: the next nightly
-  after a release has all of it. To go back to releases only, install a release by hand.
+- A copy updates to nightlies only with **Settings → Updates → Nightly builds** on. Until
+  `settings.json` holds the choice (it is saved with the first setting saved), it is on in a copy
+  running a nightly (its installer is among the prerelease's assets) and off in one running a
+  release, so a nightly installed by hand over a copy that has settings may need it turned on. On,
+  each check takes the newer of the newest nightly and the latest release (`src/main/updater.ts`:
+  electron-updater alone would take the newest prerelease even with a release after it), so a
+  release made after the newest nightly still arrives. Turned off, a nightly downloading is
+  cancelled and one downloaded is not installed; a nightly already running stays until the next
+  release, which is always above it (no downgrade).
 - Build one now: **Actions → Nightly → Run workflow** (tick **force** to build even with nothing
   new), or `gh workflow run nightly.yml`. On your computer, `npm run nightly` checks and builds as
   `npm run release` does, and publishes the same way, but does not skip a night with nothing new.

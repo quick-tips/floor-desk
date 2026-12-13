@@ -8,6 +8,7 @@ import {
   agentKindOf,
   ALL_LOCATIONS,
   DEFAULT_PHONE_PORT,
+  isNightlyVersion,
   type Location,
   normalizeReportLanguage,
   type Settings
@@ -135,7 +136,9 @@ function defaults(): Settings {
     vosRefreshSeconds: 60,
     devTools: is.dev,
     phoneLink: false,
-    phonePort: DEFAULT_PHONE_PORT
+    phonePort: DEFAULT_PHONE_PORT,
+    // a copy installed from a nightly keeps updating to nightlies, one from a release to releases
+    nightlyUpdates: isNightlyVersion(app.getVersion())
   }
 }
 
@@ -220,7 +223,9 @@ export async function getSettings(): Promise<Settings> {
     vosRefreshSeconds: stored?.vosRefreshSeconds ?? base.vosRefreshSeconds,
     devTools: typeof stored?.devTools === 'boolean' ? stored.devTools : base.devTools,
     phoneLink: stored?.phoneLink === true,
-    phonePort: validPort(stored?.phonePort) ? stored.phonePort : base.phonePort
+    phonePort: validPort(stored?.phonePort) ? stored.phonePort : base.phonePort,
+    nightlyUpdates:
+      typeof stored?.nightlyUpdates === 'boolean' ? stored.nightlyUpdates : base.nightlyUpdates
   }
   cache = loaded
   setDevToolsEnabled(loaded.devTools)

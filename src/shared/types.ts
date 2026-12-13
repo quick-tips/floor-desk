@@ -122,6 +122,12 @@ export interface Settings {
   phoneLink: boolean
   /** TCP port the phone link listens on, on every network of this computer. */
   phonePort: number
+  /**
+   * Update to nightly builds too (prereleases of master, README → Updates → Nightly builds), not
+   * only to releases. Until settings.json holds it: on in a copy running a nightly, off in one
+   * running a release.
+   */
+  nightlyUpdates: boolean
 }
 
 /** Settings.phonePort until changed. */
@@ -916,6 +922,10 @@ export interface TimeZoneReport {
   running: boolean
   robots: RobotClockResult[]
 }
+
+/** A nightly build's version, as `npm run nightly` names them: 1.0.3-nightly.20261212(.2). */
+export const isNightlyVersion = (version: string): boolean =>
+  /^\d+\.\d+\.\d+-nightly\./.test(version)
 
 /** Where the app's own update stands (Settings → Updates; 'update:changed' reports changes). */
 export interface UpdateStatus {

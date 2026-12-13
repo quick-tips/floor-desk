@@ -1,15 +1,17 @@
-import { app, BrowserWindow, dialog } from "electron";
-import { autoUpdater } from "electron-updater";
-import type { UpdateStatus } from "../shared/types";
-import { runningCount } from "./agent";
-import { getJobs } from "./library";
-import { broadcast, nowIso } from "./util";
+import { app, BrowserWindow, dialog, net } from 'electron'
+import { autoUpdater, type UpdateCheckResult } from 'electron-updater'
+import { isNightlyVersion, type UpdateStatus } from '../shared/types'
+import { runningCount } from './agent'
+import { getJobs } from './library'
+import { cachedSettings } from './settings'
+import { broadcast, nowIso } from './util'
 import { t } from '../shared/i18n'
 
 /**
  * The installed app updates itself from this private repository's GitHub releases, which
- * `npm run release` publishes (README → Updates). It reads them with the read-only token the build
- * took from MAIN_VITE_UPDATE_TOKEN in .env.
+ * `npm run release` publishes (README → Updates), and with Settings → Updates → Nightly builds on,
+ * from the nightlies `npm run nightly` publishes as prereleases too. It reads them with the
+ * read-only token the build took from MAIN_VITE_UPDATE_TOKEN in .env.
  */
 const OWNER = 'yudonglin'
 const REPO = 'floor-desk'
@@ -20,6 +22,10 @@ let status: UpdateStatus = { version: app.getVersion(), state: 'idle' }
 let failure: Error | null = null
 /** The version the restart dialog was shown for: once each. */
 let offered: string | null = null
+/** Settings → Updates → Nightly builds: update to nightlies too, not only to releases. */
+let nightly = false
+/** The last check's download while it runs: turning nightlies off cancels a nightly's. */
+let download: UpdateCheckResult | null = null
 
 function set(state: UpdateStatus['state'], extra: Partial<UpdateStatus> = {}): void {
   status = { version: status.version, state, checkedAt: status.checkedAt, ...extra }
@@ -60,15 +66,91 @@ export function getUpdateStatus(): UpdateStatus {
   return status
 }
 
-/** Checks for a newer release; one found downloads in the background. */
+/** [major, minor, patch] of a version or tag. */
+const parts = (v: string): number[] => v.replace(/^v/, '').split(/[.-]/).slice(0, 3).map(Number)
+
+/**
+ * Whether the newest nightly on GitHub is above the latest release. electron-updater, allowed
+ * prereleases, takes the newest prerelease even when a release came out after it, so it is allowed
+ * them only then. A nightly is named for the release after the one it was built after, so it is
+ * above a release only when its x.y.z is: 1.0.3-nightly.20261212 is below 1.0.3.
+ */
+async function nightlyIsNewest(token: string): Promise<boolean> {
+  const r = await net.fetch(`https://api.github.com/repos/${OWNER}/${REPO}/releases`, {
+    headers: { accept: 'application/vnd.github+json', authorization: `token ${token}` },
+    // a check waits for this: one that never ends would stop every check after it
+    signal: AbortSignal.timeout(30_000)
+  })
+  // electron-updater's own check, which follows, says what is wrong
+  if (!r.ok) return true
+  const published = (
+    (await r.json()) as { tag_name: string; draft: boolean; prerelease: boolean }[]
+  ).filter((x) => !x.draft)
+  const newestNightly = published.find((x) => x.prerelease)
+  const latestRelease = published.find((x) => !x.prerelease)
+  // either way electron-updater takes the only kind there is
+  if (!newestNightly || !latestRelease) return true
+  const [a, b] = [parts(newestNightly.tag_name), parts(latestRelease.tag_name)]
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]
+  return false
+}
+
+/** Checks for a newer version; one found downloads in the background. */
 export async function checkForUpdates(): Promise<UpdateStatus> {
   if (['off', 'checking', 'downloading', 'ready'].includes(status.state)) return status
+  set('checking')
   try {
-    await autoUpdater.checkForUpdates()
+    const token = updateToken() ?? ''
+    autoUpdater.allowPrerelease = nightly && (await nightlyIsNewest(token).catch(() => true))
+    const result = await autoUpdater.checkForUpdates()
+    // null: electron-updater did not check, so no event ends 'checking'
+    if (!result && status.state === 'checking') set('idle')
+    const done = result?.downloadPromise
+    if (done) {
+      download = result
+      // a failed download is reported by the 'error' event
+      void done
+        .catch(() => {})
+        .finally(() => {
+          if (download === result) download = null
+        })
+    }
   } catch {
     // the 'error' event has set the status
   }
   return status
+}
+
+/** Nightlies were turned off with one on its way or downloaded: it is not installed. */
+const nightlyUnwanted = (): boolean =>
+  !nightly &&
+  (status.state === 'downloading' || status.state === 'ready') &&
+  isNightlyVersion(status.newVersion ?? '')
+
+/** Forgets a nightly downloaded: closing the app does not install it (the next update downloaded
+ *  sets that back). */
+function dropNightly(): void {
+  autoUpdater.autoInstallOnAppQuit = false
+  set('idle')
+}
+
+/**
+ * Settings → Updates → Nightly builds changed. Turned off, a nightly on its way is cancelled and one
+ * downloaded is not installed; a nightly running stays until the next release, which is above it.
+ * Then it checks again.
+ */
+export async function setNightlyUpdates(on: boolean): Promise<void> {
+  if (on === nightly) return
+  nightly = on
+  if (status.state === 'off') return
+  if (nightlyUnwanted()) {
+    const d = download
+    d?.cancellationToken?.cancel()
+    await d?.downloadPromise?.catch(() => {})
+    // unless it finished first: then 'update-downloaded' has dropped it and checks again
+    if (nightlyUnwanted()) dropNightly()
+  }
+  await checkForUpdates()
 }
 
 /** Quits, installs the downloaded version and starts it. */
@@ -125,6 +207,7 @@ export function initUpdater(): void {
   autoUpdater.setFeedURL({ provider: 'github', owner: OWNER, repo: REPO, token })
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true
+  nightly = cachedSettings()?.nightlyUpdates ?? isNightlyVersion(app.getVersion())
 
   autoUpdater.on('checking-for-update', () => set('checking'))
   autoUpdater.on('update-not-available', () => set('current', { checkedAt: nowIso() }))
@@ -138,6 +221,13 @@ export function initUpdater(): void {
     }
   })
   autoUpdater.on('update-downloaded', (info) => {
+    // nightlies were turned off while it downloaded
+    if (!nightly && isNightlyVersion(info.version)) {
+      dropNightly()
+      void checkForUpdates()
+      return
+    }
+    autoUpdater.autoInstallOnAppQuit = true
     set('ready', { newVersion: info.version })
     void offerRestart(info.version)
   })

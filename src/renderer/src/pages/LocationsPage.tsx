@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   Check,
@@ -13,12 +13,18 @@ import {
   ShieldCheck,
   Trash2,
   XCircle
-} from "lucide-react";
-import { type Dump, type Location, type Settings, type VosStatus, type VosTestResult } from "../../../shared/types";
-import { Badge, Button, Empty, Field, SettingsCard } from "../components/ui";
-import { cx, inputBase, inputCls } from "../lib/cls";
-import { api, useAnalyses, useLibrary, useSettings } from "../lib/hooks";
-import { useNav } from "../lib/nav";
+} from 'lucide-react'
+import {
+  type Dump,
+  type Location,
+  type Settings,
+  type VosStatus,
+  type VosTestResult
+} from '../../../shared/types'
+import { Badge, Button, Empty, Field, SettingsCard } from '../components/ui'
+import { cx, inputBase, inputCls } from '../lib/cls'
+import { api, useAnalyses, useLibrary, useSettings } from '../lib/hooks'
+import { useNav } from '../lib/nav'
 import {
   clockCheck,
   hoursText,
@@ -27,9 +33,9 @@ import {
   siteClocks,
   zoneOffsetMin,
   zoneSeasons
-} from "../../../shared/timezone";
-import { utcOffsetLabel } from "../../../shared/vos";
-import { ipcError } from "../lib/format";
+} from '../../../shared/timezone'
+import { utcOffsetLabel } from '../../../shared/vos'
+import { ipcError } from '../lib/format'
 import { t, tp } from '../lib/i18n'
 
 /** IANA time zone names, suggested in the site time zone field. */
@@ -560,7 +566,10 @@ function LocationEditor({
                 <span>
                   {vosTest.message}
                   {vosTest.ok && (
-                    <span className="text-gray-500"> {t('Click Save to keep these settings.')}</span>
+                    <span className="text-gray-500">
+                      {' '}
+                      {t('Click Save to keep these settings.')}
+                    </span>
                   )}
                 </span>
               </div>

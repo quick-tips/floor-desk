@@ -13,18 +13,18 @@
 //
 // npm run nightly (--nightly): the same checks and build, but published as a prerelease of the
 // version above the latest release, stamped with the date (1.0.3-nightly.20261212), without
-// touching package.json. Copies installed from a release never see it (they ask GitHub for the
-// latest release, which is never a prerelease); a copy installed from a nightly updates to the next
-// one. Then it deletes the nightlies beyond the newest KEEP_NIGHTLIES, tags included. The Nightly
+// touching package.json. Installed copies update to it only with Settings → Updates → Nightly
+// builds on (on by default in a copy installed from a nightly, src/main/updater.ts). Then it
+// deletes the nightlies beyond the newest KEEP_NIGHTLIES, tags included. The Nightly
 // workflow (.github/workflows/nightly.yml) runs it every night something changed.
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- plain JavaScript: no types to write */
-import { execFileSync, spawn } from "node:child_process";
-import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
-import { request } from "node:https";
-import { basename, join } from "node:path";
-import { loadEnv } from "electron-vite";
-import { parse as parseYaml } from "yaml";
+import { execFileSync, spawn } from 'node:child_process'
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
+import { request } from 'node:https'
+import { basename, join } from 'node:path'
+import { loadEnv } from 'electron-vite'
+import { parse as parseYaml } from 'yaml'
 
 const OWNER = 'yudonglin'
 const REPO = 'floor-desk'
@@ -273,8 +273,8 @@ function nightlyNotes() {
     // no ../agent-harness checkout
   }
   return [
-    `Nightly build of \`master\` at ${head}, for testing. Copies installed from a release do not ` +
-      'update to it; a copy installed from a nightly updates to the next nightly.',
+    `Nightly build of \`master\` at ${head}, for testing. Installed copies update to it with ` +
+      'Settings → Updates → Nightly builds on (on by default in a copy installed from a nightly).',
     ...(latestTag
       ? [
           `Changes since ${latestTag}: https://github.com/${OWNER}/${REPO}/compare/${latestTag}...${head}`
@@ -315,8 +315,8 @@ if (!nightly) {
 } else {
   console.log(
     `\n✓ Published nightly ${version}: ${release.html_url}\n` +
-      '  Copies installed from a nightly download it the next time they start, or within 4 hours if\n' +
-      '  they are open. Copies installed from a release do not.'
+      '  Copies with Settings → Updates → Nightly builds on download it the next time they start, or\n' +
+      '  within 4 hours if they are open.'
   )
   // only the newest KEEP_NIGHTLIES nightlies stay, this one among them: the others go, tags too
   const older = (await api('GET', '/releases?per_page=100'))

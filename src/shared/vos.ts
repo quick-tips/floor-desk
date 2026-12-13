@@ -7,7 +7,7 @@
 // Wall-clock strings ("YYYY-MM-DD HH:mm:ss") are handled as if they were UTC (wallToMs), so
 // differences between two walls on the same clock come out right without any time zone.
 
-import type { Dump, VosEventTraceMissing, VosFault } from "./types";
+import type { Dump, VosEventTraceMissing, VosFault } from './types'
 import { en, type Translate } from './i18n'
 
 /** Minutes after the collection time still counted as "around the collection". */

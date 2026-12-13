@@ -2,7 +2,7 @@
 // far, from the analysis' events, as Markdown. Sessions do not move between agents, so this is how
 // the work done so far reaches the next one (with the files in the workspace).
 
-import type { AnalysisEvent, AnalysisMeta } from "../shared/types";
+import type { AnalysisEvent, AnalysisMeta } from '../shared/types'
 
 /** Written to the workspace, where the agent taking over reads it. */
 export const HANDOFF_FILE = 'handoff.md'

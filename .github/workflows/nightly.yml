@@ -1,6 +1,6 @@
 # Publishes a nightly build of master as a GitHub prerelease (1.0.3-nightly.20261212) and keeps the
-# 3 newest, deleting older ones and their tags (README → Updates → Nightly builds). Copies installed
-# from a release never update to a nightly; a copy installed from a nightly updates to the next one.
+# 3 newest, deleting older ones and their tags (README → Updates → Nightly builds). Installed copies
+# update to it with Settings → Updates → Nightly builds on (on in a copy installed from a nightly).
 # A night when neither master nor agent-harness's main has changed since the newest nightly builds
 # nothing. Build one now: Actions → Nightly → Run workflow, or gh workflow run nightly.yml
 # It runs `npm run nightly`, which refuses what `npm run release` refuses (no update token, …).
