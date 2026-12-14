@@ -8,9 +8,9 @@
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- plain JavaScript: no types to write */
 
-import { readdirSync, readFileSync } from 'fs'
-import { join, relative } from 'path'
-import ts from 'typescript'
+import { readdirSync, readFileSync } from "fs";
+import { join, relative } from "path";
+import ts from "typescript";
 
 const root = join(import.meta.dirname, '..')
 const DICTS = ['zh-CN']
@@ -34,7 +34,8 @@ const dictDir = join(root, 'src', 'shared', 'i18n')
 for (const file of sources(join(root, 'src'))) {
   if (file.startsWith(dictDir) || file.endsWith(join('lib', 'i18n.ts'))) continue
   const code = readFileSync(file, 'utf8')
-  if (!/\bfrom '[./]*(?:lib\/|shared\/)?i18n'/.test(code)) continue
+  // either quote: an editor's import clean-up may write double quotes
+  if (!/\bfrom (['"])[./]*(?:lib\/|shared\/)?i18n\1/.test(code)) continue
   const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true)
   const at = (n) =>
     `${relative(root, file).replaceAll('\\', '/')}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`
