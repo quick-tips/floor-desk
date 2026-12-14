@@ -24,17 +24,27 @@ export const agentKindOf = (kind: unknown): AgentKind =>
   AGENT_KINDS.includes(kind as AgentKind) ? (kind as AgentKind) : 'claude'
 
 /**
- * A site the robots and their logs come from. Each has its own VOS server, library folder and
+ * A site the robots and their logs come from: one VOS server, and the VOS server's project, whose
+ * code tells the sites apart and whose name is the location's. Each has its own library folder and
  * notes for the agent; dumps and analyses belong to one.
  */
 export interface Location {
   /** File-name safe: letters, digits and dashes. */
   id: string
+  /**
+   * The VOS project's name (Project Settings in VOS), read from the server, never typed. Until the
+   * server has answered: its address (or the name a location had before names came from VOS).
+   */
   name: string
   /** Folder that dumps added for this location are copied or extracted into. */
   libraryDir: string
   /** VOS (Vehicle Operation Suit) server as host:port, e.g. 192.168.54.162:11015. Empty = not used. */
   vosServer: string
+  /**
+   * The VOS server's project code (GET /project/info), unique to each VOS server: the location's
+   * identity, which tells whether the VOS app is at this site. Empty until the server has answered.
+   */
+  vosProjectCode: string
   vosProtocol: 'https' | 'http'
   vosUser: string
   /** Fingerprint ("sha256/…") of a self-signed VOS server certificate the user chose to trust. */
@@ -366,19 +376,32 @@ export interface VosStatus {
   hasPassword: boolean
 }
 
+/** A VOS server's project (GET /project/info, which needs no sign-in). */
+export interface VosProject {
+  /** Unique to each VOS server: tells the sites apart. */
+  code: string
+  name: string
+}
+
+/** What a VOS server's project was read as, for Locations. */
+export type VosProjectResult = { ok: true; project: VosProject } | { ok: false; message: string }
+
 /** What Locations → Detect reads from the installed VOS app (never its password). */
 export interface VosAppDetected {
   server: string
   protocol: 'https' | 'http'
   user: string
-  /** The site's project name as VOS reported it at the VOS app's last sign-in ('' if none). */
+  /** The server's project code, read from the server ('' when it didn't answer). */
+  projectCode: string
+  /** The project's name: the server's, else as the VOS app last read it ('' if none). */
   name: string
 }
 
 /**
  * Offered when the installed VOS app signs in to another VOS server (src/main/vosAppWatch.ts):
- * create a location for a server no location has, or switch to the location that has it; or, with
- * Settings.vosAppAutoSwitch, said once it switched by itself, with the way back.
+ * add a location for a VOS project no location has, or switch to the location that has it; or,
+ * once the app switched (by itself with Settings.vosAppAutoSwitch, or to a location just added),
+ * what it did, with the way back.
  */
 export type VosAppPrompt =
   | { kind: 'create'; detected: VosAppDetected }

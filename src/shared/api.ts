@@ -23,6 +23,7 @@ import type {
   UpdateStatus,
   VosAppDetected,
   VosAppPrompt,
+  VosProjectResult,
   VosConnectionInput,
   VosDownload,
   VosErrorLogRequest,
@@ -166,8 +167,21 @@ export interface RlaApi {
   // VOS (Vehicle Operation Suit)
   vosStatus(locationId?: string): Promise<VosStatus>
 
-  /** Server, user and site name from the installed VOS app's config (never its password). */
+  /**
+   * Server and user from the installed VOS app's config (never its password), with the project
+   * that server answers with.
+   */
   vosDetect(): Promise<VosAppDetected | null>
+
+  /**
+   * The project of a VOS server (its code tells the sites apart; its name is the location's). With
+   * the id of a location whose saved server it is, the location is kept in step with it.
+   */
+  vosProject(
+    server: string,
+    protocol: 'https' | 'http',
+    locationId?: string
+  ): Promise<VosProjectResult>
 
   /**
    * Whether the installed VOS app saved a password for this server and user, which logins use when
@@ -176,13 +190,16 @@ export interface RlaApi {
   vosAppHasPassword(server: string, user: string): Promise<boolean>
 
   /**
-   * What to offer since the installed VOS app signed in to another VOS server (create a location
-   * for it, or switch to the one that has it), or null.
+   * What to offer since the installed VOS app signed in to another VOS server (add a location for
+   * it, or switch to the one that has it), or null.
    */
   vosAppPrompt(): Promise<VosAppPrompt | null>
 
   /** Hides that offer until the VOS app signs in to another server. */
   dismissVosAppPrompt(): Promise<void>
+
+  /** Adds the new site the VOS app is at (the "New VOS site" offer) as a location and switches to it. */
+  addVosAppLocation(): Promise<Location>
 
   /** Saves a location's password encrypted; '' removes it. */
   vosSetPassword(locationId: string, password: string): Promise<void>

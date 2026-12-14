@@ -40,9 +40,11 @@ const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone
 function blankLocation(): Location {
   return {
     id: '',
-    name: t('New location'),
+    // the VOS project's, once its server answers
+    name: '',
     libraryDir: '',
     vosServer: '',
+    vosProjectCode: '',
     vosProtocol: 'https',
     vosUser: '',
     vosCertFingerprint: '',
@@ -53,14 +55,7 @@ function blankLocation(): Location {
   }
 }
 
-export default function LocationsPage({
-  locationId,
-  prefill
-}: {
-  locationId?: string
-  /** Values for a new location (locationId 'new'), e.g. from the VOS app. */
-  prefill?: Partial<Location>
-}): React.JSX.Element {
+export default function LocationsPage({ locationId }: { locationId?: string }): React.JSX.Element {
   const settings = useSettings()
   const [lib] = useLibrary()
   const [analyses] = useAnalyses()
@@ -89,10 +84,7 @@ export default function LocationsPage({
     : (locations.find((l) => l.id === locationId) ??
       locations.find((l) => l.id === settings?.activeLocationId) ??
       locations[0])
-  const fresh = useMemo(
-    () => (isNew ? { ...blankLocation(), ...prefill, id: '' } : null),
-    [isNew, prefill]
-  )
+  const fresh = useMemo(() => (isNew ? blankLocation() : null), [isNew])
   const draft = isNew ? fresh : (selected ?? null)
 
   if (!settings) return <div className="p-6 text-[13px] text-gray-500">{t('Loading…')}</div>
@@ -148,10 +140,13 @@ export default function LocationsPage({
                   {isActive && <Badge color="#f56c00">{t('Active')}</Badge>}
                 </div>
                 <div className="mt-0.5 flex items-center gap-1.5 pl-5 text-[11.5px] text-gray-500 tabular-nums">
-                  <span>{tp(count, '{n} dump', '{n} dumps')}</span>
+                  <span className="shrink-0">{tp(count, '{n} dump', '{n} dumps')}</span>
                   <span>·</span>
-                  <span className="truncate font-mono text-[11px] text-gray-400">
-                    {loc.vosServer.trim() || t('No VOS')}
+                  <span
+                    className="truncate font-mono text-[11px] text-gray-400"
+                    title={loc.vosServer.trim() || undefined}
+                  >
+                    {loc.vosProjectCode || loc.vosServer.trim() || t('No VOS')}
                   </span>
                 </div>
               </button>
@@ -162,7 +157,7 @@ export default function LocationsPage({
       <section className="min-w-0 flex-1 overflow-y-auto bg-canvas">
         {draft ? (
           <LocationEditor
-            key={isNew ? `new|${prefill?.vosServer ?? ''}` : draft.id}
+            key={isNew ? 'new' : draft.id}
             initial={draft}
             settings={settings}
             dumps={draft.id ? lib.dumps.filter((d) => d.locationId === draft.id) : []}
@@ -174,7 +169,7 @@ export default function LocationsPage({
         ) : (
           <Empty icon={<MapPin size={30} strokeWidth={1.6} />} title={t('No locations')}>
             {t(
-              'Create a location for each warehouse or site with its own VOS server, library folder and agent notes.'
+              'Add a location for each VOS server: each is a site, named after its VOS project, with its own library folder and agent notes.'
             )}
           </Empty>
         )}
@@ -201,6 +196,7 @@ function LocationEditor({
   onSaved: (id: string) => void
   onDeleted: () => void
 }): React.JSX.Element {
+  const { go } = useNav()
   const [loc, setLoc] = useState<Location>(initial)
   const [savedSnapshot, setSavedSnapshot] = useState<Location>(initial)
   const [msg, setMsg] = useState('')
@@ -213,6 +209,59 @@ function LocationEditor({
   const [vosTesting, setVosTesting] = useState(false)
   /** The installed VOS app saved a password for this server and user (used without one here). */
   const [vosAppPassword, setVosAppPassword] = useState(false)
+  /** The VOS project the server entered answers with: the location's name and identity. */
+  const [project, setProject] = useState<ProjectState | null>(null)
+
+  /** The location as saved: kept up to date when its server's project is noted in the background. */
+  const saved = loc.id ? settings.locations.find((l) => l.id === loc.id) : undefined
+  /** Whether the server entered is the saved one (not one being typed). */
+  const isSavedServer = (l: Location): boolean =>
+    !!saved && l.vosServer.trim() === saved.vosServer.trim() && l.vosProtocol === saved.vosProtocol
+
+  // The server's project names the location: read it whenever the server changes.
+  useEffect(() => {
+    const server = loc.vosServer.trim()
+    let live = true
+    const timer = setTimeout(
+      () => {
+        if (!server) {
+          setProject(null)
+          return
+        }
+        setProject({ state: 'reading' })
+        void api.vosProject(server, loc.vosProtocol, loc.id || undefined).then(
+          (r) => {
+            if (!live) return
+            if (r.ok) {
+              setProject({ state: 'read', ...r.project })
+              setLoc((l) => ({
+                ...l,
+                vosProjectCode: r.project.code,
+                name: r.project.name.trim() || r.project.code
+              }))
+              return
+            }
+            setProject({ state: 'failed', message: r.message })
+            // The saved server keeps the project it had; another one's is not known.
+            setLoc((l) =>
+              saved && isSavedServer(l)
+                ? { ...l, vosProjectCode: saved.vosProjectCode, name: saved.name }
+                : { ...l, vosProjectCode: '', name: server }
+            )
+          },
+          (e) => {
+            if (live) setProject({ state: 'failed', message: ipcError(e) })
+          }
+        )
+      },
+      server ? 500 : 0
+    )
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read again only for another server
+  }, [loc.vosServer, loc.vosProtocol, loc.id])
 
   useEffect(() => {
     if (!loc.id) return
@@ -241,9 +290,22 @@ function LocationEditor({
   }, [loc.vosServer, loc.vosUser])
 
   const set = <K extends keyof Location>(k: K, v: Location[K]): void => setLoc({ ...loc, [k]: v })
-  const dirty = JSON.stringify(loc) !== JSON.stringify(savedSnapshot) || !!vosPassword
+  const dirty = JSON.stringify(loc) !== JSON.stringify(saved ?? savedSnapshot) || !!vosPassword
   const isActive = !!loc.id && settings.activeLocationId === loc.id
   const canDelete = !!loc.id && settings.locations.length > 1
+  /** Another location with this VOS server's project: each VOS server is one location. */
+  const twin = loc.vosProjectCode
+    ? settings.locations.find((l) => l.id !== loc.id && l.vosProjectCode === loc.vosProjectCode)
+    : undefined
+  /** The saved server now answers with another project than the location's. */
+  const otherProject =
+    !!saved?.vosProjectCode && !!loc.vosProjectCode && saved.vosProjectCode !== loc.vosProjectCode
+  const canSave =
+    (dirty || !loc.id) &&
+    !twin &&
+    // another server's project decides what the location is: wait for it
+    !(project?.state === 'reading' && !isSavedServer(loc)) &&
+    (!!loc.id || !!loc.vosServer.trim())
 
   const testVos = async (fingerprint = loc.vosCertFingerprint): Promise<void> => {
     setVosTesting(true)
@@ -333,12 +395,18 @@ function LocationEditor({
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-brand-500/[0.12] text-brand-600">
           <MapPin size={16} />
         </span>
-        <input
-          className={cx(inputCls, 'min-w-44 flex-1 text-[15px] font-semibold')}
-          value={loc.name}
-          onChange={(e) => set('name', e.target.value)}
-          placeholder={t('Location name (e.g. Dallas, Warehouse B)')}
-        />
+        <div className="min-w-44 flex-1">
+          <div className="truncate text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
+            {loc.name.trim() || t('New location')}
+          </div>
+          <div className="truncate text-[11.5px] text-gray-500">
+            {loc.vosProjectCode
+              ? t('VOS project {code}', { code: loc.vosProjectCode })
+              : loc.vosServer.trim()
+                ? t('Named after its VOS project once its server answers')
+                : t('Named after the VOS project of its server')}
+          </div>
+        </div>
         {msg && <span className="text-[12.5px] font-medium text-emerald-600">{msg}</span>}
         {error && <span className="text-[12.5px] font-medium text-red-600">{error}</span>}
         {loc.id && !isActive && (
@@ -355,7 +423,7 @@ function LocationEditor({
           size="sm"
           variant="primary"
           icon={<Save size={13} />}
-          disabled={!dirty && !!loc.id}
+          disabled={!canSave}
           onClick={() => void save()}
         >
           {t('Save')}
@@ -372,94 +440,17 @@ function LocationEditor({
       </header>
 
       <div className="mx-auto w-full max-w-3xl space-y-6 p-6">
-        <SettingsCard title={t('Log library')}>
-          <div className="p-4">
-            <Field
-              label={t('Library folder')}
-              hint={
-                loc.id
-                  ? t('Where dumps added for this location are copied, and archives are extracted.')
-                  : t(
-                      'Where dumps added for this location are copied, and archives are extracted. Leave empty to create a dedicated folder inside the app data directory.'
-                    )
-              }
-            >
-              <div className="flex gap-2">
-                <input
-                  className={cx(inputCls, 'font-mono text-[12px]')}
-                  placeholder={loc.id ? '' : t('Automatic dedicated folder on Save')}
-                  value={loc.libraryDir}
-                  onChange={(e) => set('libraryDir', e.target.value)}
-                />
-                <Button
-                  onClick={async () => {
-                    const p = await api.pickFolder(
-                      t('Choose library folder for {name}', { name: loc.name || t('location') })
-                    )
-                    if (p) set('libraryDir', p)
-                  }}
-                >
-                  {t('Browse')}
-                </Button>
-                {loc.libraryDir.trim() && (
-                  <Button
-                    variant="ghost"
-                    icon={<FolderOpen size={14} />}
-                    onClick={() => api.openPath(loc.libraryDir)}
-                  />
-                )}
-              </div>
-            </Field>
-          </div>
-        </SettingsCard>
-
-        <SettingsCard
-          title={t('Time zone')}
-          description={t(
-            "The site's local time. Each dump's robot clock is checked against it at the time the robot collected its logs: the Log dumps list flags robots on another time, and the agent is told about them."
-          )}
-        >
-          <div className="space-y-4 p-4">
-            <Field label={t('Site time zone')} group hint={<ZoneHint zone={loc.timeZone} />}>
-              <div className="flex gap-2">
-                <input
-                  className={cx(inputCls, 'font-mono')}
-                  list="site-time-zones"
-                  placeholder={t('e.g. America/New_York')}
-                  value={loc.timeZone}
-                  onChange={(e) => set('timeZone', e.target.value)}
-                  aria-label={t('Site time zone')}
-                />
-                <datalist id="site-time-zones">
-                  {TIME_ZONES.map((z) => (
-                    <option key={z} value={z} />
-                  ))}
-                </datalist>
-                {HERE && loc.timeZone.trim() !== HERE && (
-                  <Button
-                    title={t("Use this computer's time zone, if it is at this site")}
-                    onClick={() => set('timeZone', HERE)}
-                  >
-                    {t('Use {zone}', { zone: HERE })}
-                  </Button>
-                )}
-              </div>
-            </Field>
-            <RobotClocks dumps={dumps} location={loc} />
-          </div>
-        </SettingsCard>
-
         <SettingsCard
           title={t('VOS (Vehicle Operation Suit)')}
           description={t(
-            "Reads each robot's Error History from this location's VOS server, shows it next to the dump and gives the errors around the collection time to the agent. Read-only: nothing is changed in VOS."
+            "Each location is one VOS server: its project code tells the sites apart, and its project name is the location's. Each robot's Error History is read from it, shown next to the dump and given to the agent around the collection time. Read-only: nothing is changed in VOS."
           )}
         >
           <div className="space-y-4 p-4">
             <Field
               label={t('Server')}
               hint={t(
-                'The address you log in to in the VOS app (host:port). Detect reads it, the user and the site name from the installed VOS app.'
+                'The address you log in to in the VOS app (host:port). Detect reads it and the user from the installed VOS app.'
               )}
             >
               <div className="flex gap-2">
@@ -482,13 +473,9 @@ function LocationEditor({
                   onClick={async () => {
                     const d = await api.vosDetect()
                     if (d) {
+                      // the server's project is read again for it, and names the location
                       setLoc({
                         ...loc,
-                        // a name not chosen yet (empty, or the new location's own) takes the site's
-                        name:
-                          d.name && (!loc.name.trim() || loc.name === t('New location'))
-                            ? d.name
-                            : loc.name,
                         vosServer: d.server,
                         vosProtocol: d.protocol,
                         vosUser: d.user || loc.vosUser
@@ -503,6 +490,13 @@ function LocationEditor({
                 </Button>
               </div>
             </Field>
+            <ProjectLine
+              project={project}
+              twin={twin}
+              otherProject={otherProject ? saved?.vosProjectCode : undefined}
+              name={loc.name}
+              onOpen={(id) => go({ page: 'locations', locationId: id })}
+            />
             <div className="grid grid-cols-2 gap-3">
               <Field label={t('User')}>
                 <input
@@ -656,6 +650,83 @@ function LocationEditor({
           </div>
         </SettingsCard>
 
+        <SettingsCard title={t('Log library')}>
+          <div className="p-4">
+            <Field
+              label={t('Library folder')}
+              hint={
+                loc.id
+                  ? t('Where dumps added for this location are copied, and archives are extracted.')
+                  : t(
+                      'Where dumps added for this location are copied, and archives are extracted. Leave empty to create a dedicated folder inside the app data directory.'
+                    )
+              }
+            >
+              <div className="flex gap-2">
+                <input
+                  className={cx(inputCls, 'font-mono text-[12px]')}
+                  placeholder={loc.id ? '' : t('Automatic dedicated folder on Save')}
+                  value={loc.libraryDir}
+                  onChange={(e) => set('libraryDir', e.target.value)}
+                />
+                <Button
+                  onClick={async () => {
+                    const p = await api.pickFolder(
+                      t('Choose library folder for {name}', { name: loc.name || t('location') })
+                    )
+                    if (p) set('libraryDir', p)
+                  }}
+                >
+                  {t('Browse')}
+                </Button>
+                {loc.libraryDir.trim() && (
+                  <Button
+                    variant="ghost"
+                    icon={<FolderOpen size={14} />}
+                    onClick={() => api.openPath(loc.libraryDir)}
+                  />
+                )}
+              </div>
+            </Field>
+          </div>
+        </SettingsCard>
+
+        <SettingsCard
+          title={t('Time zone')}
+          description={t(
+            "The site's local time. Each dump's robot clock is checked against it at the time the robot collected its logs: the Log dumps list flags robots on another time, and the agent is told about them."
+          )}
+        >
+          <div className="space-y-4 p-4">
+            <Field label={t('Site time zone')} group hint={<ZoneHint zone={loc.timeZone} />}>
+              <div className="flex gap-2">
+                <input
+                  className={cx(inputCls, 'font-mono')}
+                  list="site-time-zones"
+                  placeholder={t('e.g. America/New_York')}
+                  value={loc.timeZone}
+                  onChange={(e) => set('timeZone', e.target.value)}
+                  aria-label={t('Site time zone')}
+                />
+                <datalist id="site-time-zones">
+                  {TIME_ZONES.map((z) => (
+                    <option key={z} value={z} />
+                  ))}
+                </datalist>
+                {HERE && loc.timeZone.trim() !== HERE && (
+                  <Button
+                    title={t("Use this computer's time zone, if it is at this site")}
+                    onClick={() => set('timeZone', HERE)}
+                  >
+                    {t('Use {zone}', { zone: HERE })}
+                  </Button>
+                )}
+              </div>
+            </Field>
+            <RobotClocks dumps={dumps} location={loc} />
+          </div>
+        </SettingsCard>
+
         <SettingsCard
           title={t('Notes for the agent')}
           description={t(
@@ -674,6 +745,86 @@ function LocationEditor({
           </div>
         </SettingsCard>
       </div>
+    </div>
+  )
+}
+
+type ProjectState =
+  | { state: 'reading' }
+  | { state: 'read'; code: string; name: string }
+  | { state: 'failed'; message: string }
+
+/** The VOS project the server entered answers with, and what that means for the location. */
+function ProjectLine({
+  project,
+  twin,
+  otherProject,
+  name,
+  onOpen
+}: {
+  project: ProjectState | null
+  /** Another location with the same project. */
+  twin?: Location
+  /** The location's project code, when its server now answers with another project. */
+  otherProject?: string
+  /** The location's name, as the project gives it. */
+  name: string
+  onOpen: (locationId: string) => void
+}): React.JSX.Element | null {
+  if (!project) return null
+  if (project.state === 'reading') {
+    return (
+      <div className="flex items-center gap-2 text-[12.5px] text-gray-500">
+        <Loader2 size={13} className="animate-spin" />
+        {t('Reading the VOS project…')}
+      </div>
+    )
+  }
+  if (project.state === 'failed') {
+    return (
+      <div className="flex items-start gap-2 text-[12.5px] text-amber-700">
+        <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+        <span>{t("Couldn't read the VOS project: {error}", { error: project.message })}</span>
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-1.5 text-[12.5px]">
+      <div className="flex items-center gap-2 text-gray-700">
+        <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
+        <span className="min-w-0">
+          {t('VOS project {name}, code {code}', { name: project.name || '—', code: project.code })}
+        </span>
+      </div>
+      {twin ? (
+        <div className="flex flex-wrap items-center gap-2 text-red-600">
+          <XCircle size={14} className="shrink-0" />
+          <span>
+            {t('This VOS server is the location {name} already: each VOS server is one location.', {
+              name: twin.name
+            })}
+          </span>
+          <button
+            type="button"
+            className="font-medium text-brand-600 hover:underline"
+            onClick={() => onOpen(twin.id)}
+          >
+            {t('Open {name}', { name: twin.name })}
+          </button>
+        </div>
+      ) : (
+        otherProject && (
+          <div className="flex items-start gap-2 text-amber-700">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+            <span>
+              {t(
+                'This location was the VOS project {old}. Saving makes it {name}, the project this server is now.',
+                { old: otherProject, name }
+              )}
+            </span>
+          </div>
+        )
+      )}
     </div>
   )
 }

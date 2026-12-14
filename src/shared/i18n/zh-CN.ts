@@ -1000,8 +1000,6 @@ const zhCN: Record<string, string> = {
   Active: '当前',
   'No VOS': '无 VOS',
   'No locations': '没有站点',
-  'Create a location for each warehouse or site with its own VOS server, library folder and agent notes.':
-    '为每个仓库或现场创建一个站点，各自拥有 VOS 服务器、日志库文件夹和智能体备注。',
   '"{zone}" is not a time zone name': '“{zone}”不是时区名称',
   'Saved, but not the VOS password: {error}': '已保存，但 VOS 密码未保存：{error}',
   'Files on disk are not deleted.': '磁盘上的文件不会被删除。',
@@ -1009,7 +1007,6 @@ const zhCN: Record<string, string> = {
     '此站点日志库文件夹中的 {n} 个日志包将不再在应用中列出（链接的日志包会移到“{fallback}”）。',
   '{n} existing analyses will be moved to "{fallback}".': '现有的 {n} 个分析将移到“{fallback}”。',
   'Delete location "{name}"?': '要删除站点“{name}”吗？',
-  'Location name (e.g. Dallas, Warehouse B)': '站点名称（例如 上海、B 仓库）',
   'Switch the app to this location': '将应用切换到此站点',
   'Use this location': '使用此站点',
   'Delete this location': '删除此站点',
@@ -1027,12 +1024,40 @@ const zhCN: Record<string, string> = {
   'e.g. America/New_York': '例如 Asia/Shanghai',
   "Use this computer's time zone, if it is at this site": '如果本机就在此站点，则使用本机的时区',
   'Use {zone}': '使用 {zone}',
-  "Reads each robot's Error History from this location's VOS server, shows it next to the dump and gives the errors around the collection time to the agent. Read-only: nothing is changed in VOS.":
-    '从此站点的 VOS 服务器读取每台机器人的错误历史，显示在日志包旁边，并将采集时间前后的错误提供给智能体。只读：不会更改 VOS 中的任何内容。',
   Server: '服务器',
-  'The address you log in to in the VOS app (host:port). Detect reads it, the user and the site name from the installed VOS app.':
-    '在 VOS 应用中登录时使用的地址（host:port）。“检测”会从已安装的 VOS 应用中读取它、用户名和站点名称。',
   'The VOS app settings were not found': '未找到 VOS 应用的设置',
+  'This VOS server is the location {name} already: each VOS server is one location.':
+    '此 VOS 服务器已是站点 {name}：每个 VOS 服务器就是一个站点。',
+  'Enter the VOS server address (host:port)': '请输入 VOS 服务器地址（host:port）',
+  'VOS at {server} has no project settings to read (it may be older than they are)':
+    '{server} 上的 VOS 没有可读取的项目设置（它可能早于该功能）',
+  'VOS at {server} has no project code: set one in its project settings':
+    '{server} 上的 VOS 没有项目编码：请在其项目设置中设置',
+  'Reading the VOS project…': '正在读取 VOS 项目…',
+  "Couldn't read the VOS project: {error}": '无法读取 VOS 项目：{error}',
+  'VOS project {name}, code {code}': 'VOS 项目 {name}，编码 {code}',
+  'VOS project {code}': 'VOS 项目 {code}',
+  'Named after its VOS project once its server answers': '服务器响应后以其 VOS 项目命名',
+  'Named after the VOS project of its server': '以其服务器的 VOS 项目命名',
+  'Open {name}': '打开 {name}',
+  'This location was the VOS project {old}. Saving makes it {name}, the project this server is now.':
+    '此站点原为 VOS 项目 {old}。保存后将变为 {name}，即该服务器当前的项目。',
+  'Add a location for each VOS server: each is a site, named after its VOS project, with its own library folder and agent notes.':
+    '为每个 VOS 服务器添加一个站点：每个服务器就是一个站点，以其 VOS 项目命名，并拥有各自的日志库文件夹和智能体备注。',
+  "Each location is one VOS server: its project code tells the sites apart, and its project name is the location's. Each robot's Error History is read from it, shown next to the dump and given to the agent around the collection time. Read-only: nothing is changed in VOS.":
+    '每个站点就是一个 VOS 服务器：项目编码用于区分站点，项目名称即站点名称。会从中读取每台机器人的错误历史，显示在日志包旁边，并将采集时间前后的错误提供给智能体。只读：不会更改 VOS 中的任何内容。',
+  'The address you log in to in the VOS app (host:port). Detect reads it and the user from the installed VOS app.':
+    '在 VOS 应用中登录时使用的地址（host:port）。“检测”会从已安装的 VOS 应用中读取它和用户名。',
+  'The VOS app is no longer at a new site': 'VOS 应用已不在新站点',
+  'The VOS app signed in to {server}, a VOS server no location has. Add it as a location?':
+    'VOS 应用已登录到 {server}，尚无站点使用该 VOS 服务器。要将它添加为站点吗？',
+  'The VOS app signed in to {server}, whose project {code} no location has. Add it as a location? It is named after its VOS project and switched to.':
+    'VOS 应用已登录到 {server}，其项目 {code} 尚无对应站点。要将它添加为站点吗？站点会以其 VOS 项目命名，并切换过去。',
+  'The VOS app signed in to {server}, a VOS server no location has. Add it as a location? It is switched to, and named after its VOS project once the server answers.':
+    'VOS 应用已登录到 {server}，尚无站点使用该 VOS 服务器。要将它添加为站点吗？添加后会切换过去，并在服务器响应后以其 VOS 项目命名。',
+  'Add location': '添加站点',
+  'When the VOS app on this computer signs in to a VOS server, its project code tells which site it is: a site visited before is offered to switch to, a new one to add as a location, named after its VOS project.':
+    '当本机的 VOS 应用登录到某个 VOS 服务器时，会根据其项目编码判断所在站点：去过的站点，提议切换过去；新站点，提议将其添加为站点，并以其 VOS 项目命名。',
   User: '用户名',
   Password: '密码',
   'A password is saved for this location (encrypted with {how}).':
@@ -1045,14 +1070,9 @@ const zhCN: Record<string, string> = {
     '使用 VOS 应用为此服务器和用户保存的密码登录，每次都从 VOS 应用读取。在此输入密码可改用其他密码。',
   '•••••••• (from the VOS app)': '••••••••（来自 VOS 应用）',
   'New VOS site: {site}': '新的 VOS 站点：{site}',
-  'The VOS app signed in to {server}, which no location uses. Create a location for it?':
-    'VOS 应用已登录到 {server}，尚无站点使用该服务器。要为它创建站点吗？',
-  'The VOS app signed in to {server}, which no location uses. Create a location for it? Its server, user and name are filled in from the VOS app.':
-    'VOS 应用已登录到 {server}，尚无站点使用该服务器。要为它创建站点吗？服务器、用户名和名称将从 VOS 应用中填入。',
   'The VOS app is at {name}': 'VOS 应用已登录到 {name}',
   'The VOS app signed in to the VOS server of {name}. Switch FloorDesk to it?':
     'VOS 应用已登录到 {name} 的 VOS 服务器。要将 FloorDesk 切换到该站点吗？',
-  'Create location': '创建站点',
   'Switch to {name}': '切换到 {name}',
   'Asks again when the VOS app signs in to another server': 'VOS 应用登录到其他服务器时会再次询问',
   'Not now': '以后再说',
@@ -1067,8 +1087,6 @@ const zhCN: Record<string, string> = {
   'The VOS app signed in to the VOS server of {name}, so FloorDesk switched to it.':
     'VOS 应用已登录到 {name} 的 VOS 服务器，因此 FloorDesk 已切换到该站点。',
   'Back to {name}': '返回 {name}',
-  "When the VOS app on this computer signs in to a VOS server no location uses, offer to create a location for it; when it is another location's server, offer to switch to it.":
-    '当本机的 VOS 应用登录到尚无站点使用的 VOS 服务器时，提议为其创建站点；若是其他站点的服务器，则提议切换到该站点。',
   'Saved encrypted in your macOS Keychain when you click Save.':
     '点击“保存”时，会加密保存到你的 macOS 钥匙串中。',
   'Saved encrypted with your Windows login when you click Save.':

@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { MapPin } from "lucide-react";
-import type { Location } from "../../../shared/types";
 import { Button } from "./ui";
 import { api, useVosAppPrompt } from "../lib/hooks";
 import { ipcError } from "../lib/format";
@@ -9,8 +8,9 @@ import { t } from "../lib/i18n";
 
 /**
  * The offer made when the installed VOS app signs in to another VOS server (src/main/vosAppWatch.ts):
- * create a location for it, filled in from the VOS app, or switch to the location that has it; or,
- * once the app switched by itself (Settings → VOS), what it did and the way back.
+ * add a new site as a location, named after its VOS project, or switch to the location of a site
+ * visited before; or, once the app switched (by itself with Settings → VOS, or to a location just
+ * added), what it did and the way back.
  */
 export default function VosAppPromptCard(): React.JSX.Element | null {
   const prompt = useVosAppPrompt()
@@ -20,15 +20,14 @@ export default function VosAppPromptCard(): React.JSX.Element | null {
   const d = prompt.detected
   const site = d.name || d.server
 
-  const create = (): void => {
-    const prefill: Partial<Location> = {
-      vosServer: d.server,
-      vosProtocol: d.protocol,
-      vosUser: d.user
+  /** Adds the site as a location, switches to it and opens it (to trust its certificate, say). */
+  const add = async (): Promise<void> => {
+    try {
+      const loc = await api.addVosAppLocation()
+      go({ page: 'locations', locationId: loc.id })
+    } catch (e) {
+      setError(ipcError(e))
     }
-    if (d.name) prefill.name = d.name
-    go({ page: 'locations', locationId: 'new', prefill })
-    void api.dismissVosAppPrompt()
   }
 
   /** Switches to a location; `always` also switches by itself from now on. */
@@ -57,14 +56,19 @@ export default function VosAppPromptCard(): React.JSX.Element | null {
   let actions: React.JSX.Element
   if (prompt.kind === 'create') {
     title = t('New VOS site: {site}', { site })
-    body = t(
-      'The VOS app signed in to {server}, which no location uses. Create a location for it? Its server, user and name are filled in from the VOS app.',
-      { server: d.server }
-    )
+    body = d.projectCode
+      ? t(
+          'The VOS app signed in to {server}, whose project {code} no location has. Add it as a location? It is named after its VOS project and switched to.',
+          { server: d.server, code: d.projectCode }
+        )
+      : t(
+          'The VOS app signed in to {server}, a VOS server no location has. Add it as a location? It is switched to, and named after its VOS project once the server answers.',
+          { server: d.server }
+        )
     actions = (
       <>
-        <Button size="sm" variant="primary" onClick={create}>
-          {t('Create location')}
+        <Button size="sm" variant="primary" onClick={() => void add()}>
+          {t('Add location')}
         </Button>
         {notNow}
       </>

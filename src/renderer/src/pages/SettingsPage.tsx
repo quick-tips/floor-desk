@@ -729,7 +729,7 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 </div>
                 <div className="mt-0.5 text-[11.5px] text-gray-500">
                   {t(
-                    "When the VOS app on this computer signs in to a VOS server no location uses, offer to create a location for it; when it is another location's server, offer to switch to it."
+                    'When the VOS app on this computer signs in to a VOS server, its project code tells which site it is: a site visited before is offered to switch to, a new one to add as a location, named after its VOS project.'
                   )}
                 </div>
               </div>

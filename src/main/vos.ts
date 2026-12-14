@@ -6,6 +6,7 @@
 //   POST /faas/sys/getRobotsInfo   {pageNumber, pageSize, keyword}               -> {success, data: [robot], dataTotal}
 //   POST /faas/faultReport/page    {name, pageNum, pageSize, sorter, robotVin}   -> {success, data: [fault], total}
 //   POST /faas/logback/download    {no, errorId}                                 -> zip (or JSON error)
+//   GET  /project/info             (no sign-in)              -> {success, data: {projectCode, projectName}}
 // Requests carry the raw token in the Authorization header (no "Bearer").
 
 import { app, safeStorage, session, type Session } from 'electron'
@@ -33,6 +34,8 @@ import type {
   VosFleetRobot,
   VosLogModules,
   VosLogTarget,
+  VosProject,
+  VosProjectResult,
   VosRobot,
   VosRobotLogRequest,
   VosStatus,
@@ -51,7 +54,14 @@ import {
 import type { PhoneVosLogin } from '../shared/phone'
 import { t, tl } from '../shared/i18n'
 import { getDump, onNewDumps, runJob } from './library'
-import { DEFAULT_LOCATION_ID, getSettings, resolveLocation } from './settings'
+import {
+  DEFAULT_LOCATION_ID,
+  getSettings,
+  normalizeServer,
+  noteVosProject,
+  projectName,
+  resolveLocation
+} from './settings'
 import {
   broadcast,
   errMsg,
@@ -109,14 +119,6 @@ function connFromLocation(s: Settings, locationId?: string): Conn | null {
     user: loc.vosUser.trim(),
     fingerprint: loc.vosCertFingerprint
   }
-}
-
-/** "https://1.2.3.4:11015/" -> "1.2.3.4:11015" */
-function normalizeServer(s: string): string {
-  return s
-    .trim()
-    .replace(/^[a-z]+:\/\//i, '')
-    .replace(/\/.*$/, '')
 }
 
 function hostOf(server: string): string {
@@ -459,6 +461,7 @@ async function login(c: Conn): Promise<string> {
   const data = isRec(body.data) ? body.data : body
   const token = str(data.token ?? data.access_token ?? body.token).replace(/^Bearer\s+/i, '')
   if (!token) throw new Error('VOS login answered without a token')
+  void noteProjectOf(c.locationId, c.server).catch(() => {})
   return token
 }
 
@@ -559,18 +562,158 @@ export async function loginsForPhone(): Promise<PhoneVosLogin[]> {
   return out
 }
 
+// ---------------------------------------------------------------- project (the site's identity)
+
+const PROJECT_TIMEOUT_MS = 8000
+let projectSession: Session | null = null
+
+/**
+ * The session /project/info is read in, which accepts any certificate, as the VOS app does: that
+ * request carries no token or password, and its answer only names the site. Everything else goes to
+ * a location's own server with its own trusted certificate (sessionFor).
+ */
+function projectSessionOf(): Session {
+  if (projectSession) return projectSession
+  projectSession = session.fromPartition('vos-project')
+  projectSession.setCertificateVerifyProc((_req, cb) => cb(0))
+  return projectSession
+}
+
+/**
+ * The project of the VOS server at `server` (Project Settings in VOS), which needs no sign-in. Its
+ * code is unique to each VOS server: it tells the sites apart, even two whose servers have the same
+ * address on their own networks.
+ */
+export async function readProject(server: string, protocol: 'https' | 'http'): Promise<VosProject> {
+  const host = normalizeServer(server)
+  if (!host) throw new Error(t('Enter the VOS server address (host:port)'))
+  let res: Response
+  try {
+    res = await projectSessionOf().fetch(
+      `${protocol === 'http' ? 'http' : 'https'}://${host}/project/info`,
+      {
+        headers: { Accept: 'application/json', 'Accept-Language': 'en-US' },
+        signal: AbortSignal.timeout(PROJECT_TIMEOUT_MS)
+      }
+    )
+  } catch (e) {
+    const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
+    throw new Error(
+      t("Can't reach VOS at {server}: {why}. Are you on the site network?", {
+        server: host,
+        why: timedOut ? t('no answer in {n} s', { n: PROJECT_TIMEOUT_MS / 1000 }) : errMsg(e)
+      }),
+      { cause: e }
+    )
+  }
+  if (res.status === 404) {
+    throw new Error(
+      t('VOS at {server} has no project settings to read (it may be older than they are)', {
+        server: host
+      })
+    )
+  }
+  if (!res.ok) throw new Error(`VOS /project/info answered HTTP ${res.status}`)
+  let body: unknown
+  try {
+    body = JSON.parse(await res.text())
+  } catch {
+    throw new Error('VOS /project/info did not answer with JSON')
+  }
+  const d = unwrap(body, 'VOS project').data
+  const code = isRec(d) ? str(d.projectCode) : ''
+  if (!code) {
+    throw new Error(
+      t('VOS at {server} has no project code: set one in its project settings', { server: host })
+    )
+  }
+  return { code, name: isRec(d) ? str(d.projectName) : '' }
+}
+
+/** For Locations: the project of the server being entered, noted for the location when it is its own. */
+export async function projectFor(
+  server: string,
+  protocol: 'https' | 'http',
+  locationId?: string
+): Promise<VosProjectResult> {
+  try {
+    const project = await readProject(server, protocol)
+    if (locationId) await noteIfOwnServer(locationId, server, protocol, project)
+    return { ok: true, project }
+  } catch (e) {
+    return { ok: false, message: errMsg(e) }
+  }
+}
+
+/** Notes a project for a location when `server` is the location's saved server (not one being typed). */
+async function noteIfOwnServer(
+  locationId: string,
+  server: string,
+  protocol: 'https' | 'http',
+  project: VosProject
+): Promise<void> {
+  const loc = (await getSettings()).locations.find((l) => l.id === locationId)
+  if (loc && loc.vosProtocol === protocol && sameVosServer(loc.vosServer, server)) {
+    await noteVosProject(loc.id, project)
+  }
+}
+
+/** After a sign-in: the location's project, in case its server never answered before. */
+async function noteProjectOf(locationId: string, server: string): Promise<void> {
+  if (!locationId) return
+  const loc = (await getSettings()).locations.find((l) => l.id === locationId)
+  if (!loc) return
+  const project = await readProject(server, loc.vosProtocol).catch(() => null)
+  if (project) await noteIfOwnServer(locationId, server, loc.vosProtocol, project).catch(() => {})
+}
+
+/**
+ * Reads every location's project (at startup): fills in the code of a location whose server never
+ * answered, and the name of a project renamed in VOS. A server that doesn't answer (another site's)
+ * changes nothing.
+ */
+export async function refreshLocationProjects(): Promise<void> {
+  const s = await getSettings()
+  const answers = await Promise.all(
+    s.locations.map(async (loc) => {
+      const server = normalizeServer(loc.vosServer)
+      if (!server) return null
+      const project = await readProject(server, loc.vosProtocol).catch(() => null)
+      return project && { loc, server, project }
+    })
+  )
+  // one after another: each write starts from the one before
+  for (const a of answers) {
+    if (a) await noteIfOwnServer(a.loc.id, a.server, a.loc.vosProtocol, a.project)
+  }
+}
+
 export async function getStatus(locationId?: string): Promise<VosStatus> {
   const s = await getSettings()
   const loc = resolveLocation(s, locationId)
   return { hasPassword: !!(await readPassword(loc.id)) }
 }
 
+/** The VOS app's sign-in, from its config: what VosAppDetected has but the project code. */
+export interface VosAppLogin {
+  server: string
+  protocol: 'https' | 'http'
+  user: string
+  /** The project's name as the VOS app last read it (it may be another server's for a moment). */
+  name: string
+  /**
+   * Changes with each sign-in of the VOS app (a hash of its token, never the token), so a sign-in
+   * to another site whose server has the same address is noticed too.
+   */
+  signIn: string
+}
+
 /**
- * Server, user and site name from the VOS app's own config, to fill in a location: the server it is
- * signed in to, else the one it remembers. Its saved password is not copied: logins read it from
- * the VOS app each time (vosAppPassword).
+ * Server and user from the VOS app's own config: the server it is signed in to, else the one it
+ * remembers. Its saved password is not copied: logins read it from the VOS app each time
+ * (vosAppPassword).
  */
-export async function detectFromVosApp(): Promise<VosAppDetected | null> {
+export async function readVosAppLogin(): Promise<VosAppLogin | null> {
   const cfg = await readVosAppConfig()
   if (!cfg) return null
   const remember = isRec(cfg.VOSLoginRememberMe) ? cfg.VOSLoginRememberMe : {}
@@ -580,11 +723,30 @@ export async function detectFromVosApp(): Promise<VosAppDetected | null> {
   // CurrentServer is '' while the VOS app is signed out.
   const server = normalizeServer(str(cfg.CurrentServer)) || remembered
   if (!server) return null
+  const token = str(cfg.UserToken)
+  const signedIn = token
+    ? createHash('sha256').update(token).digest('hex').slice(0, 16)
+    : str(info.iat)
   return {
     server,
     protocol: str(cfg.protocol) === 'http' ? 'http' : 'https',
     user: (server === remembered && str(remember.user)) || str(info.user),
-    name: str(project.projectName)
+    name: str(project.projectName ?? cfg.projectName),
+    signIn: `${server}|${signedIn}`
+  }
+}
+
+/** The VOS app's sign-in with the project its server answers with (code '' when it didn't). */
+export async function detectFromVosApp(): Promise<VosAppDetected | null> {
+  const login = await readVosAppLogin()
+  if (!login) return null
+  const project = await readProject(login.server, login.protocol).catch(() => null)
+  return {
+    server: login.server,
+    protocol: login.protocol,
+    user: login.user,
+    projectCode: project?.code ?? '',
+    name: project ? projectName(project) : login.name
   }
 }
 

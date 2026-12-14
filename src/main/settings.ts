@@ -11,7 +11,8 @@ import {
   isNightlyVersion,
   type Location,
   normalizeReportLanguage,
-  type Settings
+  type Settings,
+  type VosProject
 } from '../shared/types'
 import { resolveUiLanguage, setLanguage, t, UI_LANGUAGES } from '../shared/i18n'
 import { setDevToolsEnabled } from './devtools'
@@ -76,13 +77,29 @@ interface LegacySettings extends Partial<Settings> {
   vosCertFingerprint?: string
 }
 
+/** A VOS server address as host:port ("https://1.2.3.4:11015/" -> "1.2.3.4:11015"). */
+export function normalizeServer(s: string): string {
+  return s
+    .trim()
+    .replace(/^[a-z]+:\/\//i, '')
+    .replace(/\/.*$/, '')
+}
+
+/** The name a VOS project gives its location: its name, else its code. */
+export const projectName = (p: VosProject): string => p.name.trim() || p.code
+
 function normalizeLocation(raw: Partial<Location>, fallbackId: string): Location {
   const id = raw.id?.trim() || fallbackId
   return {
     id,
-    name: raw.name?.trim() || (id === DEFAULT_LOCATION_ID ? 'Default' : id),
+    // the VOS project's; until the server answers, its address
+    name:
+      raw.name?.trim() ||
+      normalizeServer(raw.vosServer ?? '') ||
+      (id === DEFAULT_LOCATION_ID ? 'Default' : id),
     libraryDir: raw.libraryDir?.trim() || defaultLocationLibraryDir(id),
     vosServer: raw.vosServer ?? '',
+    vosProjectCode: raw.vosProjectCode?.trim() ?? '',
     vosProtocol: raw.vosProtocol === 'http' ? 'http' : 'https',
     vosUser: raw.vosUser ?? '',
     vosCertFingerprint: raw.vosCertFingerprint ?? '',
@@ -287,12 +304,23 @@ export async function saveLocation(input: Location): Promise<{
 }> {
   const current = await getSettings()
   const existing = input.id ? current.locations.find((l) => l.id === input.id) : undefined
+  const code = input.vosProjectCode?.trim() ?? ''
+  const twin = code
+    ? current.locations.find((l) => l.id !== existing?.id && l.vosProjectCode === code)
+    : undefined
+  if (twin) {
+    throw new Error(
+      t('This VOS server is the location {name} already: each VOS server is one location.', {
+        name: twin.name
+      })
+    )
+  }
   let id: string
   if (existing) {
     id = existing.id
   } else {
     const taken = new Set(['all', 'new', ...current.locations.map((l) => l.id)])
-    const base = slugify(input.name) || 'location'
+    const base = slugify(input.name) || slugify(code) || 'location'
     id = base
     for (let i = 2; taken.has(id); i++) id = `${base}-${i}`
   }
@@ -318,6 +346,41 @@ export async function saveLocation(input: Location): Promise<{
   await store(next)
   broadcast('settings:changed')
   return { settings: next, location: saved, vosChanged, libraryDirChanged }
+}
+
+/**
+ * Keeps a location in step with what its VOS server answered as its project: the code when the
+ * location had none (and no other location has it), the name when the code is the location's, and,
+ * with `at`, the address the server was reached at (the VOS app's, for a server that moved). A
+ * server answering with another project's code changes nothing: its address is another site's now.
+ * Returns the location when it changed.
+ */
+export async function noteVosProject(
+  id: string,
+  project: VosProject,
+  at?: { server: string; protocol: 'https' | 'http' }
+): Promise<Location | null> {
+  // read and written with no await between, so a change made meanwhile is not lost
+  const current = cache ?? (await getSettings())
+  const loc = current.locations.find((l) => l.id === id)
+  if (!loc || !project.code) return null
+  if (loc.vosProjectCode && loc.vosProjectCode !== project.code) return null
+  if (current.locations.some((l) => l.id !== id && l.vosProjectCode === project.code)) return null
+  const next: Location = {
+    ...loc,
+    vosProjectCode: project.code,
+    name: projectName(project),
+    ...(at ? { vosServer: at.server, vosProtocol: at.protocol } : {})
+  }
+  if (JSON.stringify(next) === JSON.stringify(loc)) return null
+  const saved: Settings = {
+    ...current,
+    locations: current.locations.map((l) => (l.id === id ? next : l))
+  }
+  cache = saved
+  await store(saved)
+  broadcast('settings:changed')
+  return next
 }
 
 export async function deleteLocation(

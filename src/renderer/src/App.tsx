@@ -177,9 +177,7 @@ function App(): React.JSX.Element {
             {route.page === 'robots' && (
               <RobotTypesPage typeId={route.typeId} prefill={route.prefill} />
             )}
-            {route.page === 'locations' && (
-              <LocationsPage locationId={route.locationId} prefill={route.prefill} />
-            )}
+            {route.page === 'locations' && <LocationsPage locationId={route.locationId} />}
             {route.page === 'tools' && route.tool === 'timezones' && (
               <TimeZonesPage key={activeLocId} />
             )}

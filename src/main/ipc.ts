@@ -36,7 +36,7 @@ import * as skill from './skill'
 import * as skillSuggestions from './skillSuggestions'
 import * as translate from './translate'
 import * as vos from './vos'
-import { dismissVosAppPrompt, getVosAppPrompt } from './vosAppWatch'
+import { addVosAppLocation, dismissVosAppPrompt, getVosAppPrompt } from './vosAppWatch'
 import * as phone from './phone/server'
 import { downloadFromWindow } from './phone/jobs'
 import * as timeZoneCheck from './timeZoneCheck'
@@ -202,8 +202,16 @@ export function registerIpc(): void {
   h('vos:appHasPassword', (_e, server: string, user: string) =>
     vos.vosAppHasPassword(String(server ?? ''), String(user ?? ''))
   )
+  h('vos:project', (_e, server: string, protocol: 'https' | 'http', locationId?: string) =>
+    vos.projectFor(String(server ?? ''), protocol === 'http' ? 'http' : 'https', locationId)
+  )
   h('vosApp:getPrompt', () => getVosAppPrompt())
   h('vosApp:dismissPrompt', () => dismissVosAppPrompt())
+  h('vosApp:addLocation', async () => {
+    const loc = await addVosAppLocation()
+    void library.rescan()
+    return loc
+  })
   h('vos:setPassword', (_e, locationId: string, password: string) =>
     vos.setPassword(locationId, password)
   )

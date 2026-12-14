@@ -6,15 +6,16 @@ organizing robot log dumps and analyzing them with an agent (Claude Code, the An
 computer side of [FloorPilot](https://github.com/quick-tips/floor-pilot), the phone app.
 
 - **Locations:** manage multiple warehouses/sites from the **Locations** page (or the switcher at
-  the top of the left sidebar). Each location has its own library folder, VOS connection
-  (server, user, encrypted password or the one the VOS app saved, trusted certificate) and site
-  notes for the agent. Switch
-  locations to filter **Log dumps**, **Analyses** and **VOS errors**, or choose **All locations**
-  to browse dumps and analyses across every site.
+  the top of the left sidebar). Each location is one VOS server: the project code VOS keeps for
+  it (its Project Settings) tells the sites apart, and the project's name is the location's, so
+  no name is typed. Each location also has its own library folder, VOS connection (server, user,
+  encrypted password or the one the VOS app saved, trusted certificate) and site notes for the
+  agent. Switch locations to filter **Log dumps**, **Analyses** and **VOS errors**, or choose
+  **All locations** to browse dumps and analyses across every site.
   New dumps join the active location and can be reassigned in their detail panel.
-  When the VOS app on this computer signs in to another VOS server, the app offers to create a
-  location for it (filled in from the VOS app) or to switch to the location that has it; see
-  [VOS](#vos-vehicle-operation-suit).
+  When the VOS app on this computer signs in to a VOS server, its project code tells whether it is
+  a site visited before (the app switches to its location, or offers to) or a new one (the app
+  offers to add it as a location); see [VOS](#vos-vehicle-operation-suit).
 - **Log dumps:** a library of dump folders (one folder per location). It accepts drag & drop or browse, copies dumps into the
   active location's library, and extracts `.tar.gz` / `.7z` / `.zip` archives. The list sorts by when the logs were
   collected or when they were added (click the column header; again for oldest first). With
@@ -405,12 +406,13 @@ faults, …), for agy and Codex too.
 
 ## VOS (Vehicle Operation Suit)
 
-The app reads the same server the VOS desktop app uses (**Locations** → VOS; **Detect** copies the server,
-user and site name from the installed VOS app; see the password below). It never changes anything
-in VOS; it calls:
+The app reads the same server the VOS desktop app uses (**Locations** → VOS; **Detect** copies the server
+and user from the installed VOS app; see the password below). It never changes anything in VOS; it
+calls:
 
 | Call                                  | Used for                                                                                           |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `GET /project/info`                   | the server's project code and name (no sign-in): which site it is, and the location's name         |
 | `POST /ops/login`                     | log in with your VOS user; the token is kept in memory                                             |
 | `POST /faas/sys/getRobotsInfo`        | find the dump's robot by IP (then by robot code) → its VIN                                         |
 | `POST /faas/faultReport/page`         | the robot's Error History, newest first, paged                                                     |
@@ -504,22 +506,38 @@ in VOS; it calls:
   password changed in the VOS app works here too; the password field says when it is in use. A
   password entered in **Locations** is used instead. The VOS app remembers one login, so other
   servers need their password entered here.
+- **The project is the site:** each VOS server has its own project code (VOS → Project Settings),
+  which `GET /project/info` gives without signing in. A location keeps its server's code, and its
+  name is the project's name: **Locations** reads the project whenever the server entered changes
+  (and when a location is opened), the app reads every location's at startup and after each
+  sign-in to VOS, and a project renamed in VOS renames its location. Two locations can't have
+  the same project; two sites whose servers have the same address on their own networks are still
+  two locations. A server that doesn't answer leaves its location as it was; a new location is
+  named after its server's address until the server answers. That request accepts any
+  certificate, as the VOS app does: it carries no token or password, and its answer only names the
+  site. Everything else goes to a location's own server with the certificate trusted for it.
 - **Another site:** the app looks at the VOS app's `config.json` every 15 s (and when its window
-  comes to the front), reading it only when it changed. When the VOS app has signed in to a VOS
-  server other than the one it was last seen on (kept in `data\vos-app-server.json`, so a sign-in
-  while this app was closed counts too), a card in the bottom-right corner offers:
-  - **Create location**, for a server no location uses: a new location with the VOS app's server,
-    user and site name (its project name in VOS), and its saved password. **Test connection**
-    then shows the certificate to trust.
-  - **Switch to …**, for another location's server, unless all locations are listed. Not on the
-    first look (nothing seen before), only after a change. **Always switch** switches and turns on
-    Settings → VOS → **Switch without asking**: from then on the app switches to that location
-    by itself and the card says **Switched to …** for 30 s, with **Back to …** (the location
-    active before). New sites are still asked about.
+  comes to the front), reading it only when it changed. When the VOS app has signed in again
+  (kept in `data\vos-app-server.json` with the project its server answered with, so a sign-in
+  while this app was closed counts too), the app reads that server's project, and its code says
+  which site this is:
+  - The same site as at the last sign-in: nothing to do.
+  - A site visited before (a location has its project; a location whose server never answered
+    is matched by address and takes the code): if its VOS server moved to another address, the
+    location takes the VOS app's. Then a card in the bottom-right corner offers **Switch to …**,
+    unless that location is active or all locations are listed. Not on the first look (nothing
+    seen before), only after a change. **Always switch** switches and turns on Settings → VOS →
+    **Switch without asking**: from then on the app switches to that location by itself and the
+    card says **Switched to …** for 30 s, with **Back to …** (the location active before).
+  - A new site (no location has its project): the card offers **Add location**. One click adds a
+    location named after the VOS project, with the VOS app's server and user, its saved password
+    and this computer's time zone, switches to it and opens it in **Locations**, where **Test
+    connection** shows the certificate to trust. New sites are always asked about.
 
-  **Not now** hides it until the VOS app signs in to another server. When the window isn't in
+  **Not now** hides it until the VOS app signs in to another site. When the window isn't in
   front, a system notification says so too (not at startup, when the window is opening anyway).
-  Settings → VOS → **Follow the VOS app to other sites** turns it all off.
+  Settings → VOS → **Follow the VOS app to other sites** turns the offers off (locations still
+  follow their projects' names and addresses).
 
 - **raw** in the dump panel opens the first page of VOS's answer, to check the parsing if a VOS
   update changes the format.
@@ -670,7 +688,7 @@ The folder keeps the app's former name, as `package.json`'s `name` and the `appI
 | `data\library.json`           | Dump index (location, overrides, notes, extracted archives)                                                                                                                                                   |
 | `data\vos-errors\`            | Cached VOS Error History per dump (`<dump id>.json`, `.raw.json` = VOS's answer)                                                                                                                              |
 | `data\vos-credentials.json`   | VOS passwords per location, encrypted                                                                                                                                                                         |
-| `data\vos-app-server.json`    | The VOS server the VOS app was last seen signed in to (for **Another site**)                                                                                                                                  |
+| `data\vos-app-server.json`    | The VOS app's last sign-in looked at: its server, that server's project code and a hash of its sign-in (for **Another site**)                                                                                 |
 | `data\skill-suggestions.json` | Skill changes agents proposed (Skill → Ideas), with the analyses that ran into each                                                                                                                           |
 | `data\phone-devices.json`     | Phones paired with the phone link, each with its key encrypted                                                                                                                                                |
 | `skills\robot-log-diagnosis\` | Packaged app's writable skill copy (dev mode edits the repo's `skills\robot-log-diagnosis\` directly)                                                                                                         |

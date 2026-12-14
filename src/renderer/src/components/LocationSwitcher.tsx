@@ -7,8 +7,8 @@ import { useNav } from "../lib/nav";
 import { t } from "../lib/i18n";
 
 /**
- * Location picker at the top of the sidebar: switch between configured locations, view all
- * locations together, or jump to the Locations management page.
+ * Location picker at the top of the sidebar: switch between the locations (each one VOS server,
+ * named after its VOS project), view all locations together, or jump to the Locations page.
  */
 export default function LocationSwitcher({
   settings,
@@ -83,10 +83,12 @@ export default function LocationSwitcher({
             {settings.locations.map((loc) => {
               const selected = !isAll && active?.id === loc.id
               const n = counts.get(loc.id) ?? 0
+              const server = loc.vosServer.trim()
               return (
                 <button
                   key={loc.id}
                   type="button"
+                  title={[loc.name, loc.vosProjectCode, server].filter(Boolean).join(' · ')}
                   onClick={() => void choose(loc.id)}
                   className={cx(
                     'flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[12.5px] transition-colors',
@@ -98,7 +100,14 @@ export default function LocationSwitcher({
                   <span className="flex w-3.5 shrink-0 items-center justify-center">
                     {selected && <Check size={13} strokeWidth={2.3} className="text-brand-600" />}
                   </span>
-                  <span className="min-w-0 flex-1 truncate">{loc.name}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{loc.name}</span>
+                    {server && (
+                      <span className="block truncate font-mono text-[10.5px] font-normal text-gray-400">
+                        {server}
+                      </span>
+                    )}
+                  </span>
                   <span className="shrink-0 text-[11px] text-gray-400 tabular-nums">{n}</span>
                 </button>
               )
