@@ -1,8 +1,11 @@
 # Publishes a nightly build of master as a GitHub prerelease (1.0.3-nightly.20261212) and keeps the
 # 3 newest, deleting older ones and their tags (README → Updates → Nightly builds). Installed copies
 # update to it with Settings → Updates → Nightly builds on (on in a copy installed from a nightly).
-# A night when neither master nor agent-harness's main has changed since the newest nightly builds
-# nothing. Build one now: Actions → Nightly → Run workflow, or gh workflow run nightly.yml
+# No two nightlies are built from the same commits: a night when a nightly on GitHub was already
+# built from master's commit and agent-harness's main's builds nothing. Checked here, quickly, and
+# again by `npm run nightly` right before it builds, so a re-run of a failed run cannot publish a
+# second one. Build one now: Actions → Nightly → Run workflow (force: even from the same commits),
+# or gh workflow run nightly.yml
 # It runs `npm run nightly`, which refuses what `npm run release` refuses (no update token, …).
 name: Nightly
 
@@ -14,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: 'Build even if nothing has changed since the newest nightly'
+        description: 'Build even if a nightly was already built from the same commits'
         type: boolean
         default: false
 
@@ -41,13 +44,15 @@ jobs:
         run: |
           app=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
           harness=$(gh api repos/dawnlit-ai/agent-harness/commits/main --jq .sha)
-          # The newest nightly's tag and notes, whose last line names the commits it was built from
-          # (scripts/release.mjs, nightlyNotes)
-          newest=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '
-            [.[] | select(.prerelease and (.draft | not) and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+-nightly[.]")))]
-            | first | select(. != null) | .tag_name + " " + (.body // "")')
-          if [ "$FORCE" != true ] && [[ $newest == *"built from floor-desk@$app agent-harness@$harness"* ]]; then
-            echo "Nothing new since the nightly ${newest%% *} (master $app, agent-harness main $harness): no build." | tee -a "$GITHUB_STEP_SUMMARY"
+          # Every nightly, one line each: its tag and notes, whose last line names the commits it was
+          # built from (scripts/release.mjs, builtFrom). Every one, not the first: GitHub orders
+          # releases by their commit's date, which two nightlies of one master commit share.
+          nightlies=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '
+            .[] | select(.prerelease and (.draft | not) and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+-nightly[.]")))
+            | .tag_name + " " + ((.body // "") | gsub("[\r\n]+"; " "))')
+          same=$(grep -F "built from floor-desk@$app agent-harness@$harness" <<< "$nightlies" | head -n 1 || true)
+          if [ "$FORCE" != true ] && [ -n "$same" ]; then
+            echo "The nightly ${same%% *} was built from master $app and agent-harness main $harness already: no build." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "build=false" >> "$GITHUB_OUTPUT"
           else
             echo "build=true" >> "$GITHUB_OUTPUT"
@@ -93,4 +98,6 @@ jobs:
           MAIN_VITE_UPDATE_TOKEN: ${{ secrets.MAIN_VITE_UPDATE_TOKEN }}
           # publishes the prerelease and deletes older ones: this workflow's own token
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # force: build even from commits a nightly was already built from (empty on a schedule)
+          NIGHTLY_FORCE: ${{ inputs.force }}
         run: npm run nightly

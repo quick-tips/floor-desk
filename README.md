@@ -253,9 +253,11 @@ night at 09:00 UTC (3 am in Chicago in winter) with `agent-harness`'s `main`, an
 GitHub **prerelease** named for the next release and the day, such as `1.0.3-nightly.20261212`
 (`.2`, `.3`, … for another the same day). The version goes only into the build: `package.json` and
 `master` are left as they are. Only the 3 newest nightlies are kept: each new one deletes the older
-ones and their tags. A night when neither `master` nor `agent-harness`'s `main` has changed since
-the newest nightly builds nothing (a quick check on a Linux runner, without starting the Windows
-build). Its notes link the changes since the latest release.
+ones and their tags. No two nightlies are built from the same commits: a night when a nightly on
+GitHub was already built from `master`'s commit and `agent-harness`'s `main`'s builds nothing (a
+quick check on a Linux runner, without starting the Windows build, and again by `npm run nightly`
+right before it builds, so re-running a failed run cannot publish a second one). Its notes link the
+changes since the latest release.
 
 - A copy updates to nightlies only with **Settings → Updates → Nightly builds** on. Until
   `settings.json` holds the choice (it is saved with the first setting saved), it is on in a copy
@@ -266,9 +268,11 @@ build). Its notes link the changes since the latest release.
   release made after the newest nightly still arrives. Turned off, a nightly downloading is
   cancelled and one downloaded is not installed; a nightly already running stays until the next
   release, which is always above it (no downgrade).
-- Build one now: **Actions → Nightly → Run workflow** (tick **force** to build even with nothing
-  new), or `gh workflow run nightly.yml`. On your computer, `npm run nightly` checks and builds as
-  `npm run release` does, and publishes the same way, but does not skip a night with nothing new.
+- Build one now: **Actions → Nightly → Run workflow** (tick **force** to build even from commits a
+  nightly was already built from), or `gh workflow run nightly.yml`. On your computer,
+  `npm run nightly` checks and builds as `npm run release` does, publishes the same way, and also
+  builds nothing from commits a nightly was already built from (with your `../agent-harness`
+  checkout's commit); `node scripts/release.mjs --nightly --force` builds one anyway.
 - It needs what a release needs, so it fails, rather than ship a copy that cannot update, with no
   update token or one with under 30 days left: a failing nightly is an early warning to renew it.
 

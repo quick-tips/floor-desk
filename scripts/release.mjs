@@ -16,7 +16,10 @@
 // touching package.json. Installed copies update to it only with Settings → Updates → Nightly
 // builds on (on by default in a copy installed from a nightly, src/main/updater.ts). Then it
 // deletes the nightlies beyond the newest KEEP_NIGHTLIES, tags included. The Nightly
-// workflow (.github/workflows/nightly.yml) runs it every night something changed.
+// workflow (.github/workflows/nightly.yml) runs it every night something changed. It never builds
+// a second nightly from the same commits: when a nightly on GitHub was built from this floor-desk
+// commit and agent-harness commit, it builds nothing and succeeds, unless --force (or
+// NIGHTLY_FORCE=true, which the workflow's force sets).
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- plain JavaScript: no types to write */
 import { execFileSync, spawn } from 'node:child_process'
@@ -34,6 +37,8 @@ const MIN_TOKEN_DAYS = 30
 const KEEP_NIGHTLIES = 3
 
 const nightly = process.argv.includes('--nightly')
+/** A nightly even when one was already built from the same commits. */
+const force = process.argv.includes('--force') || process.env.NIGHTLY_FORCE === 'true'
 const isNightlyTag = (tag) => /^v\d+\.\d+\.\d+-nightly\./.test(tag)
 
 function fail(message) {
@@ -224,6 +229,12 @@ if (nightly) {
   console.log(`Version: ${version} (the first release).`)
 }
 
+async function api(method, path, body) {
+  const r = await github(path, releaseToken, { method, body })
+  if (!r.ok) fail(`GitHub refused ${method} ${path} (HTTP ${r.status}): ${await r.text()}`)
+  return r.status === 204 ? null : r.json()
+}
+
 // ---- the code: the installer is built from the working tree, the tag goes on GitHub's master
 if (git('status', '--porcelain'))
   fail('Commit or stash your changes first: the installer is built from the working tree.')
@@ -233,6 +244,29 @@ if (remoteMaster !== head) {
   fail(
     'Check out master and push it first: GitHub tags the release on its master, which must be this commit.'
   )
+}
+/** The agent-harness built with it: the checkout beside this one (package.json's file:../agent-harness). */
+let harness = 'unknown'
+try {
+  harness = git('-C', '../agent-harness', 'rev-parse', 'HEAD')
+} catch {
+  // no ../agent-harness checkout
+}
+/** The last line of a nightly's notes names the commits it was built from. */
+const builtFrom = `built from floor-desk@${head} agent-harness@${harness}`
+if (nightly && !force) {
+  // Here, right before building, and not only in the workflow's check: a re-run of a failed run
+  // that had already published, or npm run nightly on a computer, would publish the same again
+  const same = (await api('GET', '/releases?per_page=100')).find(
+    (r) => !r.draft && isNightlyTag(r.tag_name) && r.body?.includes(builtFrom)
+  )
+  if (same) {
+    console.log(
+      `\nNothing new: the nightly ${same.tag_name} was built from floor-desk ${head.slice(0, 7)} and\n` +
+        `  agent-harness ${harness.slice(0, 7)} already, so none is built. --force builds another.\n`
+    )
+    process.exit(0)
+  }
 }
 const tag = `v${version}`
 const remoteTag = git('ls-remote', 'origin', `refs/tags/${tag}`).split(/\s/)[0]
@@ -258,20 +292,9 @@ const files = ['latest.yml', update.path, `${update.path}.blockmap`].map((f) => 
 for (const file of files) if (!existsSync(file)) fail(`electron-builder did not make ${file}.`)
 
 // ---- publish: a draft, its files, then published at once
-async function api(method, path, body) {
-  const r = await github(path, releaseToken, { method, body })
-  if (!r.ok) fail(`GitHub refused ${method} ${path} (HTTP ${r.status}): ${await r.text()}`)
-  return r.status === 204 ? null : r.json()
-}
-/** A nightly's notes. Their last line names the commits it was built from: the Nightly workflow
- *  builds nothing while the newest nightly's names the current ones. */
+/** A nightly's notes. Their last line names the commits it was built from: no other nightly is
+ *  built from them (above, and the Nightly workflow's check). */
 function nightlyNotes() {
-  let harness = 'unknown'
-  try {
-    harness = git('-C', '../agent-harness', 'rev-parse', 'HEAD')
-  } catch {
-    // no ../agent-harness checkout
-  }
   return [
     `Nightly build of \`master\` at ${head}, for testing. Installed copies update to it with ` +
       'Settings → Updates → Nightly builds on (on by default in a copy installed from a nightly).',
@@ -280,7 +303,7 @@ function nightlyNotes() {
           `Changes since ${latestTag}: https://github.com/${OWNER}/${REPO}/compare/${latestTag}...${head}`
         ]
       : []),
-    `<!-- built from floor-desk@${head} agent-harness@${harness} -->`
+    `<!-- ${builtFrom} -->`
   ].join('\n\n')
 }
 // a draft left by an earlier run that failed while uploading (for a nightly, any day's)
