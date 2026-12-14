@@ -13,7 +13,7 @@ import { t } from "../shared/i18n";
  * from the nightlies `npm run nightly` publishes as prereleases too. It reads them with the
  * read-only token the build took from MAIN_VITE_UPDATE_TOKEN in .env.
  */
-const OWNER = 'yudonglin'
+const OWNER = 'quick-tips'
 const REPO = 'floor-desk'
 const CHECK_EVERY_MS = 4 * 60 * 60 * 1000
 

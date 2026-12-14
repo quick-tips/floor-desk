@@ -48,6 +48,6 @@ npmRebuild: false
 # --publish never and publishes the release itself (scripts/release.mjs says why).
 publish:
   provider: github
-  owner: yudonglin
+  owner: quick-tips
   repo: floor-desk
   releaseType: release

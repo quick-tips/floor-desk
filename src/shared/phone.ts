@@ -1,4 +1,4 @@
-// The phone link: what FloorPilot (https://github.com/yudonglin/floor-pilot) and this app say to
+// The phone link: what FloorPilot (https://github.com/quick-tips/floor-pilot) and this app say to
 // each other. Keep `floor-pilot/src/link/protocol.ts` in sync when PHONE_PROTOCOL or RPC shapes
 // change.
 //

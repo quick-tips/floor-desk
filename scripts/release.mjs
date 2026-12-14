@@ -26,7 +26,7 @@ import { basename, join } from 'node:path'
 import { loadEnv } from 'electron-vite'
 import { parse as parseYaml } from 'yaml'
 
-const OWNER = 'yudonglin'
+const OWNER = 'quick-tips'
 const REPO = 'floor-desk'
 /** Fewer days left on the update token than this: make a new one before releasing. */
 const MIN_TOKEN_DAYS = 30

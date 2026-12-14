@@ -3,7 +3,7 @@
 FloorDesk (formerly Robot Log Analyzer) is a desktop app (Electron + React + TypeScript) for
 organizing robot log dumps and analyzing them with an agent (Claude Code, the Antigravity CLI
 `agy` or Codex) that uses the **`robot-log-diagnosis`** skill you can view and edit in the app. It is the
-computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the phone app.
+computer side of [FloorPilot](https://github.com/quick-tips/floor-pilot), the phone app.
 
 - **Locations:** manage multiple warehouses/sites from the **Locations** page (or the switcher at
   the top of the left sidebar). Each location has its own library folder, VOS connection
@@ -126,7 +126,7 @@ computer side of [FloorPilot](https://github.com/yudonglin/floor-pilot), the pho
   every analysis of that dump.
 - **Quicktron Picks and WES reports** are no longer part of FloorDesk: they moved to FloorPicks, a
   web app of their own. See [Quicktron Picks and WES reports](#quicktron-picks-and-wes-reports).
-- **Phone link:** pairs with [FloorPilot](https://github.com/yudonglin/floor-pilot) (the companion
+- **Phone link:** pairs with [FloorPilot](https://github.com/quick-tips/floor-pilot) (the companion
   phone app) to run VOS's Standalone Tool 9.0 workflows on the phone through this app's VOS login:
   a robot's live status and errors, its own commands, online / offline, remote control, and
   **Download & analyze** started from the phone so the report is ready when you are back at the
@@ -208,8 +208,10 @@ builds do not update themselves.
 the app can read the code with it, and nothing more. Make it once:
 
 1. GitHub → Settings → Developer settings → Fine-grained tokens → **Generate new token**.
-2. Repository access: **Only select repositories** → `floor-desk`. Permissions: **Contents:
-   Read-only** (Metadata: Read-only comes with it). Expiration: the longest you are allowed.
+2. Resource owner: **quick-tips** (a token made for your own account cannot see this repository:
+   GitHub answers 404). Repository access: **Only select repositories** → `floor-desk`.
+   Permissions: **Contents: Read-only** (Metadata: Read-only comes with it). Expiration: the
+   longest you are allowed.
 3. Store it where releases are built: for GitHub Actions, as the repository secret
    `MAIN_VITE_UPDATE_TOKEN` (repository Settings → Secrets and variables → Actions); on your own
    computer, in `.env` at the repository root (git ignores `.env`, and it is not packaged):
@@ -521,7 +523,7 @@ in VOS; it calls:
 ## Phone link (FloorPilot)
 
 The companion phone app lives in its own repository,
-[FloorPilot](https://github.com/yudonglin/floor-pilot) (Expo). It does what VOS's **Standalone Tool
+[FloorPilot](https://github.com/quick-tips/floor-pilot) (Expo). It does what VOS's **Standalone Tool
 9.0** does, through this app:
 
 ```
