@@ -23,7 +23,6 @@ import type {
   UpdateStatus,
   VosAppDetected,
   VosAppPrompt,
-  VosProjectResult,
   VosConnectionInput,
   VosDownload,
   VosErrorLogRequest,
@@ -35,6 +34,7 @@ import type {
   VosFleetRobot,
   VosLogModules,
   VosLogTarget,
+  VosProjectResult,
   VosRobot,
   VosRobotLogRequest,
   VosRobotLogResult,
@@ -140,8 +140,9 @@ export interface RlaApi {
   unhideAll(): Promise<void>
 
   /**
-   * Asks where to save, then exports the dump folder as a .7z (LZMA2 level 9, solid) as a job in
-   * the jobs list. Resolves with the chosen path once the export has started; null if cancelled.
+   * Asks where to save, then exports the dump folder in Settings' export format (.tar.gz or .7z) as
+   * a job in the jobs list. Resolves with the archive's path once the export has started; null if
+   * cancelled.
    */
   exportDump(dumpId: string): Promise<string | null>
 

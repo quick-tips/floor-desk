@@ -635,7 +635,7 @@ export async function redetect(): Promise<void> {
 // ---------------------------------------------------------------- import
 
 export function tarBinary(): string {
-  // Windows and macOS both bundle bsdtar (reads .tar.gz, .zip and .7z, writes .7z); full paths avoid GNU tar on PATH.
+  // Windows and macOS both bundle bsdtar (reads .tar.gz, .zip and .7z, writes .tar.gz and .7z); full paths avoid GNU tar on PATH.
   if (process.platform === 'win32')
     return join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
   return '/usr/bin/tar'

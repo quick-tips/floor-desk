@@ -83,7 +83,7 @@ export default function DumpMediaCard({ dump }: { dump: Dump }): React.JSX.Eleme
       {items && items.length === 0 && (
         <p className="text-[12px] leading-snug text-gray-400">
           {tj(
-            "None yet. Drop photos and videos on this page or click Add…, or take them with FloorPilot on a paired phone (Logs → this dump). They are kept in the dump's {folder} folder, so Export 7z takes them along and the agent can look at the photos.",
+            "None yet. Drop photos and videos on this page or click Add…, or take them with FloorPilot on a paired phone (Logs → this dump). They are kept in the dump's {folder} folder, so Export takes them along and the agent can look at the photos.",
             { folder: <span className="font-mono">_media</span> }
           )}
         </p>

@@ -3,7 +3,7 @@
 // (staged until their dump is in the library, or their folder in Downloads), thumbnails, and the
 // rla-media: protocol the window shows them through.
 //
-// They are files in the dump's _media folder, so they stay with the dump: Export 7z takes them
+// They are files in the dump's _media folder, so they stay with the dump: Export takes them
 // along, deleting the dump from the library deletes them, and the agent can open the photos.
 
 import { app, nativeImage, type NativeImage, protocol, shell } from 'electron'

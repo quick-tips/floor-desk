@@ -159,16 +159,23 @@ export function registerIpc(): void {
   h('library:export', async (_e, id: string) => {
     const dump = await library.getDump(id)
     if (!dump) return null
+    const format = (await getSettings()).exportFormat
     const w = win()
     const opts = {
-      title: t('Export {name} as 7z', { name: dump.name }),
-      defaultPath: join(app.getPath('downloads'), dumpExport.archiveName(dump)),
-      filters: [{ name: t('7z archive'), extensions: ['7z'] }]
+      title: t('Export {name} as {format}', { name: dump.name, format }),
+      defaultPath: join(app.getPath('downloads'), dumpExport.archiveName(dump, format)),
+      // one extension each, the last: exportPath gives a name left as ".gz" its ".tar.gz"
+      filters: [
+        format === '7z'
+          ? { name: t('7z archive'), extensions: ['7z'] }
+          : { name: t('tar.gz archive'), extensions: ['gz'] }
+      ]
     }
     const r = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts)
     if (r.canceled || !r.filePath) return null
-    void dumpExport.exportDump(dump, r.filePath)
-    return r.filePath
+    const dest = await dumpExport.exportPath(r.filePath, format)
+    void dumpExport.exportDump(dump, dest, format)
+    return dest
   })
   // ---- a dump's photos and videos
   h('media:list', (_e, dumpId: string) => media.listMedia(dumpId))

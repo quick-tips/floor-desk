@@ -61,6 +61,12 @@ export interface Location {
 /** `Settings.activeLocationId` while every location's dumps and analyses are listed. */
 export const ALL_LOCATIONS = '*'
 
+/**
+ * A dump's Export: tar.gz (the format VOS downloads in) is packed in seconds; 7z comes out a little
+ * smaller but takes minutes on a large dump.
+ */
+export type ExportFormat = 'tar.gz' | '7z'
+
 export interface Settings {
   /** The app's interface language ('en' or 'zh-CN'); empty follows the system's. */
   uiLanguage: string
@@ -94,6 +100,8 @@ export interface Settings {
   backupArchives: boolean
   /** Where `backupArchives` moves archives. Empty = archive-backups in the app data directory. */
   archiveBackupDir: string
+  /** What a dump's Export saves it as (see dumpExport.ts). */
+  exportFormat: ExportFormat
   /** The Antigravity CLI (agy) executable. Empty finds the one installed. */
   agyPath: string
   /** Model id passed to agy --model (see `agy models`). Empty = agy's configured model. */

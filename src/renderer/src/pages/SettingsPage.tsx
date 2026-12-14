@@ -688,6 +688,25 @@ function SettingsForm({ initial }: { initial: Settings }): React.JSX.Element {
                 </div>
               )}
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-medium text-gray-900">{t('Export format')}</div>
+                <div className="mt-0.5 text-[11.5px] text-gray-500">
+                  {t(
+                    "What a dump's Export saves it as. .tar.gz, the format VOS downloads logs in, is packed in seconds (2.5 GB in about 15 s). .7z comes out a little smaller but takes minutes on a large dump."
+                  )}
+                </div>
+              </div>
+              <SegmentedControl
+                value={s.exportFormat}
+                onChange={(v) => set('exportFormat', v)}
+                ariaLabel={t('Export format')}
+                options={[
+                  { value: 'tar.gz', label: '.tar.gz' },
+                  { value: '7z', label: '.7z' }
+                ]}
+              />
+            </div>
           </SettingsCard>
 
           <SettingsCard

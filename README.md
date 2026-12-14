@@ -27,21 +27,27 @@ computer side of [FloorPilot](https://github.com/quick-tips/floor-pilot), the ph
   or lights, the floor, an obstacle). Add them in the dump's panel (**Add…**, or drop them on the
   Log dumps page while the dump is open), or take them with FloorPilot on a paired phone (see
   [Phone link](#phone-link-floorpilot)). They are kept in the dump's own `_media` folder, so Export
-  7z takes them along and deleting the dump from the library deletes them. The panel shows
+  takes them along and deleting the dump from the library deletes them. The panel shows
   thumbnails (Explorer's / Quick Look's, so videos get a frame); click one to view it full size or
   play it (← → between them, Esc closes), open it in the system's viewer, or move it to the
   Recycle Bin. Files are dated when they were taken. An analysis of the dump lists them for the
   agent, which can look at the photos; it is also given their folder and told to look there again
   before it finishes its report, for any added while it works. A video whose codec the app can't play (HEVC without
   Windows' HEVC extension, say) opens in the system's player.
-- **Export 7z:** a dump's panel saves the dump folder as a `.7z` (to Downloads by default, named
-  after its `<ip>_<yymmddhhmmss>` folder), packed as small as the system's `tar` (bsdtar) makes it:
-  LZMA2 at level 9 (64 MB dictionary) in one solid block. A 356 MB dump came to 81 MB (PPMd: 84 MB);
-  most of that is the rotated `*_gz` logs and camera JPEGs, which are already compressed. Files go
-  in unchanged (the `.gz` logs stay gzip, as the skill reads them), so adding the archive to a
-  library again gives the same dump. It runs on one CPU core at about 5 MB/s, so a 3 GB dump takes
-  around 10 minutes: the jobs list shows its progress and can cancel it, and the archive appears
-  under its name only once it is complete.
+- **Export:** a dump's panel saves the dump folder as an archive (to Downloads by default, named
+  after its `<ip>_<yymmddhhmmss>` folder) with the system's `tar` (bsdtar), in the format chosen
+  in **Settings → Log library → Export format**:
+  - **`.tar.gz`** (the default) is the format VOS downloads logs in, packed in seconds: a 270 MB
+    dump took 3 s (71 MB), a 2.5 GB one 13 s (184 MB; the archive VOS had sent of it was 179 MB).
+  - **`.7z`** is packed as small as bsdtar makes it: LZMA2 at level 9 (64 MB dictionary) in one
+    solid block. It runs on one CPU core at about 5 MB/s, so it comes out a little smaller but
+    takes minutes: the same 270 MB dump took 53 s (61 MB), and a 3 GB dump takes around 10 minutes.
+
+  Either way most of a dump is the rotated `*_gz` logs and camera JPEGs, which are already
+  compressed. Files go in unchanged (the `.gz` logs stay gzip, as the skill reads them), so adding
+  the archive to a library again gives the same dump. The jobs list shows the export's progress and
+  can cancel it, and the archive appears under its name only once it is complete. A name typed
+  without the format's extension gets it (`x.gz` becomes `x.tar.gz`).
 - **Time zone check:** each dump shows the UTC offset its robot logs in (from its log lines; the
   panel also shows `pts_info.timeZone` from `params-v9.json`, the setting on the robot), checked
   against its location's **site time zone** (an IANA name such as `America/New_York`, set in
@@ -421,7 +427,7 @@ calls:
 | `POST /faas/nreport/event-trace`      | the event trace: faults, VOS operations, hardware events, 50 a page                                |
 | `POST /faas/event-timeline/export`    | the event trace as xlsx, when you click **Export**                                                 |
 | `GET /faas/log/getLogModules`         | the log modules a robot offers (**Download logs**)                                                 |
-| `POST /faas/log/downLog`              | the robot's logs around a time (zip), when you click **Download**                                  |
+| `POST /faas/log/downLog`              | the robot's logs around a time (.tar.gz), when you click **Download**                              |
 | `WSS /ws/interface?source=qs&no=<ip>` | a robot session for the phone link: status pushes and the robot's commands, as Standalone Tool 9.0 |
 
 - The robot is matched by the dump's IP, then by `robot_code`. If neither matches, enter the VIN in
@@ -472,7 +478,8 @@ calls:
   Robot Logs app: pick the time, 1 – 15 min before and after (default 15) and the modules (program
   logs, robot basic info, system logs; all by default, image modules marked). VOS collects the logs
   from the robot first, so the robot must be online and the download can take minutes to start;
-  the zip is saved to Downloads (**Add to library** extracts it). It is offered:
+  the `.tar.gz` VOS sends is saved to Downloads under VOS's name for it, `<ip>_<yymmddhhmmss>.tar.gz`
+  with the time asked for (**Add to library** extracts it). It is offered:
   - on **Log dumps** → **From VOS** (search the robot by IP, code or VIN; time: now),
   - on a robot's timeline: **Download logs** in its header (time: now, or the dump / event time it
     was opened at) and **Robot logs** on a selected error (time: the error's start),
@@ -731,7 +738,7 @@ src/main/        Electron main process
   convert.ts     agy's and Codex's events → Claude Code stream-json, as transcripts store them
   library.ts     dump discovery, archive extraction, import/copy
   media.ts       a dump's photos & videos: adding, phone uploads, thumbnails, the rla-media: protocol
-  dumpExport.ts  a dump folder → .7z (bsdtar, LZMA2 level 9, solid), with progress and cancel
+  dumpExport.ts  a dump folder → .tar.gz or .7z (bsdtar), with progress and cancel
   robotTypes.ts  robot types + detection rules
   robotLogs.ts   robot logs from VOS → library → analysis (Download & analyze)
   mcp/           the app's MCP server for analyses: loopback server, per-run URLs, the tools

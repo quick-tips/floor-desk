@@ -106,6 +106,9 @@ const zhCN: Record<string, string> = {
   'archive-backups in the app data directory': '应用数据目录中的 archive-backups',
   'Backup folder for imported archives': '导入压缩包的备份文件夹',
   'Choose the backup folder for imported archives': '选择导入压缩包的备份文件夹',
+  'Export format': '导出格式',
+  "What a dump's Export saves it as. .tar.gz, the format VOS downloads logs in, is packed in seconds (2.5 GB in about 15 s). .7z comes out a little smaller but takes minutes on a large dump.":
+    '日志包“导出”时保存的格式。.tar.gz 是 VOS 下载日志所用的格式，几秒即可打包完成（2.5 GB 约 15 秒）。.7z 稍小一些，但较大的日志包需要几分钟。',
   Browse: '浏览',
   'Open the backup folder': '打开备份文件夹',
   'VOS (Vehicle Operation Suit)': 'VOS（Vehicle Operation Suit）',
@@ -332,9 +335,11 @@ const zhCN: Record<string, string> = {
     '按{what}排序，最早的在前。点击改为最新的在前。',
   'Sort by {what}, newest first': '按{what}排序，最新的在前',
   Open: '打开',
-  'Save this dump as a .7z, compressed as small as it gets (LZMA2, level 9, solid). The files go in unchanged; progress shows in the jobs list.':
-    '将此日志包保存为 .7z，压缩到最小（LZMA2，9 级，固实压缩）。文件原样放入；进度显示在任务列表中。',
-  'Export 7z': '导出 7z',
+  'Save this dump as a .7z, compressed as small as it gets (LZMA2, level 9, solid), which takes minutes on a large dump. Settings → Log library → Export format can make it a .tar.gz instead. The files go in unchanged; progress shows in the jobs list.':
+    '将此日志包保存为 .7z，压缩到最小（LZMA2，9 级，固实压缩），较大的日志包需要几分钟。可在“设置 → 日志库 → 导出格式”中改为 .tar.gz。文件原样放入；进度显示在任务列表中。',
+  'Save this dump as a .tar.gz, the format VOS downloads logs in: packed in seconds. Settings → Log library → Export format can make it a smaller .7z instead. The files go in unchanged; progress shows in the jobs list.':
+    '将此日志包保存为 .tar.gz（VOS 下载日志所用的格式），几秒即可打包完成。可在“设置 → 日志库 → 导出格式”中改为更小的 .7z。文件原样放入；进度显示在任务列表中。',
+  'Export {format}': '导出 {format}',
   'Remove from list': '从列表中移除',
   'Delete this dump from the app library?': '要从应用日志库中删除此日志包吗？',
   'Hide this dump from the list?': '要在列表中隐藏此日志包吗？',
@@ -390,8 +395,8 @@ const zhCN: Record<string, string> = {
   'Copy photos and videos from this computer into the dump': '将本机的照片和视频复制到日志包中',
   'Adding…': '正在添加…',
   'Add…': '添加…',
-  "None yet. Drop photos and videos on this page or click Add…, or take them with FloorPilot on a paired phone (Logs → this dump). They are kept in the dump's {folder} folder, so Export 7z takes them along and the agent can look at the photos.":
-    '暂无。将照片和视频拖放到本页或点击“添加…”，也可在已配对的手机上用 FloorPilot 拍摄（日志 → 此日志包）。它们保存在日志包的 {folder} 文件夹中，因此“导出 7z”会一并带上，智能体也能查看这些照片。',
+  "None yet. Drop photos and videos on this page or click Add…, or take them with FloorPilot on a paired phone (Logs → this dump). They are kept in the dump's {folder} folder, so Export takes them along and the agent can look at the photos.":
+    '暂无。将照片和视频拖放到本页或点击“添加…”，也可在已配对的手机上用 FloorPilot 拍摄（日志 → 此日志包）。它们保存在日志包的 {folder} 文件夹中，因此“导出”会一并带上，智能体也能查看这些照片。',
   'taken {date}': '拍摄于 {date}',
   'Move {name} to {trash}?': '要将 {name} 移到{trash}吗？',
   'It is taken out of this log dump. You can restore it from {trash}.':
@@ -1212,8 +1217,9 @@ const zhCN: Record<string, string> = {
   'Choose a folder': '选择文件夹',
   'Choose log archives': '选择日志压缩包',
   'Log archives': '日志压缩包',
-  'Export {name} as 7z': '将 {name} 导出为 7z',
+  'Export {name} as {format}': '将 {name} 导出为 {format}',
   '7z archive': '7z 压缩包',
+  'tar.gz archive': 'tar.gz 压缩包',
   'Add photos and videos to this log dump': '向此日志包添加照片和视频',
   'Photos and videos': '照片和视频',
   'Export "{id}" into folder': '将“{id}”导出到文件夹',

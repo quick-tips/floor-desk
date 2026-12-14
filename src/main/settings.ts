@@ -138,6 +138,7 @@ function defaults(): Settings {
     copyOnImport: true,
     backupArchives: false,
     archiveBackupDir: '',
+    exportFormat: 'tar.gz',
     agyPath: '',
     agyModel: '',
     agyEffort: '',
@@ -227,6 +228,7 @@ export async function getSettings(): Promise<Settings> {
     copyOnImport: stored?.copyOnImport ?? base.copyOnImport,
     backupArchives: stored?.backupArchives ?? base.backupArchives,
     archiveBackupDir: stored?.archiveBackupDir ?? base.archiveBackupDir,
+    exportFormat: stored?.exportFormat === '7z' ? '7z' : base.exportFormat,
     agyPath: keptPath('agy', stored?.agyPath),
     agyModel: stored?.agyModel ?? base.agyModel,
     agyEffort: stored?.agyEffort ?? base.agyEffort,
@@ -271,6 +273,7 @@ export async function saveSettings(patch: Partial<Settings>): Promise<Settings> 
     rest.reportLanguage = normalizeReportLanguage(rest.reportLanguage)
   }
   if (rest.uiLanguage !== undefined) rest.uiLanguage = validUiLanguage(rest.uiLanguage)
+  if (rest.exportFormat !== undefined && rest.exportFormat !== '7z') rest.exportFormat = 'tar.gz'
   if (rest.phonePort !== undefined && !validPort(rest.phonePort)) {
     throw new Error(t('The phone link port must be a whole number from 1024 to 65535'))
   }

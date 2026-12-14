@@ -1344,7 +1344,9 @@ async function saveFile(
         throw new Error(t('VOS answered without a file'))
       }
       let name = dispositionName(res.headers.get('content-disposition')) || fallback
-      if (!extname(name) && /zip/i.test(type)) name += '.zip'
+      // "gzip" before "zip", which it contains
+      if (!extname(name) && /gzip/i.test(type)) name += '.tar.gz'
+      else if (!extname(name) && /zip/i.test(type)) name += '.zip'
       await fsp.mkdir(dir, { recursive: true })
       const { file, part, fh } = await createUnique(dir, name)
       const total = Number(res.headers.get('content-length')) || 0
@@ -1386,7 +1388,8 @@ async function saveFile(
 // times, collected from the robot through its agent.
 //   GET  /faas/log/getLogModules  ?no=<robot no>  -> {success, data: [module]}  (two formats, below)
 //   POST /faas/log/downLog        {nos: [no], startTime, midTime, endTime, dirPath: [module value],
-//                                  modules: [{module_name, sub_module_name: [...]}], fromTz} -> zip
+//                                  modules: [{module_name, sub_module_name: [...]}], fromTz}
+//                                  -> <ip>_<yymmddhhmmss>.tar.gz (the time asked for)
 
 /** Collecting logs from the robot can take a while before VOS sends the first byte. */
 const ROBOT_LOGS_STALL_MS = 10 * 60e3
@@ -1499,7 +1502,8 @@ export async function downloadRobotLogs(
   }
   const d = new Date(mid)
   const stamp = `${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}_${pad2(d.getUTCHours())}${pad2(d.getUTCMinutes())}${pad2(d.getUTCSeconds())}`
-  const fallback = safeFileName(`${req.label}_${stamp}_±${minutes}min.zip`)
+  // VOS names the file itself (<ip>_<yymmddhhmmss>.tar.gz); this is for an answer without a name
+  const fallback = safeFileName(`${req.label}_${stamp}_±${minutes}min.tar.gz`)
   return saveFile(
     c,
     '/faas/log/downLog',

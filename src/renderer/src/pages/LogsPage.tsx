@@ -686,6 +686,7 @@ function DumpDetail({
   const [notes, setNotes] = useState(dump.notes)
   const detected = types.find((ty) => ty.id === dump.detectedTypeId)
   const [lib] = useLibrary()
+  const exportFormat = useSettings()?.exportFormat ?? 'tar.gz'
   const model = unmatchedModels([dump], types)[0]
   const location = locations.find((l) => l.id === dump.locationId)
   const clock = useMemo(
@@ -730,12 +731,18 @@ function DumpDetail({
           <Button
             size="sm"
             icon={<FileArchive size={13} />}
-            title={t(
-              'Save this dump as a .7z, compressed as small as it gets (LZMA2, level 9, solid). The files go in unchanged; progress shows in the jobs list.'
-            )}
+            title={
+              exportFormat === '7z'
+                ? t(
+                    'Save this dump as a .7z, compressed as small as it gets (LZMA2, level 9, solid), which takes minutes on a large dump. Settings → Log library → Export format can make it a .tar.gz instead. The files go in unchanged; progress shows in the jobs list.'
+                  )
+                : t(
+                    'Save this dump as a .tar.gz, the format VOS downloads logs in: packed in seconds. Settings → Log library → Export format can make it a smaller .7z instead. The files go in unchanged; progress shows in the jobs list.'
+                  )
+            }
             onClick={() => void api.exportDump(dump.id)}
           >
-            {t('Export 7z')}
+            {t('Export {format}', { format: exportFormat })}
           </Button>
           <div className="flex-1" />
           <Button
