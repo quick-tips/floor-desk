@@ -127,6 +127,12 @@ computer side of [FloorPilot](https://github.com/quick-tips/floor-pilot), the ph
     to check it, to **Copy** or **Save as…** `.md` and hand to an agent that decides on them.
     Differences between a robot and what the skill describes, which robot-type notes may ask for,
     go there too.
+  - **Tickets:** **Submit ticket** sends a ticket about the analysis to the support team, the same
+    as VOS's own **Ticket Submission**. The form is filled in from the findings (title, description,
+    fault time); you choose the urgency and the files: the report, the dump's photos and videos, the
+    robot's logs (packed as `.tar.gz`) and any others. The ticket's number and where it stands show
+    under the analysis' title, and VOS lists it with the site's other tickets. See
+    [Tickets](#tickets).
 - **VOS errors:** connect each location's VOS (Vehicle Operation Suit) server in **Locations** and each dump shows its
   robot's Error History around the collection time. Errors are fetched automatically for new dumps;
   select some to start an analysis about them. The errors close to the collection are also given to
@@ -413,8 +419,8 @@ faults, …), for agy and Codex too.
 ## VOS (Vehicle Operation Suit)
 
 The app reads the same server the VOS desktop app uses (**Locations** → VOS; **Detect** copies the server
-and user from the installed VOS app; see the password below). It never changes anything in VOS; it
-calls:
+and user from the installed VOS app; see the password below). It never changes anything on that
+server ([tickets](#tickets) go to another one); it calls:
 
 | Call                                  | Used for                                                                                           |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -548,6 +554,33 @@ calls:
 
 - **raw** in the dump panel opens the first page of VOS's answer, to check the parsing if a VOS
   update changes the format.
+
+### Tickets
+
+**Submit ticket** on an analysis (`src/main/tickets.ts`) creates the ticket where VOS's **Ticket
+Submission** app creates its own: on the VOS cloud server the VOS app is set to
+(`StoreCloudServerKey` in its `config.json`; there is one for China and one for elsewhere), under the
+location's project code. VOS reads each project's tickets from there, so a ticket submitted here is in
+VOS for everyone signed in to that site, with its files, comments and status.
+
+| Call                                                | Used for                                                         |
+| --------------------------------------------------- | ---------------------------------------------------------------- |
+| `POST /api/external/ticket/attachments/presign-put` | an address to upload one file to, then a `PUT` of the file there |
+| `POST /api/external/ticket/cases`                   | create the ticket                                                |
+| `POST /api/external/ticket/cases/detail`            | where a ticket submitted here stands, when its analysis is open  |
+
+- It needs the VOS app (1.4.0 or newer) on this computer: request bodies are encrypted with the key
+  the VOS app carries, read from its install folder each time and never kept here. It needs no VOS
+  sign-in, and works away from the site network.
+- The ticket is a vehicle software ticket with the fields VOS's form sends, visible to the customer
+  like those. The submitter is the location's VOS user.
+- The files go up first. If one fails, or you cancel, no ticket is created. If the server doesn't
+  answer when the ticket itself is sent, it may exist all the same: the app says so and doesn't try
+  again by itself.
+- **View in VOS**, or a click on the ticket's number, opens Ticket Submission in the VOS app and copies
+  the number to paste into its search box: VOS can't be told to open one ticket. The VOS app lists the
+  tickets of the site it is signed in to.
+- The tickets are kept in the analysis' `meta.json`. Deleting the analysis leaves them in VOS.
 
 ## Phone link (FloorPilot)
 

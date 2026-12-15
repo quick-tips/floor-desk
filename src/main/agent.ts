@@ -21,6 +21,7 @@ import {
   type AnalysisEvent,
   type AnalysisFindings,
   type AnalysisMeta,
+  type AnalysisTicket,
   type ContinueChoice,
   type Dump,
   LEGACY_SKILL_ID,
@@ -1103,6 +1104,14 @@ export async function setFindings(id: string, findings: AnalysisFindings): Promi
   const m = metas.get(id)
   if (!m) throw new Error('Analysis not found')
   m.findings = findings
+  await saveMeta(m)
+}
+
+/** The tickets submitted from an analysis (tickets.ts); replaces the list. */
+export async function setTickets(id: string, tickets: AnalysisTicket[]): Promise<void> {
+  const m = metas.get(id)
+  if (!m) return
+  m.tickets = tickets
   await saveMeta(m)
 }
 

@@ -1,6 +1,7 @@
 // Types shared by the main process, preload and renderer.
 
 import { tl } from "./i18n";
+import type { DumpMedia } from './media'
 
 /** Agent CLI that runs an analysis: Claude Code (`claude`), the Antigravity CLI (`agy`) or Codex (`codex`). */
 export type AgentKind = 'claude' | 'agy' | 'codex'
@@ -669,6 +670,74 @@ export interface AnalysisMeta {
   agyExecutor?: string
   /** What the agent concluded, as it recorded it with the record_findings tool (latest call). */
   findings?: AnalysisFindings
+  /** Tickets submitted to the support team from this analysis, oldest first. */
+  tickets?: AnalysisTicket[]
+}
+
+/** A ticket's urgency, least urgent first, as VOS's Ticket Submission offers it. */
+export const TICKET_PRIORITIES = ['P3', 'P2', 'P1', 'P0'] as const
+
+export type TicketPriority = (typeof TICKET_PRIORITIES)[number]
+
+/** A ticket submitted to the support team (src/main/tickets.ts), also listed in VOS. */
+export interface AnalysisTicket {
+  ticketId: number
+  /** Its number in VOS, "CASE…". */
+  caseNo: string
+  title: string
+  priority: TicketPriority
+  /** The VOS project it belongs to. */
+  projectCode: string
+  submittedAt: string
+  /** Where it stands, as the ticket server last said: SUBMITTED, ACCEPTED, PROCESSING, … */
+  status: string
+}
+
+/** What the Submit ticket dialog starts with. */
+export interface TicketSetup {
+  /** Why no ticket can be submitted for this analysis now. */
+  problem?: string
+  projectCode: string
+  projectName: string
+  title: string
+  description: string
+  /** "YYYY-MM-DD HH:mm:ss" on this computer's clock; empty when not known. */
+  occurredAt: string
+  contactName: string
+  contactEmail: string
+  hasReport: boolean
+  /** The archive the dump's logs would be sent as; null when the dump is gone. */
+  logsName: string | null
+  /** The dump's photos and videos. */
+  media: DumpMedia[]
+}
+
+export interface TicketInput {
+  title: string
+  description: string
+  priority: TicketPriority
+  /** "YYYY-MM-DD HH:mm:ss" on this computer's clock. */
+  occurredAt: string
+  contactName: string
+  contactEmail: string
+  contactPhone: string
+  /** Who it should go to, if anyone in particular. */
+  assigneeEmail: string
+  /** Attach the analysis' report.md. */
+  report: boolean
+  /** Attach the dump's logs, packed as a .tar.gz. */
+  logs: boolean
+  /** Other files to attach, as paths on this computer. */
+  files: string[]
+}
+
+/** How far a ticket being submitted is ('ticket:progress' events). */
+export interface TicketProgress {
+  step: 'packing' | 'uploading' | 'submitting'
+  /** Uploading: which file of how many. */
+  n?: number
+  total?: number
+  name?: string
 }
 
 /**

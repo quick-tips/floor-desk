@@ -119,6 +119,13 @@ const api: RlaApi = {
   previewSystemPrompt: (dumpId, agent, reportLanguage) =>
     inv('analyses:previewPrompt', dumpId, agent, reportLanguage),
 
+  ticketSetup: (analysisId) => inv('tickets:setup', analysisId),
+  pickTicketFiles: () => inv('tickets:pickFiles'),
+  submitTicket: (analysisId, input) => inv('tickets:submit', analysisId, input),
+  cancelTicket: (analysisId) => inv('tickets:cancel', analysisId),
+  refreshTickets: (analysisId) => inv('tickets:refresh', analysisId),
+  openTicketInVos: (caseNo) => inv('tickets:openInVos', caseNo),
+
   on: (channel, listener) => {
     const wrapped = (_e: Electron.IpcRendererEvent, ...args: unknown[]): void => listener(...args)
     ipcRenderer.on(channel, wrapped)

@@ -18,6 +18,7 @@ import {
   Sparkles,
   Square,
   Terminal,
+  Ticket,
   Trash2,
   Wrench
 } from 'lucide-react'
@@ -36,6 +37,7 @@ import { ContinueDialog } from '../components/ContinueDialog'
 import { Markdown } from '../components/Markdown'
 import { ReportPane } from '../components/ReportPane'
 import { AnalysisSkillSuggestions } from '../components/SkillSuggestions'
+import { TicketChips, TicketDialog } from '../components/TicketDialog'
 import { Badge, Button, Empty, SegmentedControl } from '../components/ui'
 import { cx, searchInputCls } from '../lib/cls'
 import { usePrompt } from '../lib/prompt'
@@ -179,6 +181,11 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
                   >
                     {a.title}
                   </span>
+                  {!!a.tickets?.length && (
+                    <span title={t('Ticket submitted')}>
+                      <Ticket size={13} className="text-gray-400" />
+                    </span>
+                  )}
                   {a.hasReport && (
                     <FileText
                       size={13}
@@ -245,6 +252,8 @@ function AnalysisView({
   const [continuing, setContinuing] = useState(false)
   /** The Continue with… dialog is open. */
   const [choosing, setChoosing] = useState(false)
+  /** The Submit ticket dialog is open. */
+  const [ticketing, setTicketing] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
   // links and paths in the conversation and the report: looked for where this analysis worked
@@ -355,6 +364,7 @@ function AnalysisView({
             }}
           />
         )}
+        {ticketing && <TicketDialog meta={meta} onClose={() => setTicketing(false)} />}
         <header className="app-drag border-b border-black/[0.08] bg-white/90 px-5 py-3.5 backdrop-blur-xl">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
@@ -416,6 +426,7 @@ function AnalysisView({
                 )}
               </div>
               {meta.findings && <FindingsChips findings={meta.findings} className="mt-1.5" />}
+              <TicketChips meta={meta} className="mt-1.5" />
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               {running && (
@@ -455,6 +466,16 @@ function AnalysisView({
                   )}
                 >
                   {t('Continue with…')}
+                </Button>
+              )}
+              {!running && (
+                <Button
+                  size="sm"
+                  icon={<Ticket size={13} />}
+                  onClick={() => setTicketing(true)}
+                  title={t('Submit a ticket to the support team from this analysis')}
+                >
+                  {t('Submit ticket')}
                 </Button>
               )}
               <Button

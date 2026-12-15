@@ -322,13 +322,8 @@ function jwtExpiry(t: string): number | null {
   }
 }
 
-/**
- * Build version of the installed VOS desktop app (e.g. "1.4.0.2026110603"), which it sends as
- * `clientVersion` when signing in. VOS servers refuse sign-ins from clients older than the server,
- * so this app signs in as the installed VOS app's version. Read on every login so an upgraded VOS
- * app is picked up without restarting. '' when the VOS app isn't found.
- */
-async function vosClientVersion(): Promise<string> {
+/** Where an installed VOS desktop app's own files would be, most likely first. */
+export function vosResourceDirs(): string[] {
   const dirs = ['VehicleOperationSuit', 'Vehicle Operation Suit']
   const resourceDirs =
     process.platform === 'darwin'
@@ -345,12 +340,20 @@ async function vosClientVersion(): Promise<string> {
         ]
           .filter((r): r is string => !!r)
           .flatMap((root) => dirs.map((d) => join(root, d, 'resources')))
-  for (const resRoot of resourceDirs) {
-    for (const res of ['app', 'app.asar']) {
-      const file = join(resRoot, res, '.release', 'main', 'version', 'info')
-      const v = (await fsp.readFile(file, 'utf8').catch(() => '')).trim()
-      if (/^\d+(\.\d+)+$/.test(v)) return v
-    }
+  return resourceDirs.flatMap((dir) => ['app', 'app.asar'].map((a) => join(dir, a)))
+}
+
+/**
+ * Build version of the installed VOS desktop app (e.g. "1.4.0.2026110603"), which it sends as
+ * `clientVersion` when signing in. VOS servers refuse sign-ins from clients older than the server,
+ * so this app signs in as the installed VOS app's version. Read on every login so an upgraded VOS
+ * app is picked up without restarting. '' when the VOS app isn't found.
+ */
+async function vosClientVersion(): Promise<string> {
+  for (const dir of vosResourceDirs()) {
+    const file = join(dir, '.release', 'main', 'version', 'info')
+    const v = (await fsp.readFile(file, 'utf8').catch(() => '')).trim()
+    if (/^\d+(\.\d+)+$/.test(v)) return v
   }
   return ''
 }
@@ -380,6 +383,15 @@ async function readVosAppConfig(): Promise<Rec | null> {
     if (isRec(cfg)) return cfg
   }
   return null
+}
+
+/**
+ * The VOS cloud server the VOS app is set to ("https://…"), which its tickets go to; '' without one.
+ * There is one for China and one for elsewhere, so it is never guessed.
+ */
+export async function vosCloudServer(): Promise<string> {
+  const server = str((await readVosAppConfig())?.StoreCloudServerKey).replace(/\/+$/, '')
+  return !server || /^https?:\/\//i.test(server) ? server : `https://${server}`
 }
 
 /** Whether two VOS server addresses are the same server ("https://1.2.3.4:11015/" = "1.2.3.4:11015"). */

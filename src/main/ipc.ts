@@ -10,6 +10,7 @@ import {
   type RobotType,
   type Settings,
   SKILL_ID,
+  type TicketInput,
   type VosConnectionInput,
   type VosErrorLogRequest,
   type VosErrorRangeQuery,
@@ -34,6 +35,7 @@ import {
 } from './settings'
 import * as skill from './skill'
 import * as skillSuggestions from './skillSuggestions'
+import * as tickets from './tickets'
 import * as translate from './translate'
 import * as vos from './vos'
 import { addVosAppLocation, dismissVosAppPrompt, getVosAppPrompt } from './vosAppWatch'
@@ -350,6 +352,22 @@ export function registerIpc(): void {
   h('analyses:previewPrompt', (_e, dumpId: string, kind: AgentKind, reportLanguage?: string) =>
     agent.previewSystemPrompt(dumpId, kind, reportLanguage)
   )
+
+  // ---- tickets to the support team
+  h('tickets:setup', (_e, id: string) => tickets.ticketSetup(id))
+  h('tickets:pickFiles', async () => {
+    const w = win()
+    const opts = {
+      title: t('Attach files to the ticket'),
+      properties: ['openFile' as const, 'multiSelections' as const]
+    }
+    const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
+    return r.canceled ? [] : r.filePaths
+  })
+  h('tickets:submit', (_e, id: string, input: TicketInput) => tickets.submitTicket(id, input))
+  h('tickets:cancel', (_e, id: string) => tickets.cancelTicket(id))
+  h('tickets:refresh', (_e, id: string) => tickets.refreshTickets(id))
+  h('tickets:openInVos', (_e, caseNo: string) => tickets.openTicketInVos(String(caseNo)))
 
   // ---- report translations
   h('translations:list', (_e, id: string) => translate.listTranslations(id))

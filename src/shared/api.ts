@@ -4,6 +4,7 @@ import type {
   AgentStatus,
   AnalysisEvent,
   AnalysisMeta,
+  AnalysisTicket,
   ContinueChoice,
   Job,
   LibraryState,
@@ -19,6 +20,8 @@ import type {
   SkillScript,
   SkillScriptRun,
   SkillSuggestion,
+  TicketInput,
+  TicketSetup,
   TimeZoneReport,
   UpdateStatus,
   VosAppDetected,
@@ -354,6 +357,28 @@ export interface RlaApi {
 
   previewSystemPrompt(dumpId: string, agent: AgentKind, reportLanguage?: string): Promise<string>
 
+  // tickets to the support team
+  /** What the Submit ticket dialog starts with, filled in from the analysis. */
+  ticketSetup(analysisId: string): Promise<TicketSetup>
+
+  /** Asks for files to attach; [] when none are picked. */
+  pickTicketFiles(): Promise<string[]>
+
+  /**
+   * Uploads the files and creates the ticket in the location's VOS project; 'ticket:progress'
+   * events (analysisId, TicketProgress) say how far it is.
+   */
+  submitTicket(analysisId: string, input: TicketInput): Promise<AnalysisTicket>
+
+  /** Stops a ticket being submitted while its files are still on their way. */
+  cancelTicket(analysisId: string): Promise<void>
+
+  /** Reads where the analysis' tickets stand now ('analyses:changed' when one moved on). */
+  refreshTickets(analysisId: string): Promise<void>
+
+  /** Opens VOS's Ticket Submission and copies the ticket's number, to search for there. */
+  openTicketInVos(caseNo: string): Promise<void>
+
   // events from main
   on(channel: RlaEventChannel, listener: (...args: unknown[]) => void): () => void
 }
@@ -369,6 +394,7 @@ export type RlaEventChannel =
   | 'analyses:changed'
   | 'analysis:event'
   | 'analysis:translation'
+  | 'ticket:progress'
   | 'vos:changed'
   | 'vosApp:prompt'
   | 'vos:download'
