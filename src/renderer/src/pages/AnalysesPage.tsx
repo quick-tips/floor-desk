@@ -49,6 +49,8 @@ import {
 } from '../lib/hooks'
 import {
   formatCost,
+  formatDate,
+  formatDateTime,
   formatDuration,
   formatTokens,
   ipcError,
@@ -189,8 +191,11 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
                   {showLocBadge && locName && (
                     <Badge className="shrink-0 py-0 text-[10px]">{locName}</Badge>
                   )}
-                  <span className="ml-auto shrink-0 tabular-nums text-gray-400">
-                    {timeAgo(a.createdAt)}
+                  <span
+                    className="ml-auto shrink-0 tabular-nums text-gray-400"
+                    title={`${formatDateTime(a.createdAt)} · ${timeAgo(a.createdAt)}`}
+                  >
+                    {formatDate(a.createdAt)}
                   </span>
                 </div>
               </button>
@@ -380,6 +385,9 @@ function AnalysisView({
                   {meta.dumpName}
                 </button>
                 {locationName && <Badge>{locationName}</Badge>}
+                <span className="tabular-nums" title={timeAgo(meta.createdAt)}>
+                  · {formatDateTime(meta.createdAt)}
+                </span>
                 <span>· {meta.robotTypeName}</span>
                 <span>· {AGENT_LABELS[agentKindOf(meta.agent)]}</span>
                 {meta.model && <span>· {meta.model}</span>}

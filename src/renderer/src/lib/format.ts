@@ -20,6 +20,16 @@ export function timeAgo(iso: string): string {
   return new Date(iso).toLocaleDateString(dateLocale())
 }
 
+/** "Dec 12, 2026" */
+export function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(dateLocale(), { dateStyle: 'medium' })
+}
+
+/** "Dec 12, 2026, 3:40 PM" */
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' })
+}
+
 export function formatDuration(ms: number): string {
   if (!ms) return '—'
   const s = Math.round(ms / 1000)

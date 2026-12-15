@@ -49,7 +49,7 @@ import {
   useRobotTypes,
   useSettings
 } from '../lib/hooks'
-import { formatCollected, timeAgo } from '../lib/format'
+import { formatCollected, formatDate, formatDateTime, timeAgo } from '../lib/format'
 import { utcOffsetLabel } from '../../../shared/vos'
 import {
   type ClockCheck,
@@ -1012,8 +1012,11 @@ function DumpDetail({
               >
                 <StatusDot status={a.status} />
                 <span className="flex-1 truncate text-gray-800">{a.title}</span>
-                <span className="text-[11.5px] text-gray-400 tabular-nums">
-                  {timeAgo(a.createdAt)}
+                <span
+                  className="shrink-0 text-[11.5px] text-gray-400 tabular-nums"
+                  title={`${formatDateTime(a.createdAt)} · ${timeAgo(a.createdAt)}`}
+                >
+                  {formatDate(a.createdAt)}
                 </span>
               </button>
             ))}
