@@ -130,7 +130,8 @@ computer side of [FloorPilot](https://github.com/quick-tips/floor-pilot), the ph
   - **Tickets:** **Submit ticket** sends a ticket about the analysis to the support team, the same
     as VOS's own **Ticket Submission**. The form is filled in from the findings (title, description,
     fault time); you choose the urgency and the files: the report, the dump's photos and videos, the
-    robot's logs (packed as `.tar.gz`) and any others. The ticket's number and where it stands show
+    robot's logs (packed as `.tar.gz`) and any others. **Rewrite with AI** puts the description in
+    the language you pick and changes what you ask for; **Undo** takes it back. The ticket's number and where it stands show
     under the analysis' title, and VOS lists it with the site's other tickets. See
     [Tickets](#tickets).
 - **VOS errors:** connect each location's VOS (Vehicle Operation Suit) server in **Locations** and each dump shows its
@@ -574,6 +575,10 @@ VOS for everyone signed in to that site, with its files, comments and status.
   sign-in, and works away from the site network.
 - The ticket is a vehicle software ticket with the fields VOS's form sends, visible to the customer
   like those. The submitter is the location's VOS user.
+- The description starts short: the cause, the robot, the fault codes, when and where. **Rewrite with
+  AI** (`src/main/ticketRewrite.ts`) has the analysis' agent and model rewrite it in a one-shot run
+  outside the conversation, without tools. It takes facts only from the description, your request and
+  `report.md`. Nothing is sent to VOS until you submit.
 - The files go up first. If one fails, or you cancel, no ticket is created. If the server doesn't
   answer when the ticket itself is sent, it may exist all the same: the app says so and doesn't try
   again by itself.
@@ -781,6 +786,8 @@ src/main/        Electron main process
   skillVersion.ts SKILL.md frontmatter: reading and bumping metadata.version
   settings.ts    settings (an empty CLI path means the installed one is found)
   links.ts       links and paths in an analysis' conversation and report: found and opened
+  oneShot.ts     one prompt, one reply from an analysis' agent, outside its session and without tools
+  ticketRewrite.ts a ticket's description rewritten by the analysis' agent, before it is submitted
   translate.ts   one-shot report translation with the analysis' agent, cached per language
   updater.ts     the app's own updates, from this repository's GitHub releases (electron-updater)
   vos.ts         VOS client: login, pinned certificate, robot matching, Error History cache

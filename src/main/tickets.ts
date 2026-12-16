@@ -221,37 +221,23 @@ async function upload(s: Server, path: string, name: string, signal: AbortSignal
 
 // ---------------------------------------------------------------- the form
 
-const CONFIDENCE = {
-  high: () => t('high confidence'),
-  medium: () => t('medium confidence'),
-  low: () => t('low confidence')
-}
-
-/** What the ticket says before the user edits it: the recorded findings, and which robot. */
+/**
+ * What the ticket says before the user edits it, kept short: what happened, to which robot, when and
+ * where. The rest (evidence, on-site checks) is in the report that goes with it.
+ */
 function draftDescription(meta: AnalysisMeta, dump: Dump | undefined): string {
   const f = meta.findings
   const robot = [meta.robotTypeName, dump?.ip].filter(Boolean).join(' · ')
-  const where = [
-    f?.qr && t('QR {qr}', { qr: f.qr }),
-    f?.position && `x ${f.position.x}, y ${f.position.y} mm`
-  ].filter(Boolean)
+  const where = f?.qr
+    ? t('QR {qr}', { qr: f.qr })
+    : f?.position && `x ${f.position.x}, y ${f.position.y} mm`
   const lines: (string | null)[] = [
     f?.cause ?? meta.title,
     '',
     `${t('Robot')}: ${robot}`,
     f?.codes.length ? `${t('Fault codes')}: ${f.codes.join(', ')}` : null,
     f?.at ? `${t('Time')}: ${t('{at} robot clock', { at: f.at })}` : null,
-    where.length ? `${t('Position')}: ${where.join(' · ')}` : null,
-    `${t('Log dump')}: ${meta.dumpName}`,
-    ...(f?.checks.length
-      ? ['', `${t('To check on site')}:`, ...f.checks.map((c) => `- ${c}`)]
-      : []),
-    '',
-    f
-      ? t('From a log analysis by an AI agent in FloorDesk ({confidence}).', {
-          confidence: CONFIDENCE[f.confidence]?.() ?? f.confidence
-        })
-      : t('From a log analysis by an AI agent in FloorDesk.')
+    where ? `${t('Position')}: ${where}` : null
   ]
   return lines.filter((l) => l !== null).join('\n')
 }

@@ -21,6 +21,7 @@ import type {
   SkillScriptRun,
   SkillSuggestion,
   TicketInput,
+  TicketRewriteInput,
   TicketSetup,
   TimeZoneReport,
   UpdateStatus,
@@ -361,6 +362,14 @@ export interface RlaApi {
   /** What the Submit ticket dialog starts with, filled in from the analysis. */
   ticketSetup(analysisId: string): Promise<TicketSetup>
 
+  /**
+   * Has the analysis' agent rewrite a ticket's description; null when cancelled. 'ticket:rewrite'
+   * events (analysisId, text) carry the text so far.
+   */
+  rewriteTicketDescription(analysisId: string, input: TicketRewriteInput): Promise<string | null>
+
+  cancelTicketRewrite(analysisId: string): Promise<void>
+
   /** Asks for files to attach; [] when none are picked. */
   pickTicketFiles(): Promise<string[]>
 
@@ -395,6 +404,7 @@ export type RlaEventChannel =
   | 'analysis:event'
   | 'analysis:translation'
   | 'ticket:progress'
+  | 'ticket:rewrite'
   | 'vos:changed'
   | 'vosApp:prompt'
   | 'vos:download'

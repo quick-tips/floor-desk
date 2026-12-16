@@ -847,7 +847,12 @@ export function registerTools(server: McpServer, analysisId: string): void {
           .array(z.string())
           .describe('Fault codes involved, the primary one first; [] for a stall with no code.'),
         at: time('When the incident happened'),
-        cause: z.string().min(1).describe('The root cause in one sentence.'),
+        cause: z
+          .string()
+          .min(1)
+          .describe(
+            'The root cause in one short, plain sentence that someone who has not read the report understands. Evidence, measurements and log details belong in report.md.'
+          ),
         category: z
           .enum(FINDING_CATEGORIES)
           .describe('The fault family (the playbook it belongs to).'),

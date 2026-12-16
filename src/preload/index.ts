@@ -120,6 +120,8 @@ const api: RlaApi = {
     inv('analyses:previewPrompt', dumpId, agent, reportLanguage),
 
   ticketSetup: (analysisId) => inv('tickets:setup', analysisId),
+  rewriteTicketDescription: (analysisId, input) => inv('tickets:rewrite', analysisId, input),
+  cancelTicketRewrite: (analysisId) => inv('tickets:cancelRewrite', analysisId),
   pickTicketFiles: () => inv('tickets:pickFiles'),
   submitTicket: (analysisId, input) => inv('tickets:submit', analysisId, input),
   cancelTicket: (analysisId) => inv('tickets:cancel', analysisId),

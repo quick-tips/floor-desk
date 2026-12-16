@@ -11,6 +11,7 @@ import {
   type Settings,
   SKILL_ID,
   type TicketInput,
+  type TicketRewriteInput,
   type VosConnectionInput,
   type VosErrorLogRequest,
   type VosErrorRangeQuery,
@@ -35,6 +36,7 @@ import {
 } from './settings'
 import * as skill from './skill'
 import * as skillSuggestions from './skillSuggestions'
+import { cancelRewrite, rewriteDescription } from './ticketRewrite'
 import * as tickets from './tickets'
 import * as translate from './translate'
 import * as vos from './vos'
@@ -303,6 +305,7 @@ export function registerIpc(): void {
   )
   h('analyses:delete', async (_e, id: string) => {
     await translate.cancelTranslation(id)
+    cancelRewrite(id)
     await agent.deleteAnalysis(id)
   })
   h('analyses:rename', (_e, id: string, title: string) => agent.renameAnalysis(id, title))
@@ -355,6 +358,8 @@ export function registerIpc(): void {
 
   // ---- tickets to the support team
   h('tickets:setup', (_e, id: string) => tickets.ticketSetup(id))
+  h('tickets:rewrite', (_e, id: string, input: TicketRewriteInput) => rewriteDescription(id, input))
+  h('tickets:cancelRewrite', (_e, id: string) => cancelRewrite(id))
   h('tickets:pickFiles', async () => {
     const w = win()
     const opts = {

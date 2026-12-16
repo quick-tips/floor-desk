@@ -483,6 +483,18 @@ const zhCN: Record<string, string> = {
   'Assignee email (optional)': '分派人邮箱（可选）',
   "Filled in from the analysis. Check it: it is the agent's conclusion.":
     '根据分析填写。这是智能体的结论，请核对。',
+  'What the AI should change': '需要 AI 修改的内容',
+  'Tell the AI what to change, e.g. make it shorter, add what to check on site':
+    '告诉 AI 如何修改，例如：写得更简短、加上现场检查项',
+  'Language of the description': '描述的语言',
+  'Keep its language': '保持原语言',
+  'Back to the description before the last change by the AI': '恢复为 AI 上次修改前的描述',
+  Undo: '撤销',
+  'Rewriting…': '正在改写…',
+  'Rewrite with AI': '用 AI 改写',
+  'Pick a language or say what to change in the description': '请选择语言，或说明如何修改描述',
+  'This description is already being rewritten': '此描述正在改写中',
+  "Couldn't rewrite the description: {why}": '无法改写描述：{why}',
   'The report': '报告',
   "The robot's logs": '机器人日志',
   '{name}, can be hundreds of MB': '{name}，可能有数百 MB',
@@ -509,11 +521,6 @@ const zhCN: Record<string, string> = {
   Closed: '已关闭',
   Cancelled: '已取消',
   'Fault codes': '故障码',
-  'Log dump': '日志包',
-  'To check on site': '现场检查项',
-  'From a log analysis by an AI agent in FloorDesk ({confidence}).':
-    '来自 FloorDesk 中 AI 智能体的日志分析（{confidence}）。',
-  'From a log analysis by an AI agent in FloorDesk.': '来自 FloorDesk 中 AI 智能体的日志分析。',
   'Tickets go through the VOS app on this computer, and none that can submit them was found. Install or upgrade the VOS app (1.4.0 or newer).':
     '工单通过本机的 VOS 应用提交，但未找到可提交工单的版本。请安装或升级 VOS 应用（1.4.0 或更新版本）。',
   'The VOS app on this computer has no cloud server set, which is where tickets go. Sign in to the VOS app, then try again.':

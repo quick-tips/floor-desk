@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, ExternalLink, Loader2, Paperclip, Send, Ticket, X } from 'lucide-react'
+import {
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  Paperclip,
+  Send,
+  Sparkles,
+  Square,
+  Ticket,
+  Undo2,
+  X
+} from 'lucide-react'
 import {
   type AnalysisMeta,
   type AnalysisTicket,
@@ -12,6 +23,7 @@ import { cx, inputCls } from '../lib/cls'
 import { api } from '../lib/hooks'
 import { formatBytes, formatDateTime, ipcError } from '../lib/format'
 import { t, tl } from '../lib/i18n'
+import { ReportLanguageSelect } from './ReportLanguageSelect'
 import { Badge, Button, Field, Modal } from './ui'
 
 const PRIORITY_LABELS: Record<TicketPriority, string> = {
@@ -36,6 +48,9 @@ const STATUS: Record<string, [label: string, color: string]> = {
 
 /** The contact last entered, kept for the next ticket. */
 const CONTACT_KEY = 'rla.ticketContact'
+
+/** The language descriptions were last rewritten in, offered for the next ticket. */
+const LANGUAGE_KEY = 'rla.ticketLanguage'
 
 interface Contact {
   name: string
@@ -109,6 +124,7 @@ export function TicketDialog({
   const [setup, setSetup] = useState<TicketSetup | null>(null)
   const [form, setForm] = useState<Form | null>(null)
   const [busy, setBusy] = useState(false)
+  const [rewriting, setRewriting] = useState(false)
   const [progress, setProgress] = useState<TicketProgress | null>(null)
   const [error, setError] = useState('')
   const [done, setDone] = useState<AnalysisTicket | null>(null)
@@ -208,7 +224,8 @@ export function TicketDialog({
     )
   }
 
-  const update = (patch: Partial<Form>): void => setForm({ ...form, ...patch })
+  // onto the form as it is by then: a rewritten description arrives while others are being edited
+  const update = (patch: Partial<Form>): void => setForm((f) => f && { ...f, ...patch })
   const contact = (patch: Partial<Contact>): void =>
     update({ contact: { ...form.contact, ...patch } })
   const attached =
@@ -279,7 +296,7 @@ export function TicketDialog({
           <Button
             variant="primary"
             icon={<Send size={13} />}
-            disabled={busy || !ready}
+            disabled={busy || rewriting || !ready}
             onClick={() => void submit()}
           >
             {t('Submit ticket')}
@@ -362,16 +379,13 @@ export function TicketDialog({
             />
           </Field>
         </div>
-        <Field
-          label={t('Description')}
-          hint={t("Filled in from the analysis. Check it: it is the agent's conclusion.")}
-        >
-          <textarea
-            className={cx(inputCls, 'h-52 resize-y leading-relaxed')}
-            value={form.description}
-            onChange={(e) => update({ description: e.target.value })}
-          />
-        </Field>
+        <DescriptionField
+          id={meta.id}
+          value={form.description}
+          onChange={(description) => update({ description })}
+          rewriting={rewriting}
+          onRewriting={setRewriting}
+        />
         <Field
           group
           label={t('Files')}
@@ -438,6 +452,148 @@ export function TicketDialog({
         </Field>
       </fieldset>
     </Modal>
+  )
+}
+
+/** The description, with the analysis' agent at hand to put it in another language or change it. */
+function DescriptionField({
+  id,
+  value,
+  onChange,
+  rewriting,
+  onRewriting
+}: {
+  id: string
+  value: string
+  onChange: (value: string) => void
+  rewriting: boolean
+  onRewriting: (on: boolean) => void
+}): React.JSX.Element {
+  const [language, setLanguage] = useState(() => localStorage.getItem(LANGUAGE_KEY) ?? '')
+  const [idea, setIdea] = useState('')
+  /** The new text so far, while it is being written. */
+  const [live, setLive] = useState('')
+  /** What each rewrite replaced and was asked, newest last. */
+  const [past, setPast] = useState<{ value: string; idea: string }[]>([])
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const off = api.on('ticket:rewrite', (analysisId, text) => {
+      if (analysisId === id) setLive(String(text))
+    })
+    return () => {
+      off()
+      void api.cancelTicketRewrite(id)
+    }
+  }, [id])
+
+  const ready = !!idea.trim() || (!!language.trim() && !!value.trim())
+
+  const rewrite = async (): Promise<void> => {
+    if (!ready || rewriting) return
+    onRewriting(true)
+    setError('')
+    setLive('')
+    try {
+      const text = await api.rewriteTicketDescription(id, { description: value, language, idea })
+      if (text === null) return
+      setPast((p) => [...p, { value, idea }])
+      onChange(text)
+      setIdea('')
+      localStorage.setItem(LANGUAGE_KEY, language)
+    } catch (e) {
+      setError(ipcError(e))
+    } finally {
+      onRewriting(false)
+    }
+  }
+
+  const undo = (): void => {
+    const last = past[past.length - 1]
+    setPast(past.slice(0, -1))
+    onChange(last.value)
+    setIdea(last.idea)
+  }
+
+  return (
+    <Field
+      group
+      label={t('Description')}
+      hint={t("Filled in from the analysis. Check it: it is the agent's conclusion.")}
+    >
+      <textarea
+        aria-label={t('Description')}
+        className={cx(
+          inputCls,
+          'h-52 resize-y leading-relaxed',
+          rewriting && 'bg-gray-50 text-gray-500'
+        )}
+        readOnly={rewriting}
+        value={rewriting && live ? live : value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <div className="space-y-2 rounded-[9px] border border-black/[0.1] bg-gray-50/70 p-2.5">
+        <textarea
+          aria-label={t('What the AI should change')}
+          className={cx(inputCls, 'resize-y leading-relaxed')}
+          rows={2}
+          readOnly={rewriting}
+          placeholder={t(
+            'Tell the AI what to change, e.g. make it shorter, add what to check on site'
+          )}
+          value={idea}
+          onChange={(e) => setIdea(e.target.value)}
+          onKeyDown={(e) => {
+            // an Enter that picks a word in an input method (Chinese, Japanese…) doesn't send
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              void rewrite()
+            }
+          }}
+        />
+        <div className="flex items-start gap-2">
+          <ReportLanguageSelect
+            className="w-60"
+            ariaLabel={t('Language of the description')}
+            autoLabel={t('Keep its language')}
+            disabled={rewriting}
+            value={language}
+            onChange={setLanguage}
+          />
+          <div className="flex-1" />
+          {past.length > 0 && !rewriting && (
+            <Button
+              variant="ghost"
+              icon={<Undo2 size={13} />}
+              title={t('Back to the description before the last change by the AI')}
+              onClick={undo}
+            >
+              {t('Undo')}
+            </Button>
+          )}
+          {rewriting ? (
+            <>
+              <span className="flex h-8 items-center gap-2 text-[12.5px] text-gray-600">
+                <Loader2 size={13} className="animate-spin text-brand-500" />
+                {t('Rewriting…')}
+              </span>
+              <Button icon={<Square size={11} />} onClick={() => void api.cancelTicketRewrite(id)}>
+                {t('Stop')}
+              </Button>
+            </>
+          ) : (
+            <Button
+              icon={<Sparkles size={13} className="text-brand-500" />}
+              disabled={!ready}
+              onClick={() => void rewrite()}
+            >
+              {t('Rewrite with AI')}
+            </Button>
+          )}
+        </div>
+        {error && <p className="text-[12px] leading-snug text-red-600">{error}</p>}
+      </div>
+    </Field>
   )
 }
 

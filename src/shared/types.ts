@@ -731,6 +731,16 @@ export interface TicketInput {
   files: string[]
 }
 
+/** How the user wants a ticket's description rewritten, before it is submitted. */
+export interface TicketRewriteInput {
+  /** The description as it is now. */
+  description: string
+  /** As Settings.reportLanguage: a code or a language's name. Empty keeps the description's own. */
+  language: string
+  /** What to change, in the user's words. Empty only puts it in `language`. */
+  idea: string
+}
+
 /** How far a ticket being submitted is ('ticket:progress' events). */
 export interface TicketProgress {
   step: 'packing' | 'uploading' | 'submitting'

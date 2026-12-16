@@ -18,13 +18,16 @@ export function ReportLanguageSelect({
   onChange,
   disabled,
   className,
-  ariaLabel
+  ariaLabel,
+  autoLabel
 }: {
   value: string
   onChange: (value: string) => void
   disabled?: boolean
   className?: string
   ariaLabel?: string
+  /** What leaving the language open is called here. */
+  autoLabel?: string
 }): React.JSX.Element {
   const isPreset = value === '' || REPORT_LANGUAGES.some((l) => l.code === value)
   const [customMode, setCustomMode] = useState(false)
@@ -48,7 +51,7 @@ export function ReportLanguageSelect({
           }
         }}
       >
-        <option value="">{t('Auto (match prompt)')}</option>
+        <option value="">{autoLabel ?? t('Auto (match prompt)')}</option>
         {REPORT_LANGUAGES.map((l) => (
           <option key={l.code} value={l.code}>
             {reportLanguageOptionText(l)}

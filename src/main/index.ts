@@ -12,6 +12,7 @@ import { getSettings, systemLanguages } from './settings'
 import { prepareSkill } from './skill'
 import { initVos, refreshLocationProjects } from './vos'
 import { initVosAppWatch } from './vosAppWatch'
+import { cancelAllRewrites } from './ticketRewrite'
 import { cancelAll as cancelTranslations } from './translate'
 import { initUpdater } from './updater'
 
@@ -106,6 +107,7 @@ app.whenReady().then(async () => {
 app.on('before-quit', () => {
   stopAll()
   cancelTranslations()
+  cancelAllRewrites()
   cancelAllJobs() // an export's tar would keep running after the app on Windows
 })
 
