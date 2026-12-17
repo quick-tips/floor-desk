@@ -23,6 +23,7 @@ import {
   Search,
   Trash2,
   Upload,
+  X,
   XCircle
 } from 'lucide-react'
 import {
@@ -706,8 +707,18 @@ function DumpDetail({
   return (
     <aside className="flex w-[408px] shrink-0 flex-col border-l border-black/[0.08] bg-canvas">
       <div className="border-b border-black/[0.07] bg-white/85 p-4 backdrop-blur-md">
-        <div className="selectable font-mono text-[13.5px] font-semibold text-gray-900">
-          {dump.name}
+        <div className="flex items-start gap-2">
+          <div className="selectable min-w-0 flex-1 break-words font-mono text-[13.5px] font-semibold text-gray-900">
+            {dump.name}
+          </div>
+          <button
+            className="-mr-1.5 -mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-black/[0.06] hover:text-gray-800"
+            title={t('Close')}
+            aria-label={t('Close')}
+            onClick={() => go({ page: 'logs' })}
+          >
+            <X size={15} />
+          </button>
         </div>
         <button
           className="mt-1 block w-full truncate text-left text-[11.5px] text-brand-600 hover:underline"
