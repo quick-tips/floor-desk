@@ -196,6 +196,7 @@ const zhCN: Record<string, string> = {
   'Other language…': '其他语言…',
   'Custom report language': '自定义报告语言',
   'Language (in English, e.g. Polish)': '语言（用英文填写，例如 Polish）',
+  'Drag to resize, double-click to reset': '拖动调整宽度，双击恢复默认',
   Close: '关闭',
   Cancel: '取消',
   OK: '确定',

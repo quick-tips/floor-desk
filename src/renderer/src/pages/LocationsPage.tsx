@@ -15,6 +15,7 @@ import {
   XCircle
 } from "lucide-react";
 import { type Dump, type Location, type Settings, type VosStatus, type VosTestResult } from "../../../shared/types";
+import { usePaneWidth } from '../components/PaneResizer'
 import { Badge, Button, Empty, Field, SettingsCard } from "../components/ui";
 import { cx, inputBase, inputCls } from "../lib/cls";
 import { api, useAnalyses, useLibrary, useSettings } from "../lib/hooks";
@@ -60,6 +61,7 @@ export default function LocationsPage({ locationId }: { locationId?: string }): 
   const [lib] = useLibrary()
   const [analyses] = useAnalyses()
   const { go } = useNav()
+  const list = usePaneWidth('locations', { def: 288, min: 220, max: 520 })
 
   const dumpCounts = useMemo(() => {
     const m = new Map<string, number>()
@@ -91,7 +93,10 @@ export default function LocationsPage({ locationId }: { locationId?: string }): 
 
   return (
     <div className="flex h-full bg-canvas">
-      <section className="flex w-72 shrink-0 flex-col border-r border-black/[0.08] bg-canvas">
+      <section
+        style={{ width: list.width }}
+        className="relative flex shrink-0 flex-col border-r border-black/[0.08] bg-canvas"
+      >
         <header className="app-drag space-y-2.5 border-b border-black/[0.07] bg-canvas/90 px-3.5 py-3 backdrop-blur-xl">
           <h1 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
             {t('Locations')}
@@ -153,6 +158,7 @@ export default function LocationsPage({ locationId }: { locationId?: string }): 
             )
           })}
         </div>
+        {list.handle}
       </section>
       <section className="min-w-0 flex-1 overflow-y-auto bg-canvas">
         {draft ? (

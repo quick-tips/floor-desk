@@ -31,6 +31,7 @@ import {
 } from '../../../shared/vos'
 import ErrorLogButton from '../components/ErrorLogButton'
 import EventTrace from '../components/EventTrace'
+import { usePaneWidth } from '../components/PaneResizer'
 import RobotLogsDialog from '../components/RobotLogsDialog'
 import { WindowControls } from '../components/WindowControls'
 import { HOUR, SPANS, useWindowEnd } from '../lib/window'
@@ -234,6 +235,7 @@ function RobotPicker({
   onSelect: (r: VosRobot) => void
 }): React.JSX.Element {
   const [q, setQ] = useState(initialQuery)
+  const list = usePaneWidth('vos-robots', { def: 288, min: 220, max: 520 })
   const [robots, setRobots] = useState<VosRobot[] | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -269,7 +271,10 @@ function RobotPicker({
   }, [q, reload, locationId])
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-r border-black/[0.08] bg-canvas">
+    <aside
+      style={{ width: list.width }}
+      className="relative flex shrink-0 flex-col border-r border-black/[0.08] bg-canvas"
+    >
       <header className="app-drag space-y-2.5 border-b border-black/[0.07] bg-canvas/90 px-3.5 py-3 backdrop-blur-xl">
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
@@ -400,6 +405,7 @@ function RobotPicker({
           </p>
         )}
       </div>
+      {list.handle}
     </aside>
   )
 }

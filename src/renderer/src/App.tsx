@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { PromptProvider } from './components/ui'
 import LocationSwitcher from './components/LocationSwitcher'
+import { usePaneWidth } from './components/PaneResizer'
 import VosAppPromptCard from './components/VosAppPromptCard'
 import { cx } from './lib/cls'
 import { AnalysisPrefill, NavCtx, Route, ToolId } from './lib/nav'
@@ -78,6 +79,7 @@ function App(): React.JSX.Element {
   const newModels = unmatchedModels(lib.dumps, types).length
   const activeLocId = settings?.activeLocationId ?? ''
   const isMac = api.platform === 'darwin'
+  const sidebar = usePaneWidth('sidebar', { def: 224, min: 176, max: 360 })
 
   // Settings' interface language: everything below is drawn again in it (keyed on it) when it changes
   const lang = settings
@@ -141,9 +143,12 @@ function App(): React.JSX.Element {
     <NavCtx.Provider value={nav} key={lang}>
       <PromptProvider>
         <div className="flex h-full">
+          {/* z-20: the drag handle on its edge stays above the page beside it (the blur makes
+              the sidebar a layer of its own) */}
           <aside
+            style={{ width: sidebar.width }}
             className={cx(
-              'flex w-[224px] shrink-0 flex-col border-r border-black/[0.08]',
+              'relative z-20 flex shrink-0 flex-col border-r border-black/[0.08]',
               isMac ? 'bg-sidebar/75 backdrop-blur-2xl' : 'bg-sidebar'
             )}
           >
@@ -170,6 +175,7 @@ function App(): React.JSX.Element {
                 icon: <SettingsIcon size={16} strokeWidth={1.85} />
               })}
             </div>
+            {sidebar.handle}
           </aside>
 
           <main className="min-w-0 flex-1 bg-white">

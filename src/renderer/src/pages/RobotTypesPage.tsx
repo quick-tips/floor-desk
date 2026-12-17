@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Bot, Plus, Save, ScanSearch, Trash2, X } from 'lucide-react'
 import { RobotType, RULE_FIELDS } from '../../../shared/types'
+import { usePaneWidth } from '../components/PaneResizer'
 import { Badge, Button, Empty, Field, SettingsCard } from '../components/ui'
 import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, useLibrary, useRobotTypes } from '../lib/hooks'
@@ -41,6 +42,7 @@ export default function RobotTypesPage({
   const [types] = useRobotTypes()
   const [lib] = useLibrary()
   const { go } = useNav()
+  const list = usePaneWidth('robot-types', { def: 288, min: 220, max: 520 })
   const isNew = typeId === 'new'
   const selected = isNew ? undefined : (types.find((t) => t.id === typeId) ?? types[0])
   // a fresh (optionally pre-filled) type each time "New robot type" is opened
@@ -61,7 +63,10 @@ export default function RobotTypesPage({
 
   return (
     <div className="flex h-full bg-canvas">
-      <section className="flex w-72 shrink-0 flex-col border-r border-black/[0.08] bg-canvas">
+      <section
+        style={{ width: list.width }}
+        className="relative flex shrink-0 flex-col border-r border-black/[0.08] bg-canvas"
+      >
         <header className="app-drag space-y-2.5 border-b border-black/[0.07] bg-canvas/90 px-3.5 py-3 backdrop-blur-xl">
           <h1 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
             {t('Robot types')}
@@ -155,6 +160,7 @@ export default function RobotTypesPage({
             </div>
           )}
         </div>
+        {list.handle}
       </section>
       <section className="min-w-0 flex-1 overflow-y-auto bg-canvas">
         {draft ? (

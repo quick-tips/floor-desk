@@ -87,6 +87,17 @@ html[data-platform='darwin'] body {
   -webkit-app-region: no-drag;
 }
 
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* While a pane's edge is dragged (PaneResizer): the column cursor everywhere, no text selected */
+html.pane-resizing,
+html.pane-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
 input,
 textarea,
 .selectable,

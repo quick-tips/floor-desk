@@ -34,6 +34,7 @@ import {
   skillVersionLabel
 } from '../../../shared/types'
 import { ContinueDialog } from '../components/ContinueDialog'
+import { usePaneWidth } from '../components/PaneResizer'
 import { Markdown } from '../components/Markdown'
 import { ReportPane } from '../components/ReportPane'
 import { AnalysisSkillSuggestions } from '../components/SkillSuggestions'
@@ -80,6 +81,7 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
   const settings = useSettings()
   const { go } = useNav()
   const [q, setQ] = useState('')
+  const list = usePaneWidth('analyses', { def: 320, min: 240, max: 560 })
 
   const locations = useMemo(() => settings?.locations ?? [], [settings])
   const defaultLocId = locations[0]?.id ?? 'default'
@@ -110,7 +112,10 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
 
   return (
     <div className="flex h-full bg-white">
-      <section className="flex w-80 shrink-0 flex-col border-r border-black/[0.08] bg-canvas">
+      <section
+        style={{ width: list.width }}
+        className="relative flex shrink-0 flex-col border-r border-black/[0.08] bg-canvas"
+      >
         <header className="app-drag space-y-2.5 border-b border-black/[0.07] bg-canvas/90 px-3.5 py-3 backdrop-blur-xl">
           <h1 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
             {t('Analyses')}
@@ -209,6 +214,7 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
             )
           })}
         </div>
+        {list.handle}
       </section>
       <section className="min-w-0 flex-1 bg-white">
         {selected ? (

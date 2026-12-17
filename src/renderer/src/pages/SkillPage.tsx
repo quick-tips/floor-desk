@@ -26,6 +26,7 @@ import {
 } from '../../../shared/types'
 import { CodeEditor } from '../components/CodeEditor'
 import { Markdown } from '../components/Markdown'
+import { usePaneWidth } from '../components/PaneResizer'
 import { SkillScripts } from '../components/SkillScripts'
 import { SkillSuggestions } from '../components/SkillSuggestions'
 import { Button, Empty, SegmentedControl } from '../components/ui'
@@ -98,6 +99,7 @@ function SkillMissing(): React.JSX.Element {
 
 function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
   const prompt = usePrompt()
+  const tree = usePaneWidth('skill-files', { def: 256, min: 180, max: 480 })
   const [files, setFiles] = useState<SkillFile[]>([])
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const [openPath, setOpenPath] = useState('SKILL.md')
@@ -329,7 +331,10 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
 
       <div className="flex min-h-0 flex-1">
         {/* file tree */}
-        <div className="flex w-64 shrink-0 flex-col border-r border-black/[0.08] bg-canvas/70">
+        <div
+          style={{ width: tree.width }}
+          className="relative flex shrink-0 flex-col border-r border-black/[0.08] bg-canvas/70"
+        >
           <div className="border-b border-black/[0.07] p-2">
             <SegmentedControl
               size="sm"
@@ -478,6 +483,7 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
               )
             })}
           </div>
+          {tree.handle}
         </div>
 
         {/* scripts overview, or the editor */}

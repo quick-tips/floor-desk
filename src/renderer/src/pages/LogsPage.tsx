@@ -35,6 +35,7 @@ import {
 } from '../../../shared/types'
 import { Badge, Button, Empty } from '../components/ui'
 import VosErrorsPanel from '../components/VosErrorsPanel'
+import { usePaneWidth } from '../components/PaneResizer'
 import DumpMediaCard from '../components/DumpMedia'
 import { addMedia } from '../lib/mediaAdd'
 import { mediaKind } from '../../../shared/media'
@@ -683,6 +684,7 @@ function DumpDetail({
   locations: Location[]
 }): React.JSX.Element {
   const { go, newAnalysis } = useNav()
+  const pane = usePaneWidth('dump-detail', { def: 408, min: 320, max: 760 }, 'left')
   const [analyses] = useAnalyses()
   const [notes, setNotes] = useState(dump.notes)
   const detected = types.find((ty) => ty.id === dump.detectedTypeId)
@@ -705,7 +707,10 @@ function DumpDetail({
   ].filter((k) => dump.versions[k])
 
   return (
-    <aside className="flex w-[408px] shrink-0 flex-col border-l border-black/[0.08] bg-canvas">
+    <aside
+      style={{ width: pane.width }}
+      className="relative flex shrink-0 flex-col border-l border-black/[0.08] bg-canvas"
+    >
       <div className="border-b border-black/[0.07] bg-white/85 p-4 backdrop-blur-md">
         <div className="flex items-start gap-2">
           <div className="selectable min-w-0 flex-1 break-words font-mono text-[13.5px] font-semibold text-gray-900">
@@ -1034,6 +1039,7 @@ function DumpDetail({
           </div>
         </section>
       </div>
+      {pane.handle}
     </aside>
   )
 }
