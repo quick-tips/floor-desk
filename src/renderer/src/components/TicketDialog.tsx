@@ -92,8 +92,8 @@ const startingForm = (s: TicketSetup): Form => ({
   occurredAt: s.occurredAt,
   contact: savedContact() ?? { name: s.contactName, email: s.contactEmail, phone: '' },
   assigneeEmail: '',
-  report: s.hasReport,
-  logs: false,
+  report: false,
+  logs: !!s.logsName,
   media: s.media.filter((m) => m.kind === 'photo').map((m) => m.path),
   files: []
 })

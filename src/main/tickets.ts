@@ -14,7 +14,7 @@
 import { app, clipboard, net, session, shell } from 'electron'
 import { createCipheriv, randomBytes } from 'crypto'
 import { openAsBlob, promises as fsp } from 'fs'
-import { basename, extname, join } from 'path'
+import { basename, join } from 'path'
 import {
   type AnalysisMeta,
   type AnalysisTicket,
@@ -44,28 +44,11 @@ const RETRY_MS = [1000, 3000]
 /** An upload slower than this gives up. */
 const MIN_UPLOAD_BYTES_PER_S = 64 * 1024
 
-const CONTENT_TYPES: Record<string, string> = {
-  '.md': 'text/markdown',
-  '.txt': 'text/plain',
-  '.log': 'text/plain',
-  '.csv': 'text/csv',
-  '.json': 'application/json',
-  '.pdf': 'application/pdf',
-  '.zip': 'application/zip',
-  '.gz': 'application/gzip',
-  '.7z': 'application/x-7z-compressed',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.bmp': 'image/bmp',
-  '.heic': 'image/heic',
-  '.mp4': 'video/mp4',
-  '.m4v': 'video/x-m4v',
-  '.mov': 'video/quicktime',
-  '.webm': 'video/webm'
-}
+/**
+ * What every file is sent as, whatever it is: the ticket server refused text/markdown and
+ * application/gzip ("Invalid parameter"), and this is what VOS's own uploads went through as.
+ */
+const CONTENT_TYPE = 'application/octet-stream'
 
 // ---------------------------------------------------------------- the ticket server
 
@@ -184,25 +167,26 @@ const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 /** Uploads one file; resolves with what the ticket names it by. */
 async function upload(s: Server, path: string, name: string, signal: AbortSignal): Promise<Rec> {
   const { size } = await fsp.stat(path)
-  const contentType = CONTENT_TYPES[extname(name).toLowerCase()] ?? 'application/octet-stream'
   return retrying(signal, async () => {
     const p = await call(
       s,
       `${API}/attachments/presign-put`,
-      { fileName: name, fileSize: size, contentType, expireSeconds: PRESIGN_SECONDS },
+      { fileName: name, fileSize: size, contentType: CONTENT_TYPE, expireSeconds: PRESIGN_SECONDS },
       { signal }
     )
     const url = text(p.url) || text(p.putUrl) || text(p.uploadUrl)
     if (!url) throw new Error(t('The ticket server gave no address to upload to'))
-    const headers: Record<string, string> = { 'Content-Type': contentType }
-    if (isRec(p.headers)) for (const [k, v] of Object.entries(p.headers)) headers[k] = String(v)
-    const limit = Math.max(120e3, (size / MIN_UPLOAD_BYTES_PER_S) * 1000)
+    const headers = new Headers({ 'Content-Type': CONTENT_TYPE })
+    // fetch sets these two itself
+    for (const [k, v] of Object.entries(isRec(p.headers) ? p.headers : {}))
+      if (!/^(host|content-length)$/i.test(k)) headers.set(k, String(v))
+    const limit = Math.max(120e3, Math.ceil((size / MIN_UPLOAD_BYTES_PER_S) * 1000))
     // Node's fetch, not net.fetch: it streams the file from disk with its length known, where
     // net.fetch gathers the whole body in memory first (a dump's logs can be hundreds of MB)
     const res = await fetch(url, {
       method: text(p.method) || 'PUT',
       headers,
-      body: await openAsBlob(path, { type: contentType }),
+      body: await openAsBlob(path, { type: CONTENT_TYPE }),
       signal: AbortSignal.any([signal, AbortSignal.timeout(limit)])
     })
     await res.arrayBuffer().catch(() => undefined)
@@ -211,7 +195,7 @@ async function upload(s: Server, path: string, name: string, signal: AbortSignal
       uploadId: p.uploadId,
       fileName: p.fileName || name,
       fileSize: p.fileSize || size,
-      contentType: p.contentType || contentType,
+      contentType: p.contentType || CONTENT_TYPE,
       r2Bucket: p.r2Bucket,
       r2ObjectKey: p.r2ObjectKey,
       r2Etag: res.headers.get('etag') || p.r2Etag
@@ -223,7 +207,7 @@ async function upload(s: Server, path: string, name: string, signal: AbortSignal
 
 /**
  * What the ticket says before the user edits it, kept short: what happened, to which robot, when and
- * where. The rest (evidence, on-site checks) is in the report that goes with it.
+ * where. The rest (evidence, on-site checks) is in the report, which can go with it.
  */
 function draftDescription(meta: AnalysisMeta, dump: Dump | undefined): string {
   const f = meta.findings
