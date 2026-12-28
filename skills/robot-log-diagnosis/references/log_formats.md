@@ -126,7 +126,7 @@ codes without vendor text.
   - **NaN**: `[trajectory.cpp:118] NAN happend` and `offset_data: ... lx:nan,ly:nan` are [info]
     lines, so no error tally shows them; report.py looks for them
     (`playbook_trajectory_tracking.md`).
-- **`oa_detect_result` & `obstacle` (2D lidars, ID4 front / ID10 rear):**
+- **`oa_detect_result` & `obstacle` (2D lidars: ID4 front, on a C56 also ID10 rear):**
   - `obstacle`: `[Area] set end: bbox x=[a,b], y=[c,d], z=[e,f]` (live dynamic obstacle zone, may
     differ from `params-v9.json` `default_areas`), `[ID4],[Ghost] This Point Ghost Point: x=...,
     y=...` (ghost-filter delay ~0.28 s with `Ghost_filter_win=6`; earliest hit before confirmation),

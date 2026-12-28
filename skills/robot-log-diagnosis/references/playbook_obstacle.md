@@ -18,8 +18,8 @@ minute or more.
 
 Learned from five M100s: a dynamic side-entry while driving loaded at 1.04 m/s, a rack that caught
 a guardrail (section 8) and several other `MOC002520` events. The lidar's name is in `obstacle`
-(`R2000Detect` / `[R2000][ID4]` or `RNDetect` / `[RN][ID4]`; both seen on M100), not in the module list:
-`sick_nano` and `scan` can exist with only connection errors.
+(`R2000Detect` / `[R2000][ID4]`, on every model so far), not in the module list: `sick_nano` and `scan`
+can exist with only connection errors.
 
 1. **`MOC002520` ("Emergency stop") is the MCU's e-stop, whatever triggered it.** On the M100s it
    was always the obstacle EMC; on M5F the e-stop button raised it too. The first mcu_logger

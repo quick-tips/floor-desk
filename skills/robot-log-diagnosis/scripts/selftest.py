@@ -837,6 +837,13 @@ CHECKS = [
         ],
     ),
     (
+        # the lidar driver's own name, not "RNDetect"
+        "m100_nan",
+        "errors.py",
+        ["--module", "obstacle", "--top", "30"],
+        [r"\[R2000Detect\.cpp:N\] \[R2000\]\[IDN\] getData wait", r"!RNDetect"],
+    ),
+    (
         "m100_shoved",
         "report.py",
         ["--no-errors", "--at", "2026-12-01 22:34:14"],

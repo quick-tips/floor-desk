@@ -525,7 +525,7 @@ KNOWN_NOISE = [
         "pm2 agent cannot run 'sudo docker ps' (monitoring only)",
     ),
     (r"report_error.*code: , msg:", "report_error.log is spammed with empty entries"),
-    (r"(?:RN|R2000)Detect.*getData wait", "obstacle RN/R2000 detector latency stats"),
+    (r"R2000Detect.*getData wait", "obstacle R2000 detector latency stats"),
     (
         r"get (string|bool|int|double) not exist, return default",
         "missing optional parameter keys",
@@ -684,10 +684,12 @@ def noise_tag(s):
 
 
 # What tells two messages apart although the rest is equal: fault codes, MCU error numbers, signal
-# names (CE_BTN_4 is RESET, CE_BTN_5 is START) and the direction of a 0/1 change.
+# names (CE_BTN_4 is RESET, CE_BTN_5 is START) and the direction of a 0/1 change. And the lidar driver
+# R2000Detect: printed as "RNDetect" it was taken for a second kind of lidar.
 RX_KEEP = re.compile(
     r"\b(?:MOC|NAV|QSH|CAM|UWB|OBS|REM|EM)[0-9A-F]{6}\b|(?<=err:)0x[0-9a-fA-F]{4}\b"
     r"|(?<=name : )\w+|(?<=VALUE_UPDATED: )\w+|\b[01] -> [01]\b|\bold:[01] new:[01]\b"
+    r"|\bR2000(?=Detect|\])"
 )
 _HIDE = {ord(c): 0xE000 + i for i, c in enumerate("0123456789xX")}
 _SHOW = {v: k for k, v in _HIDE.items()}

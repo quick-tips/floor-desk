@@ -4,21 +4,24 @@ Which sensors, limits, logs and habits to expect on each model, so a normal quir
 fault. Faults are in the playbooks, log formats in `log_formats.md`. Seen on one or a few robots per
 model, with the firmware named here: check yours in the header of `report.py`.
 
-The model name decides (`M5F-...`, `M100C-...`, `C56B-...`). `params.py <dump> show
-/hardware/basic.robot_type` alone does not: M5 and M5F both say `QINGLUAN`; M100 is `CARRIER`, a C56 is
-`WORKBIN_CLAMP` or `WORKBIN_VACUUM`.
+`robot_type_name` decides which model it is: `M5`, `M5F-...`, `M100C-...` or `C56B...` (`params.py
+<dump> show /hardware/basic.robot_type_name /hardware/basic.robot_type`). **Not `robot_type_code`:
+an M5 has the code `M5F-XBDQSCX-82` and is no M5F.** `robot_type` tells the two C56 variants apart
+(`WORKBIN_CLAMP`, `WORKBIN_VACUUM`), but M5 and M5F both say `QINGLUAN`; M100 is `CARRIER`.
 
 | | M5 | M5F | M100 | C56 clamp | C56 vacuum |
 |---|---|---|---|---|---|
 | carries | tray lift | one tote on a fork | a rack, lifted and turned | a bin, clamped by the arm | a bin, held by a suction cup |
-| axes (`params.py axis`) | `tray_lift` | `tray_lift` (12 A) | `tray_lift`, `tray_rotate` (44 A) | `arm_lift` (54 A), `arm_rotate`, `arm_stretch` (35 A), `arm_width` | the same without `arm_width`; push rods on CAN 0x250 |
+| axes (`params.py axis`) | `tray_lift` (12 A) | `tray_lift` (12 A) | `tray_lift`, `tray_rotate` (44 A) | `arm_lift` (54 A), `arm_rotate`, `arm_stretch` (35 A), `arm_width` | the same without `arm_width`; push rods on CAN 0x250 |
 | load sensor in nav_default | configured, never changes | `OnLoadSig` / `NoLoadSig` | configured, never changes | `LoadSig`, `LeftRearNoLoad`, `RightNearNoLoad` | `LoadSig`, `RightNearNoLoad` |
-| checks its load after a pick | | **no** | up camera | clamp beam | suction and load sensors |
-| lidars in `obstacle` | ID4 | ID4 | ID4, some ID10 | ID4 and ID10 | ID4 and ID10 |
-| pictures of the load | | none | `up_image_jpg` | | `qrlocation_net/2D_image` (`images.py`) |
+| checks its load | | **no** | before the lift (up camera) | clamp beam | suction and load sensors |
+| lidars in `obstacle` | ID4 | ID4 | ID4 | ID4 and ID10 | ID4 and ID10 |
+| pictures of the load | none | none | `up_image_jpg` | `qrlocation_net/2D_image` | `qrlocation_net/2D_image` |
 
-The lidar's name in `obstacle` (`R2000Detect`, `RNDetect`) does not follow the model; both have been
-seen on M100 and M5F.
+`images.py` lists the C56's side-camera photos, taken around takes and puts. The up-camera folders of
+the other models show no load: blank frames, on a C56 also old ones of bare floor. Every model logs
+the same lidar driver, `R2000Detect`; `RNDetect` in reports made with skill 1.4.0 or older is that
+name with its number replaced, not another lidar.
 
 ## M5F (`M5F-CBDQS0N-82`)
 
@@ -42,7 +45,7 @@ fork-and-mast tote robot, 690 x 460 mm.
   mcu_logger `DevIOUpdate ... id:221`, bytes 2-3, e.g. `2-16` = 52.8 V); nav_default `RANGE change
   name : LowPower` and MCU 0x2207 / 0x2102 / 0x2401 while booting; nav_hmi `getLatency error` with
   `RCSNetworkDelay` 9999 all day (it says nothing about the network); an empty `lidar_driver`.
-- A healthy wheel draws about 1 A at a standstill. The lift's current does not tell a loaded pick
+- A healthy wheel draws 0-1 A at a standstill. The lift's current does not tell a loaded pick
   from an empty one (peak 1.7-1.8 A in both).
 
 ## M100 (`M100C-HBDQR0N-54`, CE)
@@ -96,7 +99,6 @@ before the target, the gears hold the bin. Failed actions often raise only QSH00
   raw frames of five robots, so it is not used on this variant, not broken.
 - **The tray's sensors also react to the arm itself.** While it stretches, `LoadSig`, `bin_in_place` and
   `frist_DS_anti_collision_sensor_state` go to 1 with an empty slot in front of it: no proof of a bin.
-- The side camera photographs the slot during takes and puts: `images.py <dump> <start> <end>`.
 - `obstacle_driver_logs` is empty.
 
 ## M5

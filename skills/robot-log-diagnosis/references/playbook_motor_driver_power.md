@@ -86,8 +86,9 @@ Two causes so far:
 | **at a standstill, before the fault** | **15-22 A on that wheel, about 1 A on the other** | not compared yet |
 
 - **Look at the wheels while the robot stood still**: `axis.py <dump> <a minute before> +20 --axis
-  wheel`. A healthy wheel needs almost nothing to stand. report.py's deep-dive says so by itself. It
-  is the best sign, as it cannot come from a load, a turn or a collision.
+  wheel`. A healthy wheel needs almost nothing to stand (median 0-3 A on 38 dumps of all models).
+  report.py's deep-dive says so by itself. It is the best sign, as it cannot come from a load, a
+  turn or a collision.
 - Such a wheel can also trip MOC002225 (overcurrent) on a robot that has been standing idle for an
   hour, and makes it pull to that side when it starts off, up to beside a rack post. A photo of the
   robot against a post then looks like a collision: check the wheels first.
