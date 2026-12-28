@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Camera frames in a time window (down/up camera), with the pose and code from each file name.
+"""Camera frames in a time window: down / up camera with the pose and code from each file name, and
+on a C56 the side camera's photos of the slot.
 
     python -I images.py <dump> <start> <end | +seconds>
 
-Open the listed .webp files with the Read tool. status 2 = decoded, 0 = not decoded
-(non-zero camX/camY on an undecoded frame = a partial code candidate).
+Open a listed file with the Read tool (the folder is printed once, then the file names).
+Down / up: status 2 = decoded, 0 = not decoded (non-zero camX/camY on an undecoded frame = a partial
+code candidate). Side camera (qrlocation_net, the last 250 photos, 1 s resolution): "side" looks
+straight at the shelf label and the slot above it, "side_3d" at the arm and the bin from an angle.
+They show whether the slot holds a bin, and how it stands. A bin that is there has its own label above
+the shelf's; without one you see through to the racks behind.
 Times are robot-local log time, "HH:MM:SS[.fff]" (date = collection date) or "YYYY-MM-DD HH:MM:SS".
 """
 
@@ -69,6 +74,58 @@ def image_index(d):
     return out
 
 
+# C56 qrlocation_net/2D_image: <date-time>-<counter>_<shelf code>_<dx>_<dy>_<dz>_<angle>_<bin code>_<dx>_...
+# (the number after the seconds is a counter, not milliseconds); images_left_R_2D: <date-time>_1_depth_...
+RX_SIDE = re.compile(r"^(\d{4}(?:-\d\d){5})(?:-\d+)?_(.*)\.jpg$")
+
+
+def side_images(d):
+    """[{t, cam, folder, name, text}] of the C56 side camera's photos, oldest first."""
+    out = []
+    for sub, cam in (("2D_image", "side"), ("images_left_R_2D", "side_3d")):
+        folder = d.p("qrlocation_net", sub)
+        if not os.path.isdir(folder):
+            continue
+        for f in os.listdir(folder):
+            m = RX_SIDE.match(f)
+            if not m:
+                continue
+            g, text = m.group(2).split("_"), ""
+            if cam == "side" and len(g) >= 6:
+                text = "shelf code %s dx %.1f dy %.1f dz %.1f mm; %s" % (
+                    g[0] or "-",
+                    float(g[1]),
+                    float(g[2]),
+                    float(g[3]),
+                    "bin code " + g[5] if g[5] else "no bin code read",
+                )
+            out.append(
+                {
+                    "t": dt.datetime.strptime(m.group(1), "%Y-%m-%d-%H-%M-%S"),
+                    "cam": cam,
+                    "folder": folder,
+                    "name": f,
+                    "text": text,
+                }
+            )
+    out.sort(key=lambda r: (r["t"], r["name"]))
+    return out
+
+
+def side_lines(imgs):
+    """The photos as lines, each folder named once."""
+    out = []
+    for folder in dict.fromkeys(x["folder"] for x in imgs):
+        out.append("%s:" % folder)
+        out += [
+            "  %s %-7s %s  %s"
+            % (x["t"].strftime("%H:%M:%S"), x["cam"], x["name"], x["text"])
+            for x in imgs
+            if x["folder"] == folder
+        ]
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -80,6 +137,10 @@ def main():
     d = Dump(args.dump)
     a = d.parse_when(args.start)
     b = d.parse_end(a, args.end)
+    side = [x for x in side_images(d) if a - dt.timedelta(seconds=1) <= x["t"] <= b]
+    if side:
+        print("%d side-camera photos:" % len(side))
+        print("\n".join(side_lines(side)))
     imgs = [x for x in image_index(d) if a <= x["t"] <= b]
     print(
         "%d frames. status 2 = decoded (camX/camY = pose computed from code), 0 = not decoded (non-zero camX/camY = partial candidate)."
@@ -88,9 +149,13 @@ def main():
     print(
         "Orientation (down camera, verified on one robot): image bottom = robot forward, image right = robot left, ~1.5 px/mm, ~21x16 cm field of view."
     )
+    folder = None
     for x in imgs:
+        if os.path.dirname(x["path"]) != folder:
+            folder = os.path.dirname(x["path"])
+            print("%s:" % folder)
         print(
-            "%s %s st=%d id=%-6s robot(%.3f, %.3f, %.1f°) cam(%.3f, %.3f, %.1f°) %s"
+            "  %s %s st=%d id=%-6s robot(%.3f, %.3f, %.1f°) cam(%.3f, %.3f, %.1f°) %s"
             % (
                 fmt_t(x["t"]),
                 x["cam"],
@@ -102,7 +167,7 @@ def main():
                 x["camx"],
                 x["camy"],
                 x["camyaw"],
-                x["path"],
+                os.path.basename(x["path"]),
             )
         )
 

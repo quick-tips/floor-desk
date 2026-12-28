@@ -2,8 +2,9 @@
 
 **Status: partly verified.** From the fleet's VOS Error History: MOC002510 on two M100s (Nov 2026),
 MOC002515 once on an M5 (with MOC002224 and MOC002301 in the same record), NAV050083 once on an
-M100. One MOC002515 (M5F) has been followed through nav_default, planner_control and mcu_logger;
-the rest is unverified: confirm or correct it (Suggested skill updates).
+M100. MOC002515 has been followed through nav_default, planner_control and mcu_logger twice, with two
+different causes (M5F held by a rack, M100 planner bug); the rest is unverified: confirm or correct it
+(Suggested skill updates).
 
 MCU numbers (`params.py <dump> code 'MOC0025*'` prints this robot's texts):
 
@@ -30,11 +31,29 @@ Two groups:
   command counter, or a position or angle far from where the robot is. Candidates: the planner
   skipped or re-sent a batch around a pause and resume (`PauseAsync` branches in
   `playbook_silent_stall.md`), a localization jump between planning and execution, the robot pushed
-  or jogged between commands.
-  **But 0x2515 also comes from a good command the robot could not follow:** the MCU compares its
-  own position with the current target point (mcu_logger `ttGetInputParam ... Current x:..,y:..
-  Target x:.., y:..`, then `TrajTrackSetError`) and stops at 0.50 m (M5F). If planner_control's
-  MoveL start, target and lookahead are sane, treat it as "could not follow".
+  or jogged between commands. **But 0x2515 also comes from a good command the robot could not
+  follow:** the MCU compares its own position with the current target point (mcu_logger
+  `ttGetInputParam ... Current x:..,y:.. Target x:.., y:..`, then `TrajTrackSetError`) and stops at
+  0.50 m (M5F). If planner_control's MoveL start, target and lookahead are sane, treat it as "could
+  not follow". report.py prints the distance and both points: a target near the path = held or
+  pushed off, one far away = a bad command.
+
+## The planner's steering target is NaN (verified, M100, nav_process `356_00_429_01`)
+
+A planner bug that makes a healthy robot veer after it goes online, until nav_process is restarted.
+
+- **Start:** obstacle pauses (`PauseAsync`) in the last centimetres of a move; planner_control logs
+  `[trajectory.cpp] NAN happend` and MOC002515 follows within a second.
+- **After that every straight move is wrong.** The NaN stays in the planner's memory (`offset_data:
+  ... lx:nan,ly:nan`), and the MCU gets the point to steer at as (0, 0), the map's origin
+  (mcu_logger `ttGetLinearMoveTarget ... la_x:0,la_y:0`: all 3,862 lines before the restart, none of
+  5,583 after it). The robot pulls to one side, towards racks: obstacle stops, MOC002520, or
+  MOC002515 again at 0.50 m.
+- **ResetError, CancelAction and offline / online do not help**, and each time the robot is put
+  online it veers again. Restart nav_process or the robot, then tell the vendor.
+- report.py says it in the fault inventory and in the deep-dives. By hand: `window.py <dump> <start>
+  <end> --module planner_control --grep 'NAN happend|lx:nan'`. They are [info] lines: no error tally
+  shows them.
 
 ## Steps
 
@@ -78,6 +97,9 @@ RCS. Vendor: check the path exists in the map; offline -> clear the error -> onl
   showed the fork empty and the tote hanging on a displaced rack arm; a VOS "fault recovered" later
   did not mean the robot had been freed.
 
+- **M100 MOC002515 three times in an hour, NaN in the planner** (dump). One NaN after two pauses at
+  the end of a move; for 65 min every attempt to put the robot online ended in veering, obstacle
+  stops or MOC002515, through several resets. A restart ended it.
 - **M100 MOC002510** (logs only from nav_client and pm2_agent; nav_process had rotated): recorded
   4 s into a `DownVisionGuide` before `TrayPutDown`; 0.8 s earlier nav_client logged `robot state
   error or emc return false`, QSH000008 and `check failed before put`. Cleared after ~80 s. The

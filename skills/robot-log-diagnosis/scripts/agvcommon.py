@@ -33,6 +33,8 @@ FUTURE = (
     {}
 )  # path -> date in its name, for log files dated after the collection (Dump.is_future)
 RX_NAME_DATE = re.compile(r"(20\d\d)-(\d\d)-(\d\d)")
+# pm2_agent logs in time order ("latest" sorts before "previous"); Dump.files drops the repeats
+PM2_LOGS = ("nav_client/pm2_agent_previous/*.log", "nav_client/pm2_agent*/*.log")
 
 # --------------------------------------------------------------------------- dump
 
@@ -423,7 +425,7 @@ def fmt_dt(t):
 
 def detect_offset(d):
     # 1) pm2 lines carry an explicit offset ("2026-11-22 06:00:01.498 -06:00:")
-    for f in d.files("nav_client/pm2_agent*/*.log"):
+    for f in d.files(*PM2_LOGS):
         for line in head_lines(f, 20):
             m = re.match(
                 r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)? ([+-])(\d\d):(\d\d):", line
@@ -614,7 +616,7 @@ KNOWN_NOISE = [
     # M100 FlashHoldMC 356_00_110_00: repeated ~100 Hz for as long as any e-stop is active (obstacle EMC
     # MOC002520, bumper MOC002521, e-stop button) on three robots; a consequence, not a separate fault
     (
-        r"traj-track error happend, errType:(?:0|N)\b",
+        r"track error happend, errType:(?:0|N)\b",  # serial garbage can eat the "traj-"
         "MCU repeats this while an e-stop / bumper / obstacle EMC is active (M100)",
     ),
     (
@@ -643,6 +645,34 @@ KNOWN_NOISE = [
         r"parse_io_config (?:\d+|N)\] IO \S+ don't have key 'filter_cnt'",
         "MCU IO config without the optional filter_cnt at boot (cosmetic)",
     ),
+    # every model, on healthy robots too (38 dumps, 2026-11/12)
+    (
+        r"SensorThread_(?:diagnostic|filter)\.cpp:(?:\d+|N)\] \[DIAG\]",
+        "obstacle runs its filters again when a scan has no hit; its nearest=(0,0,0) is always zero",
+    ),
+    (
+        r"helper \| actionId not in cache",
+        "nav_client reply-cache miss, twice per RCS action (cosmetic)",
+    ),
+    (
+        r"\[IsObstacleExist\] cur oa_status is EMC_STOP or ms is error",
+        "oa_detect_result repeats this for as long as an e-stop or MCU error is active",
+    ),
+    (
+        r"checkDirectoryExists error:ENOENT|getLowerInfo error: Error: ENOENT",
+        "pm2 agent looks for folders and files this model does not have",
+    ),
+    (
+        r"^\s*(?:dsp_\w+|\w+_frames|\w+_mm|\w+_error_deg|wrong_decoded_ids|image_samples|map_revision|pass_id):"
+        r"|message_type: 'ipu_quality",
+        "pm2 agent camera statistics (M5F; 'failed' and 'error' are only field names)",
+    ),
+    (r"audio name \w+ not found", "nav_default sound file missing (cosmetic)"),
+    (
+        r"workbin_nav_set_blackboard\.h:(?:\d+|N)\] param: \w+ has an? empty or invalid value",
+        "nav_default optional action parameter left empty (C56)",
+    ),
+    (r"getLatency error", "nav_hmi cannot measure the RCS delay (M5F, all the time)"),
 ]
 
 
@@ -653,14 +683,30 @@ def noise_tag(s):
     return ""
 
 
+# What tells two messages apart although the rest is equal: fault codes, MCU error numbers, signal
+# names (CE_BTN_4 is RESET, CE_BTN_5 is START) and the direction of a 0/1 change.
+RX_KEEP = re.compile(
+    r"\b(?:MOC|NAV|QSH|CAM|UWB|OBS|REM|EM)[0-9A-F]{6}\b|(?<=err:)0x[0-9a-fA-F]{4}\b"
+    r"|(?<=name : )\w+|(?<=VALUE_UPDATED: )\w+|\b[01] -> [01]\b|\bold:[01] new:[01]\b"
+)
+_HIDE = {ord(c): 0xE000 + i for i, c in enumerate("0123456789xX")}
+_SHOW = {v: k for k, v in _HIDE.items()}
+
+
+def keep_tokens(s):
+    """Shield RX_KEEP's matches from the number and id replacement in norm_msg (which shows them again)."""
+    return RX_KEEP.sub(lambda m: m.group(0).translate(_HIDE), s)
+
+
 def norm_msg(s):
+    s = keep_tokens(s)
     s = re.sub(r"^\[\d{4}-\d\d-\d\d [^\]]*\]\s*", "", s)
     s = re.sub(r"^[IWEDF]\d{4,8} \d\d:\d\d:\d\d(\.\d+)?\s*(\d+\s+)?", "", s)
     s = re.sub(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)? [+-]\d\d:\d\d:\s*", "", s)
     s = re.sub(r"0x[0-9a-fA-F]+", "H", s)
     s = re.sub(r"[-+]?\d+(\.\d+)?(e[-+]?\d+)?", "N", s)
     s = re.sub(r"'[A-Za-z0-9_-]{15,}'", "'ID'", s)
-    return s.strip()[:200]
+    return s.translate(_SHOW).strip()[:200]
 
 
 def runs(items, key=lambda x: x[1]):

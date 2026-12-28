@@ -26,6 +26,28 @@ may show nothing: a robot that stopped ten times in a day can show 0 faults ther
    less than 0.5 s), and START clears NAV060097 although the stop is still there: trust
    `SafeStopSS1InAct`, not the error list.
 
+   report.py's deep-dive of a NAV060097 prints this sequence, up to a minute after the PLC let go.
+   When nav_default has no edge, `signals.py --source can --name 'remote|safeStop|CE_BTN'` reads the
+   raw safety frames.
+
+## Offline by itself, no fault in VOS (verified, one M5F)
+
+A RESET with no START after it takes the robot offline (`[BTN_4_Active] ... add action Offline`) and
+leaves it there, with the warning NAV060097 cleared and nothing in VOS. *State at the end of the
+logs* lists such times offline with their cause. Seen after a zone stop: several robots went offline
+at the same moment and stood for 18 min until someone put them back online from VOS.
+
+- **Several robots at once = the site's PLC sent the RESET** (inferred): VOS Event Trace of all
+  robots, hardware events `RESET position N` / `START position N`. Those times are each robot's own
+  clock, tens of seconds apart. Ask the site why START did not follow.
+- `Determined as standalone CE` in the VOS Event Trace is logged at every boot and is not a fault:
+  robots linked to the safety PLC add `Determined as system CE` about 10 s later, many never do.
+- **Flags left behind.** Brought back from VOS (ResetError + online) instead of with START, the
+  robot keeps `RESET_FLAG` and `REMOTE_EMC_STOP_ACTIVE` set. report.py lists the flags still set at
+  the end. With `RESET_FLAG` the next RESET is refused; with `REMOTE_EMC_STOP_ACTIVE` motion faults
+  stay out of every report (a later obstacle stop reached the RCS only as QSH000007). The second one
+  often stays on after normal recoveries too, so it is no sign that the PLC still holds the robot.
+
 ## Stuck after a remote stop: ResetError rejected, QSH000001, QSH000005
 
 A RESET pressed while the PLC still held the stop can leave the robot's own state stale
@@ -53,7 +75,10 @@ The Lua scripts in params-v9.json for these buttons may not be what runs on this
 - **M5F, ten NAV060097 in one day** at many positions, VOS Error History empty. After one, the
   operator pressed RESET and START while the PLC still held the stop; `SafeStopSS1InAct` came 1 min
   50 s later. Cause: the site's zone stops, not the robot.
-- **M5F stuck 4 h after two remote stops.** RESET while latched, no START; a body e-stop press
-  less than a minute later (held 9 s) put the planner in -2; the next remote stop set PAUSE_FLAG for good. ResetError rejected
-  36 times, QSH000001 / QSH000005 over and over, MOC002520 filtered out of every report for 3.8 h.
-  Only a power cycle cleared it.
+- **M5F stuck 4 h after two remote stops.** RESET while latched, no START; a body e-stop press less
+  than a minute later (held 9 s) put the planner in -2; the next remote stop set PAUSE_FLAG for
+  good. ResetError rejected 36 times, QSH000001 / QSH000005 over and over, MOC002520 filtered out of
+  every report for 3.8 h. Only a power cycle cleared it. A later firmware (`356m5_00_19_01`) clears
+  `RESET_FLAG` at the next remote stop, so this lock should not last there.
+- **M5F (`356m5_00_19_01`), offline by itself for 18 min.** Two zone stops 15 min apart: after the
+  first the RESET was followed by START and the robot went on, after the second there was no START.

@@ -8,7 +8,7 @@ output contains the expected facts (regexes), that the script exits 0 and prints
 The dumps are looked up by folder name in --library (default: the FloorDesk library,
 %APPDATA%/robot-log-analyzer/library); missing dumps are skipped, not failed. Exit code 1 when a
 check fails. Run it after changing a script, and add a check for each new finding a script
-should keep producing. About 1-2 min.
+should keep producing. About 2 min.
 """
 
 import os
@@ -78,6 +78,45 @@ DUMPS = {
     "c56v_34": [
         "10.158.72.134_261210192134"
     ],  # NAV070021 again; robot unregistered itself after its registration check (C56 vacuum)
+    "c56v_35": [
+        "10.158.72.135_261211105821"
+    ],  # NAV070107 seven times on one order, two slow arm homings (C56 vacuum)
+    "c56v_102": [
+        "10.158.72.132_261228151051"
+    ],  # NAV070102: the slot was empty, the side camera shows it (C56 vacuum)
+    "c56v_107": [
+        "10.158.72.133_261218102641"
+    ],  # NAV070107: load sensor lost the bin on the way; no filtered CAN changes in nav_qcan (C56 vacuum)
+    "c56v_late": [
+        "10.158.72.135_261211053550"
+    ],  # downloaded days later: the logs asked for were gone, the firmware updated (C56 vacuum)
+    "m5f_drag": [
+        "10.158.72.124_261216090511"
+    ],  # MOC002202: a wheel that drags; serial garbage in the MCU error lines (M5F)
+    "m5f_hidden": [
+        "10.158.72.105_261218182422"
+    ],  # QSH000007 only: MOC002520 filtered by a stale remote-stop flag (M5F)
+    "m5f_masked": [
+        "10.158.72.128_261218172154"
+    ],  # MOC002224: drives without power, MOC002102 masked since the boot (M5F)
+    "m5f_power": [
+        "10.158.72.123_261215191256"
+    ],  # power lost while driving, no code (M5F)
+    "m5f_loop": [
+        "10.158.72.114_261228121500"
+    ],  # two robots evading each other for a quarter of an hour, no code (M5F)
+    "m5f_charge": [
+        "10.158.72.106_261216224916"
+    ],  # NAV030041 + NAV030007: moved back 22 mm from one charger (M5F)
+    "m5f_reset": [
+        "10.158.72.101_261216095036"
+    ],  # offline by itself: PLC RESET with no START after a remote stop (M5F)
+    "m100_nan": [
+        "10.0.2.114_261201145300"
+    ],  # MOC002515: NaN in the planner until the restart (M100)
+    "m100_shoved": [
+        "10.0.2.137_261201225700"
+    ],  # bumper pressed by something that pushed the standing robot; waits with a masked code (M100)
 }
 
 # (case, script, args, [regexes that must all appear in stdout; "stderr:<regex>" checks stderr; "!<regex>"
@@ -371,7 +410,8 @@ CHECKS = [
         ["--path", "^1546_1547$"],
         [
             r"11-29 13:42:02\.916\s+1546_1547\s+PA\s+4\.7 s\s+100%",
-            r"06:04:33\.536\s+1546_1547 .*NAV060064; MOC002521; stopped 0\.53 m short",
+            # where it stopped, not the 5 cm it was pushed afterwards
+            r"06:04:33\.536\s+1546_1547 .*NAV060064; MOC002521; stopped 0\.59 m short",
         ],
     ),
     (
@@ -523,13 +563,39 @@ CHECKS = [
             r"MOC002515 still active.*the list also went empty once .*not a reset",
             r"!ResetError cleared it",
             r"Wheel current imbalance while driving straight .*: right wheel",
+            r"TrayLiftUp at 18:22:40\.501, reported ok with \*\*no load on board",
+            r"The MCU was 0\.51 m from its target point at 18:22:51\.614",
+        ],
+    ),
+    (
+        # 1 of 13 picks brought nothing along although the robot reported it ok
+        "m5f_515",
+        "actions.py",
+        ["--no-axes"],
+        [
+            r"load sensor on at the end in 12/13",
+            r"18:22:40\.501 .*TrayLiftUp .*<-- no load on board after this pick",
         ],
     ),
     (
         "m5f_plc",
         "report.py",
         ["--no-errors", "--at", "11:53:20"],
-        [r"### NAV060097 .* at 2026-12-09 11:50:25 \(warn"],
+        [
+            r"### NAV060097 .* at 2026-12-09 11:50:25 \(warn",
+            r"signal SafeStopSS1InAct\s+InActive",
+            r"\*\*REMOTE_EMC_STOP_ACTIVE\*\* since",
+        ],
+    ),
+    (
+        # the PLC let go for half a second at the RESET: only the raw safety frames show it
+        "m5f_plc",
+        "signals.py",
+        ["11:53:10", "11:55:20", "--source", "can", "--name", "remoteEMC"],
+        [
+            r"11:53:18\.007 can\s+remoteEMCStop\s+0 -> 1",
+            r"11:55:08\.483 can\s+remoteEMCStop\s+1 -> 0",
+        ],
     ),
     (
         "m5f_stuck",
@@ -558,9 +624,17 @@ CHECKS = [
             r"### NAV070021 .* at 2026-12-09 18:11:39",
             r"Same moment: QSH000008",
             r"WorkbinArmTake .* FAILED .* last failing step: `18:11:29\.337 CheckCanSignal FAILURE x201",
-            r"\.\.\. same pose x\d+ until",
+            r"Floor camera and position fixes left out for this kind of fault",
+            r"suckPressureSwitchDigitalState\s+1 -> 0",
+            r"- arm_stretch .* peak 7\.\d A at 18:11:26",
             r"\.\.\. standing still, no change",
         ],
+    ),
+    (
+        "c56v",
+        "report.py",
+        ["--no-errors", "--full"],
+        [r"\.\.\. same pose x\d+ until", r"decoded id"],
     ),
     (
         "c56v",
@@ -594,6 +668,188 @@ CHECKS = [
             r"19:15:38\s+debug\s+RCS online -> False \(unregister_offline: requested by QS/VOS\)",
             r"19:18:28\s+debug\s+RCS online -> False \(unregister_offline with no QS/VOS request .*workbin_registration_check",
         ],
+    ),
+    (
+        "c56v_102",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"last failing step: `15:10:40\.432 CheckCanSignal FAILURE x75",
+            r"15:10:35 side\s+2026-12-28-15-10-35-246_1001101001.*no bin code read",
+            r"- arm_stretch -0\.004 -> 0\.928",
+        ],
+    ),
+    (
+        # 0 -> 1 and 1 -> 0 are two messages
+        "c56v_102",
+        "window.py",
+        ["15:09:11", "15:09:24", "--module", "nav_qcan", "--grep", "VALUE_UPDATED"],
+        [
+            r"suckPressureSwitchDigitalState \| 0 -> 1",
+            r"15:09:22\.220 .*suckPressureSwitchDigitalState \| 1 -> 0",
+        ],
+    ),
+    (
+        "c56v_107",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"WorkbinArmPut: load sensor OFF at the start, 5 changes in the 10 s since the pick",
+            r"Side-camera photos of the slots",
+        ],
+    ),
+    (
+        "c56v_107",
+        "signals.py",
+        ["10:26:05", "10:26:42", "--name", "suck|LoadState"],
+        [
+            r"source can = its raw CAN frames",
+            r"10:26:15\.603 can\s+suckContactSwitch1\s+0 -> 1",
+            r"0x251 \d+ frames, largest gap 2\d ms",
+        ],
+    ),
+    (
+        "c56v_107",
+        "params.py",
+        ["script", "onLoadSig", "onRightNearNoLoad", "--list"],
+        [r"^onLoadSig ", r"^onRightNearNoLoad "],
+    ),
+    (
+        "c56v_late",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"do not reach back to the time they were asked for\*\*: nav_default begins 2026-12-11 19:55:34, 14 h 19 min after",
+            r"was updated after these logs\*\*: the MCU logged FlashHoldMC 356_00_89_00",
+        ],
+    ),
+    (
+        "m5f_drag",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"hls_left_wheel was too slow at 09:05:10\.726: set 880 rpm, actual 707",
+            r"Standing still before the fault, the left wheel drew 1\d\.\d A and the other 0\.\d A",
+            r"MCU PushError 0x2102",
+            r"pm2 report_fault MOC002225 start=07:26:15\.659 .* reports",
+            r"!Obstacle avoidance active",
+            r"!isChassisStopInStrictWay",
+        ],
+    ),
+    (
+        "m5f_hidden",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"The fault behind it is \*\*MOC002520\*\*",
+            r"start emc stop at 18:22:32\.882",
+            r"report_error_code:QSH000007",
+            r"Lidar scans .*20261218_182233_083\.zip",
+        ],
+    ),
+    (
+        # an arm homing takes over a minute while the robot stands: no stall
+        "c56v_35",
+        "stall.py",
+        [],
+        [r"No silent stalls"],
+    ),
+    (
+        # an operator jogged it on along the segment afterwards
+        "m5f_hidden",
+        "actions.py",
+        ["--path", "1797_1795"],
+        [r"18:22:32\.771 .* 62% .*stopped 0\.30 m short", r"only 27 mm to go"],
+    ),
+    (
+        "m5f_hidden",
+        "signals.py",
+        ["2026-12-15 09:03:10", "2026-12-18 18:24:50", "--source", "qcan"],
+        [r"^12-15 09:21:25\.769 qcan\s+chargeState\s+0 -> 1"],
+    ),
+    (
+        "m5f_masked",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"\*\*MOC002102\*\* 2026-12-18 10:21:45 \.\. 10:26:31",
+            r"Drives without motor power \(error 2200\): hls_left_wheel, hls_right_wheel",
+            r"!Obstacle avoidance active",
+        ],
+    ),
+    (
+        "m5f_power",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"the robot still ran at 18:34:16\.000, empty oa_detect_result.*with the whole computer",
+            r"VOS server clock: 16 s ahead of",
+        ],
+    ),
+    (
+        "m5f_loop",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"Traffic loop, no robot fault\*\*: from 2026-12-28 12:00:08 .* 54 jobs in a row"
+        ],
+    ),
+    (
+        "m5f_charge",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"charger 2004, moved back 22 mm after docking \(limit 20 mm\), 2 tries; .*chargeState never came on"
+        ],
+    ),
+    (
+        "m5f_charge",
+        "actions.py",
+        ["--no-axes"],
+        [r"charger 2004 19-22 mm x4, .*charger 2007 14-15 mm x3"],
+    ),
+    (
+        "m5f_reset",
+        "report.py",
+        ["--no-errors"],
+        [
+            r"\*\*RESET_FLAG\*\* since 09:28:22\.982",
+            r"Went offline by itself at 2026-12-16 09:28:26, for 18 min 01 s, .*BTN_4_Active",
+        ],
+    ),
+    (
+        # RESET and START are two messages
+        "m5f_reset",
+        "window.py",
+        ["09:13:35", "+20", "--module", "nav_default", "--grep", "name : CE_BTN"],
+        [
+            r"09:13:41\.983 .*CE_BTN_4_ACT Active$",
+            r"09:13:45\.502 .*CE_BTN_5_ACT Active$",
+        ],
+    ),
+    (
+        "m100_nan",
+        "report.py",
+        ["--no-errors", "--at", "15:04:15"],
+        [
+            r"steering target was corrupt \(NaN\)\*\* from 2026-12-01 13:59:54 to at least 2026-12-01 15:04:13",
+            r"steering target has been corrupt \(NaN\) since 2026-12-01 13:59:54",
+        ],
+    ),
+    (
+        "m100_shoved",
+        "report.py",
+        ["--no-errors", "--at", "2026-12-01 22:34:14"],
+        [
+            r"let go 0\.9 s later, and the robot was moved meanwhile \(42 mm, 8\.8°\)",
+            r"!\| STALL \|",
+        ],
+    ),
+    (
+        "m100_shoved",
+        "stall.py",
+        [],
+        [r"Not silent, .*SetControlModel .* 64 s, MOC002102"],
     ),
 ]
 

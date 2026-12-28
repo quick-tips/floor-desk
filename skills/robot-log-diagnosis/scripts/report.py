@@ -5,15 +5,18 @@ still active, signals, IO bits, power cycles, online), an automated deep-dive pe
 episode (and warn-level ones lasting a minute or more), QR/camera health, map integrity and
 per-module error patterns.
 
-    python -I report.py <dump> [--out report.md] [--no-errors] [--max-episodes 6] [--at HH:MM:SS]
+    python -I report.py <dump> [--out report.md] [--no-errors] [--max-episodes 6] [--at HH:MM:SS] [--full]
 
 <dump> may be the outer folder (<ip>_<yymmddhhmmss>, holds params-v9.json) or the inner one
 (holds nav_client/, nav_process/ ...). Takes ~20-60 s; --no-errors skips the slowest part.
 Deep-dives cover the latest err-level episodes (nearest the collection), warn-level ones of 60 s or
 more, and every code still active at the end (from nav_default's own list when the robot was offline);
 codes that start within 2 s of each other share one. Each starts with the nav action running at the
-fault and, when it failed, its last failing behaviour-tree step. --at picks the episodes around given
-times instead, of any level.
+fault and, when it failed, its last failing behaviour-tree step, then shows what fits the kind of fault:
+sensors and axes for an arm or load fault, the drives and wheel currents for a motor fault, the
+docking for a charging fault, the PLC and button signals for a remote stop, floor camera and position
+fixes for the rest (--full prints those for every fault). --at picks the episodes around given times
+instead, of any level.
 """
 
 import os
@@ -27,6 +30,7 @@ sys.path.insert(
 import argparse
 import collections
 import datetime as dt
+import glob
 import math
 import re
 import statistics
@@ -35,12 +39,15 @@ from agvcommon import (
     DAMAGED,
     FUTURE,
     DEFAULT_YEAR,
+    PM2_LOGS,
     Dump,
     code_info,
     first_last_ts,
     fmt_dt,
     fmt_t,
+    head_lines,
     iter_window,
+    name_ts,
     noise_tag,
     norm_msg,
     open_text,
@@ -48,14 +55,20 @@ from agvcommon import (
     runs,
     tail_lines,
 )
-from actions import RESULT, RX_UPD
-from axis import chip_samples
+from actions import RESULT, RX_UPD, charge_line, charge_note, read_actions
+from axis import chip_samples, errtext
 from bt import CONTROL, executions, run_line, runs_of
 from bt import transitions as bt_transitions
 from errors import section_errors
-from images import image_index
+from images import image_index, side_images, side_lines
 from mcu import mcu_window
-from online import hour_files, online_transitions
+from online import (
+    hour_files,
+    online_transitions,
+    parse_utils,
+    robot_side_cause,
+    vos_clock_line,
+)
 from params import load_params
 from qr import (
     camera_window,
@@ -66,8 +79,12 @@ from qr import (
     suggest_code,
     vision_history,
 )
+from signals import can_rows, change_lines, changes_of
+from signals import collect as collect_signals
 from stall import find_stalls, print_stalls
 from timeline import fusion_window, nav_info_rows, print_nav_rows
+
+EVER = (dt.datetime(2000, 1, 1), dt.datetime(2100, 1, 1))
 
 # --------------------------------------------------------------------------- fault sources
 
@@ -136,6 +153,17 @@ RX_ADD_ERR = re.compile(r"add error:([A-Z]+\d+) to cache")
 RX_ERRSET = re.compile(r"errors code changed new errors:\[(.*?)\]")
 RX_SIG_EDGE = re.compile(r"\] name : (\S+) (Active|InActive)\b")
 RX_FILTERED = re.compile(r"\[ReportErrorMsg\] filter (.*?), code=(\w+)")
+RX_MASKED = re.compile(r"\[ReportErrorMsg\] ignore all errors ,(\w+)")
+# what a set flag means for whoever looks at the robot next
+FLAGS = {
+    "RESET_FLAG": "a RESET with no START after it; the next RESET is refused",
+    "PAUSE_FLAG": "paused; ResetError is refused",
+    "REMOTE_EMC_STOP_ACTIVE": "the robot takes the remote stop as still on, and keeps motion faults out of its reports",
+}
+RX_FLAG = re.compile(
+    r"(?:key:(%s) (?:changed from \w+ to|set to)|\[ReportErrorMsg\] (REMOTE_EMC_STOP_ACTIVE)=) ?(true|false)"
+    % "|".join(FLAGS)
+)
 _ND = {}
 
 
@@ -150,6 +178,9 @@ def scan_nav_default(d):
     resets:  [t]    'begin process action:ResetError'
     filtered: {code: [count, first, last, why]}  '[ReportErrorMsg] filter ..., code=X': codes nav kept out
              of its reports (never in the heartbeat or VOS), e.g. in remote e-stop mode
+    hidden:  [[code, first, last, count, why]]  the same, and codes masked by 'ignore all errors', as
+             episodes (gaps up to 10 s)
+    flags:   {name: (true / false, since)}  the FLAGS above, as last set; a restart clears them
     last:    time of the last line"""
     if d.inner in _ND:
         return _ND[d.inner]
@@ -162,8 +193,11 @@ def scan_nav_default(d):
         "resets": [],
         "start_gaps": [],
         "filtered": {},
+        "hidden": [],
+        "flags": {},
         "last": None,
     }
+    open_hidden = {}
     prev_t = None
     for t, line in iter_window(
         d.nav("nav_default"), dt.datetime(2000, 1, 1), dt.datetime(2100, 1, 1)
@@ -186,22 +220,48 @@ def scan_nav_default(d):
             r["power_off"].append(t)
         elif "init spdlog logger success" in line:
             r["starts"].append(t)
+            r["flags"] = {}
             if before is not None and (t - before).total_seconds() >= 2:
                 r["start_gaps"].append((t, before))
         elif "begin process action:ResetError" in line:
             r["resets"].append(t)
-        elif "[ReportErrorMsg] filter" in line:
-            m = RX_FILTERED.search(line)
+        elif "[ReportErrorMsg] " in line or "_FLAG " in line or "REMOTE_EMC" in line:
+            m = RX_FLAG.search(line)
             if m:
-                f = r["filtered"].setdefault(m.group(2), [0, t, t, m.group(1)])
+                name, on = m.group(1) or m.group(2), m.group(3) == "true"
+                if r["flags"].get(name, (None,))[0] != on:
+                    r["flags"][name] = (on, t)
+                continue
+            m, masked = RX_FILTERED.search(line), RX_MASKED.search(line)
+            if not m and not masked:
+                continue
+            code, why = (m.group(2), m.group(1)) if m else (masked.group(1), "masked")
+            if m:
+                f = r["filtered"].setdefault(code, [0, t, t, why])
                 f[0] += 1
                 f[2] = t
+            h = open_hidden.get(code)
+            if h is None or (t - h[2]).total_seconds() > 10:
+                h = open_hidden[code] = [code, t, t, 0, why]
+                r["hidden"].append(h)
+            h[2] = t
+            h[3] += 1
     _ND[d.inner] = r
     return r
 
 
+def hidden_code(d, t0):
+    """[code, first, last, count, why] of a fault that nav_default kept out of its reports at t0, when only
+    nav_client's own QSH code got through; an MCU code before a nav one. None if there is none.
+    """
+    s = dt.timedelta(seconds=2)
+    hits = [h for h in scan_nav_default(d)["hidden"] if h[1] - s <= t0 <= h[2] + s]
+    return max(hits, key=lambda h: h[0].startswith("MOC"), default=None)
+
+
 def other_faults(d):
-    """MCU PushError, nav_default 'add error', pm2 report_fault records."""
+    """MCU PushError, nav_default 'add error', pm2 report_fault records (one line per fault, which pm2
+    reports again every minute)."""
     res = []
     for f in d.files("mcu_logger/default.log"):
         last = None
@@ -211,7 +271,8 @@ def other_faults(d):
                 if t:
                     last = t
                 if "PushError" in line:
-                    m = re.search(r"new err:0x([0-9a-fA-F]+)", line)
+                    # the first one is the new error; serial garbage can eat the word before it
+                    m = re.search(r"err:0x([0-9a-fA-F]{4})\b", line)
                     if m:
                         h = m.group(1).upper()
                         res.append(
@@ -219,34 +280,32 @@ def other_faults(d):
                         )
     for t, code in scan_nav_default(d)["added"]:
         res.append((t, "nav_default add error " + code))
-    for f in d.files("nav_client/pm2_agent*/*.log"):
+    pm2 = {}  # (codes, start) -> [first time, start, reports, last duration, position]
+    for f in d.files(*PM2_LOGS):
         with open_text(f) as fh:
             for line in fh:
                 if "report_fault" not in line or '"report_fault_details"' not in line:
                     continue
-                t = parse_ts(line)
-                codes = sorted(set(re.findall(r'"code":"([A-Z]+\d+)"', line)))
+                codes = ",".join(sorted(set(re.findall(r'"code":"([A-Z]+\d+)"', line))))
+                if not codes:
+                    continue
                 m1 = re.search(r'"start_time":(\d+)', line)
                 m2 = re.search(r'"duration":([\d.]+)', line)
                 mx = re.search(r'"agv_x":(-?\d+),"agv_y":(-?\d+)', line)
                 st = fmt_t(d.unix_to_local(int(m1.group(1)))) if m1 else "?"
-                res.append(
-                    (
-                        t,
-                        "pm2 report_fault %s start=%s dur=%ss at=(%s)"
-                        % (
-                            ",".join(codes),
-                            st,
-                            m2.group(1) if m2 else "?",
-                            (
-                                "%.3f,%.3f"
-                                % (int(mx.group(1)) / 1000, int(mx.group(2)) / 1000)
-                                if mx
-                                else "?"
-                            ),
-                        ),
-                    )
-                )
+                x = pm2.setdefault((codes, st), [parse_ts(line), st, 0, "?", "?"])
+                x[2] += 1
+                x[3] = m2.group(1) if m2 else x[3]
+                if mx:
+                    x[4] = "%.3f,%.3f" % tuple(int(v) / 1000 for v in mx.groups())
+    for (codes, _), (t, st, n, dur, at) in pm2.items():
+        res.append(
+            (
+                t,
+                "pm2 report_fault %s start=%s dur=%ss at=(%s)%s"
+                % (codes, st, dur, at, ", %d reports" % n if n > 1 else ""),
+            )
+        )
     res.sort(key=lambda r: r[0] or dt.datetime.min)
     return res
 
@@ -329,7 +388,29 @@ def section_header(d, w):
         ]
         if keep:
             w("- Versions: " + "; ".join("%s=%s" % (r[0], r[1]) for r in keep))
+        chip = chip_version(d)
+        now = next((r[1] for r in keep if r[0] == "FlashHoldMC"), None)
+        if chip and now and chip.split(".")[0] != now.split(".")[0]:
+            w(
+                "- **The robot was updated after these logs**: the MCU logged FlashHoldMC %s; the versions above are "
+                "those at the collection." % chip
+            )
+    clock = vos_clock_line(d)
+    if clock:
+        w("- %s." % clock)
     w("")
+
+
+def chip_version(d):
+    """The FlashHoldMC version the MCU itself reported at the start of the logs."""
+    for f in d.nav("motion_control_chip")[:3]:
+        for line in head_lines(f, 100):
+            m = re.search(
+                r'"version":"FlashHoldMC[^"]*?\.(\d+(?:_\d+){3}[\d.]*)"', line
+            )
+            if m:
+                return m.group(1)
+    return None
 
 
 COVERAGE = [
@@ -346,7 +427,7 @@ COVERAGE = [
     ("nav_client/agv_location", ["nav_client/agv_location/*.log"], "pose only (0.1 s)"),
     (
         "nav_client/pm2_agent",
-        ["nav_client/pm2_agent*/*.log"],
+        PM2_LOGS,
         "ops agent: report_fault records, remote control",
     ),
     (
@@ -385,6 +466,14 @@ COVERAGE = [
         "CAN panel I/O",
     ),
     (
+        "nav_process/motion_control_chip",
+        [
+            "nav_process/motion_control_chip_gz/*.gz",
+            "nav_process/motion_control_chip.log",
+        ],
+        "axes and wheels at 20 Hz: position, rpm, current, errors, IO bits",
+    ),
+    (
         "fusion_server",
         [
             "fusion_server/fusion_server_gz/*.gz",
@@ -414,12 +503,14 @@ def section_coverage(d, w):
     w("")
     w("| log | first | last | files | MB | content |")
     w("|---|---|---|---|---|---|")
+    begins = {}
     for name, globs, what in COVERAGE:
         fs = d.files(*globs)
         if not fs:
             w("| %s | - | - | 0 | 0 | **missing/empty** (%s) |" % (name, what))
             continue
         a, b = first_last_ts(fs)
+        begins[name] = a
         mb = sum(os.path.getsize(f) for f in fs) / 1e6
         w(
             "| %s | %s | %s | %d | %.1f | %s |"
@@ -450,6 +541,33 @@ def section_coverage(d, w):
                         )
             if total == 0:
                 empty.append(sub)
+    first = begins.get("nav_process/nav_default")
+    if first and d.requested and d.requested < first - requested_slack(d):
+        w("")
+        w(
+            "**These logs do not reach back to the time they were asked for**: nav_default begins %s, %s after %s. "
+            "The robot had dropped the older logs before the download; what follows is about later events."
+            % (
+                fmt_dt(first),
+                dur_text((first - d.requested).total_seconds()),
+                fmt_dt(d.requested),
+            )
+        )
+    side = side_images(d)
+    if side:
+        w("")
+        w(
+            "Side-camera photos of the slots (`images.py` lists a window): %d, %s .. %s."
+            % (len(side), fmt_dt(side[0]["t"]), fmt_dt(side[-1]["t"]))
+        )
+    scans = sorted(glob.glob(d.p("obstacle_driver_png", "png_zip", "*.zip")))
+    if scans:
+        w("")
+        w(
+            "Lidar scans the robot saved at an obstacle stop (`obstacle_driver_png/png_zip`; 200 pictures, 2 cm per "
+            "pixel, and laser_scans.bag in each): "
+            + ", ".join(os.path.basename(f) for f in scans)
+        )
     if empty:
         w("")
         w("Empty modules in this dump: " + ", ".join(empty))
@@ -462,6 +580,18 @@ def section_coverage(d, w):
             )
         )
     w("")
+
+
+def requested_slack(d):
+    """How far the outer folder's time can be off the robot's clock: not at all when the robot logged the
+    download request with that very time, else a few hours (it is the requester's clock).
+    """
+    asked = d.requested.strftime("%Y-%m-%d %H:%M:%S")
+    for f in d.files(*PM2_LOGS):
+        with open_text(f) as fh:
+            if any("base_datetime" in line and asked in line for line in fh):
+                return dt.timedelta(0)
+    return dt.timedelta(hours=3)
 
 
 def damaged_note(d):
@@ -496,6 +626,54 @@ def damaged_note(d):
     return out
 
 
+_NAN = {}
+
+
+def planner_nan(d):
+    """(first, last, lines) with NaN in planner_control, or None. Seen on an M100: one NaN while a pause
+    met the last centimetres of a move, and from then on every straight move went to the MCU with the
+    lookahead point (0, 0) until nav_process was restarted."""
+    if d.inner not in _NAN:
+        hits = []
+        for f in d.nav("planner_control"):
+            with open_text(f) as fh:
+                hits += [parse_ts(x) for x in fh if "NAN happend" in x or "lx:nan" in x]
+        hits = sorted(t for t in hits if t)
+        _NAN[d.inner] = (hits[0], hits[-1], len(hits)) if hits else None
+    return _NAN[d.inner]
+
+
+RX_JOB = re.compile(
+    r"'jobSn': '([A-Za-z_]+?)_?(\d+)'.*?'targetPoint': \{'code': '(\w*)'"
+)
+EVADE = ("DEADLOCK", "CM_IDLE_PARKING")
+
+
+def traffic_loop(d):
+    """The longest row of RCS jobs that only send the robot aside (DEADLOCK) and back to a parking point,
+    with no real work between: [(t, kind, point)], or None below 12 jobs with 5 DEADLOCK. Healthy robots
+    get single ones all day, at most 10 in a row (37 dumps); two robots in each other's way got 54 and 221.
+    """
+    best, cur, last = [], [], None
+    for f in d.files("nav_client/system_tcp/*.log"):
+        with open_text(f) as fh:
+            for line in fh:
+                if "'jobSn'" not in line or "/qsh/push/action/request" not in line:
+                    continue
+                m = RX_JOB.search(line)
+                if not m or m.group(2) == last:
+                    continue
+                last = m.group(2)
+                if m.group(1) in EVADE:
+                    cur.append((parse_ts(line), m.group(1), m.group(3)))
+                    best = cur if len(cur) > len(best) else best
+                else:
+                    cur = []
+    if len(best) < 12 or sum(1 for x in best if x[1] == "DEADLOCK") < 5:
+        return None
+    return best
+
+
 def section_faults(d, w):
     w("## Fault inventory")
     w("")
@@ -506,6 +684,33 @@ def section_faults(d, w):
         src = "nav_hmi FaultCode"
     eps = episodes(hb)
     stalls = find_stalls(d) if d.nav("nav_default") else []
+    loop = traffic_loop(d)
+    if loop:
+        n = collections.Counter((k, p) for _, k, p in loop)
+        w(
+            "**Traffic loop, no robot fault**: from %s to %s the RCS only sent this robot aside and back, %d jobs in a "
+            "row with no work between (%s). Usually two robots stand in each other's way and evade in step: find the other one "
+            "(VOS Event Trace of all robots at that time), and take it to the RCS side (playbook_silent_stall.md)."
+            % (
+                fmt_dt(loop[0][0]),
+                fmt_t(loop[-1][0]),
+                len(loop),
+                ", ".join(
+                    "%s to point %s x%d" % (k, p, c) for (k, p), c in n.most_common(3)
+                ),
+            )
+        )
+        w("")
+    nan = planner_nan(d)
+    if nan:
+        w(
+            "**The planner's steering target was corrupt (NaN)** from %s to at least %s (%d lines in planner_control). "
+            "Straight moves then go to the MCU with the lookahead point (0, 0): the robot veers after going online, "
+            "MOC002515, obstacle stops. ResetError and offline / online do not clear it, only a restart does "
+            "(playbook_trajectory_tracking.md)."
+            % (fmt_dt(nan[0]), fmt_dt(nan[1]), nan[2])
+        )
+        w("")
     if not eps and not stalls:
         w("No error codes found in %s." % src)
     else:
@@ -592,6 +797,22 @@ def section_faults(d, w):
             )
             + "."
         )
+    masked = [
+        h
+        for h in (scan_nav_default(d)["hidden"] if d.nav("nav_default") else [])
+        if h[4] == "masked" and (h[2] - h[1]).total_seconds() >= 60
+    ]
+    if masked:
+        w("")
+        w(
+            "Faults present but masked for a minute or more (nav_default `ignore all errors`: from a boot until the "
+            "first ResetError). No code shows meanwhile, so the ResetError after which one appears is not its cause: "
+            + "; ".join(
+                "**%s** %s .. %s (x%d)" % (c, fmt_dt(t1), fmt_t(t2), n)
+                for c, t1, t2, n, _ in masked[-6:]
+            )
+            + "."
+        )
     w("")
     return eps, stalls
 
@@ -669,6 +890,63 @@ def signal_inputs(d):
         for n, b in binds.items()
         if by_key[frozenset(b)] >= {"Active", "InActive"}
     }
+
+
+def last_sign_of_life(d, prev, t):
+    """(time, where) of the last thing logged before a restart at `t` that lost nav_default's unsaved
+    lines (its last one is `prev`): agv_location is written straight to disk, and a log file being
+    rotated when the power went is left empty, with the time in its name."""
+    best = (prev, "nav_default")
+    end = t - dt.timedelta(seconds=2)
+    files = hour_files(d, "nav_client/agv_location/*.log", prev, end)
+    for ts, _ in iter_window(files, prev, end):
+        if ts > best[0]:
+            best = (ts, "agv_location")
+    for f in glob.glob(d.p("*", "*_gz", "*.gz")):
+        if os.path.getsize(f) == 0:
+            ts = name_ts(f)
+            if ts and best[0] < ts <= end:
+                best = (ts, "empty " + os.path.basename(f))
+    return best
+
+
+def boot_time(d):
+    """When the robot's computer booted (uptime.log), or None."""
+    f = os.path.join(d.outer, "uptime.log")
+    if not os.path.isfile(f) or not d.collected:
+        return None
+    m = re.match(
+        r"\s*(\d\d:\d\d:\d\d) up\s+(?:(\d+) days?,\s*)?(?:(\d+):(\d\d)|(\d+) min)",
+        open(f, encoding="utf-8", errors="replace").read(),
+    )
+    if not m:
+        return None
+    now = dt.datetime.combine(
+        d.collected.date(), dt.datetime.strptime(m.group(1), "%H:%M:%S").time()
+    )
+    days, h, mi, only = (int(x or 0) for x in m.groups()[1:])
+    return now - dt.timedelta(days=days, hours=h, minutes=mi + only)
+
+
+def self_offline(d, end):
+    """[(from, until or None, why)] of the last day: the robot took itself offline for a minute or more,
+    with no QS / VOS request (its RESET button or the PLC's, a failed check before registering).
+    """
+    asked = [t for t, _, m in parse_utils(d, *EVER)[0] if "request: unregister" in m]
+    tr, out = online_transitions(d), []
+    for i, (t, on, caller) in enumerate(tr):
+        if (
+            on
+            or caller != "unregister_offline"
+            or not (i and tr[i - 1][1])
+            or (end - t).total_seconds() > 24 * 3600
+            or any(0 <= (t - r).total_seconds() <= 60 for r in asked)
+        ):
+            continue
+        back = next((x[0] for x in tr[i + 1 :] if x[1]), None)
+        if ((back or end) - t).total_seconds() >= 60:
+            out.append((t, back))
+    return [(t, back, robot_side_cause(d, t)) for t, back in out[-3:]]
 
 
 def section_end_state(d, w, eps):
@@ -891,13 +1169,45 @@ def section_end_state(d, w, eps):
         and not any(prev - dt.timedelta(seconds=120) <= o <= t for o in nd["power_off"])
     ]
     if unclean:
+        parts, boot = [], boot_time(d)
+        for t, prev in unclean[-8:]:
+            seen, where = last_sign_of_life(d, prev, t)
+            show = fmt_t if prev.date() == t.date() else fmt_dt
+            s = "%s (last line before it %s" % (show(t), show(prev))
+            if seen > prev:
+                s += (
+                    " in nav_default, whose unsaved lines are lost; the robot still ran at %s, %s"
+                    % (show(seen), where)
+                )
+            s += ", silent %s)" % dur_text((t - seen).total_seconds())
+            if boot and abs((boot - t).total_seconds()) <= 300:
+                s += ", with the whole computer (uptime.log): its power was cut or switched off"
+            parts.append(s)
         w(
             "- Restarts without a logged shutdown (no `roboot [Restart]` before them: the power was cut, or nav_process "
-            "restarted on its own; `uptime.log` tells which for the last one): %s."
+            "restarted on its own): %s." % "; ".join(parts)
+        )
+    flags = [(n, t) for n, (on, t) in sorted(nd["flags"].items()) if on]
+    if flags:
+        w(
+            "- Safety flags still set at the end: %s (playbook_remote_estop.md)."
             % "; ".join(
-                "%s (last line before it %s, silent %s)"
-                % (fmt_t(t), fmt_t(prev), dur_text((t - prev).total_seconds()))
-                for t, prev in unclean[-8:]
+                "**%s** since %s (%s)"
+                % (n, fmt_dt(t) if t.date() != end.date() else fmt_t(t), FLAGS[n])
+                for n, t in flags
+            )
+        )
+    for t, back, why in self_offline(d, end):
+        w(
+            "- Went offline by itself at %s, %s, with no request from QS or VOS and possibly no fault code: %s."
+            % (
+                fmt_dt(t),
+                (
+                    "for %s" % dur_text((back - t).total_seconds())
+                    if back
+                    else "and stayed so"
+                ),
+                why,
             )
         )
     # registered with the RCS?
@@ -1005,6 +1315,29 @@ def wheel_imbalance(wr, a, b):
     return best[0][0], best[0][1], best[-1][1], [(x[2], x[3]) for x in best]
 
 
+RX_TT_INPUT = re.compile(
+    r"ttGetInputParam \d+\] Current x:(-?[\d.]+), ?y:(-?[\d.]+)\. Target x:(-?[\d.]+), ?y:(-?[\d.]+)\."
+)
+
+
+def moved_by_hand(rows, t):
+    """How far the robot moved or turned in the 10 s after `t` (nav_info), in words; None if it stood."""
+    near = [r for r in rows if 0 <= (r["t"] - t).total_seconds() <= 10]
+    if len(near) < 2:
+        return None
+    far = max(
+        near, key=lambda r: math.hypot(r["x"] - near[0]["x"], r["y"] - near[0]["y"])
+    )
+    dist = math.hypot(far["x"] - near[0]["x"], far["y"] - near[0]["y"])
+    turn = max(abs((r["h"] - near[0]["h"] + 180) % 360 - 180) for r in near)
+    if dist < 0.02 and turn < 2:
+        return None
+    return "%.0f mm, %.1f°" % (dist * 1000, turn)
+
+
+# behaviour-tree nodes that only repeat or delay the step inside them
+WRAPPERS = {"RetryUntilSuccessful", "Delay", "Timeout"}
+
 LONG_WARN_S = 60  # warn-level episodes at least this long get deep-dives too
 
 COLLISION_CODES = (
@@ -1061,7 +1394,7 @@ def failed_step(d, a, b):
     """The last innermost behaviour-tree step (not a control-flow node) that failed in [a, b], as bt.py
     prints it."""
     trans, _ = bt_transitions(d, a, b)
-    execs = [x for x in executions(trans) if x.node not in CONTROL]
+    execs = [x for x in executions(trans) if x.node not in CONTROL | WRAPPERS]
     fails = [x for x in execs if x.result == "FAILURE" and x.end]
     # the innermost: a step whose run holds another failed step is its parent (Correction around
     # CorrectionGetDownVisionData)
@@ -1080,15 +1413,18 @@ def failed_step(d, a, b):
     return " ".join(run_line(run, 0)[1].split())
 
 
-def action_finding(d, t0):
+def sorted_actions(d, t0):
+    """actions_at: failed ones first, then the ones still running, then the latest."""
+    return sorted(
+        actions_at(d, t0),
+        key=lambda x: (x[4] != "FAILED", x[4] != "running", -(x[2] or t0).timestamp()),
+    )
+
+
+def action_finding(d, t0, acts):
     """One line: the nav action(s) running at the fault, and for a failed one its last failing step."""
-    acts = actions_at(d, t0)
     if not acts:
         return None
-    # failed ones first, then the ones still running, then the latest
-    acts.sort(
-        key=lambda x: (x[4] != "FAILED", x[4] != "running", -(x[2] or t0).timestamp())
-    )
     parts = []
     for name, aid, start, end, res in acts[:3]:
         txt = "%s (id %s) %s -> %s" % (
@@ -1112,7 +1448,266 @@ def action_finding(d, t0):
     return "Nav action at the fault: %s (`bt.py` shows every step)." % "; ".join(parts)
 
 
-def analyze_episode(d, e, w, before=20, after=10, same=()):
+CHARGE_CODES = ("NAV030007", "NAV030038", "NAV030041")
+RX_DRIVE = re.compile(r"MOC002(?:1(?!03)|2|4)\d\d$")
+RX_ARM = re.compile(r"NAV07|NAV05(?!0067|0083)|NAV020011|MOC002103")
+RX_ARM_ACTION = re.compile(r"Workbin|Tray|Sucker|LiftUp")
+
+
+def family(code, acts=()):
+    """What kind of fault a code is, which decides what its deep-dive shows: "charge", "drive" (motor
+    drivers), "arm" (arm, fork, lift, load sensors), "stop" (obstacle, bumper, e-stop), "remote" (safety
+    PLC), or "position" (localization, vision, path, anything else). nav_client's generic QSH codes go by
+    the action that failed."""
+    if code in CHARGE_CODES:
+        return "charge"
+    if RX_DRIVE.match(code):
+        return "drive"
+    if RX_ARM.match(code):
+        return "arm"
+    if code in COLLISION_CODES:
+        return "stop"
+    if code == "NAV060097":
+        return "remote"
+    if code.startswith("QSH") and acts and RX_ARM_ACTION.search(acts[0][0]):
+        return "arm"
+    return "position"
+
+
+# sensors and actuators of an arm, fork or lift; from nav_info only what no other log has
+RX_ARM_SIGNAL = re.compile(
+    r"load|suck|vacuum|solenoid|beam|gear|collision|binsafe|_zero|_limit|push_?rod",
+    re.I,
+)
+RX_ARM_NAVINFO = re.compile(r"load_info\.status|clamp_beam|_CM_")
+RX_COLLISION_NAVINFO = re.compile(r"DS_anti_collision")  # for NAV070011, busy otherwise
+RX_REMOTE_SIGNAL = re.compile(
+    r"SS1|RemoteEMC|CE_BTN|RESET_FLAG|START_FLAG|PAUSE_FLAG|REMOTE_EMC|EMCStop"
+)
+
+
+def plc_release(d, t0):
+    """When the safety PLC let go of the stop that began at t0 (it can hold on, or stop the robot again
+    at once, long after the RESET took the robot offline); t0 when it was not logged."""
+    freed = t0
+    for t, name, _ in sorted(scan_nav_default(d)["edges"]):
+        if t < t0:
+            continue
+        if name == "SafeStopSS1InAct":
+            freed = t
+        elif (
+            name == "SafeStopSS1Act" and freed > t0 and (t - freed).total_seconds() > 10
+        ):
+            break
+    return freed
+
+
+def print_signals(rows, w, title, limit=45):
+    changes, _ = changes_of(rows)
+    lines = change_lines(changes, 5)
+    if not lines:
+        return
+    w(title)
+    w("")
+    w("```")
+    for x in lines[:limit]:
+        w(x)
+    if len(lines) > limit:
+        w("   ... %d more lines (signals.py)" % (len(lines) - limit))
+    w("```")
+    w("")
+
+
+def load_findings(d, acts, t0, fam):
+    """What the load sensor said about the action that failed, and about an M5F pick that brought nothing
+    along although it reported ok (the load can still hang in the rack)."""
+    out = []
+    s = dt.timedelta(seconds=1)
+    end = max([x[3] for x in acts if x[3]] + [t0])
+    runs = read_actions(d, t0 - 300 * s, end + s)[0]
+    if fam == "arm" and acts:
+        run = next((x for x in runs if x.id == acts[0][1]), None)
+        if run and run.notes:
+            out.append("%s: %s." % (run.name, "; ".join(run.notes)))
+    picks = [x for x in runs if x.name == "TrayLiftUp" and x.end and x.end <= t0]
+    if picks and picks[-1].load_on is False:
+        out.append(
+            "The last pick before the fault, TrayLiftUp at %s, reported %s with **no load on board** (load sensor off): "
+            "the load stayed behind, or still hangs in the rack and holds the robot."
+            % (fmt_t(picks[-1].start), picks[-1].result)
+        )
+    return out
+
+
+def arm_evidence(d, act, t0, w, code):
+    """Sensors, axes and side-camera photos around a failed arm, fork or lift action."""
+    s = dt.timedelta(seconds=1)
+    start = act[2] if act and act[2] else t0 - 10 * s
+    b = max(t0, act[3] if act and act[3] else t0) + s
+    a = max(start - 20 * s, b - 120 * s)
+    rows = [
+        r
+        for r in collect_signals(d, a, b, {"nav_info", "nav_default", "qcan", "io"}, 0)
+        if (RX_ARM_NAVINFO if r[1] == "nav_info" else RX_ARM_SIGNAL).search(r[2])
+        or code == "NAV070011"
+        and RX_COLLISION_NAVINFO.search(r[2])
+    ]
+    if not any(r[1] == "qcan" for r in rows):
+        rows += [
+            r for r in can_rows(d, a, b, mcu=False)[0] if RX_ARM_SIGNAL.search(r[2])
+        ]
+        rows.sort(key=lambda r: r[0])
+    print_signals(
+        rows,
+        w,
+        "Sensors that changed from 20 s before the action to its end (`signals.py %s +%d`; source can = raw CAN frames):"
+        % (fmt_t(a), (b - a).total_seconds()),
+    )
+    axes = {}
+    for t, data in chip_samples(d, start, b):
+        for name, r in (data.get("axis") or {}).items():
+            pos, md = r.get("position"), r.get("motor_driver") or {}
+            if pos is None:
+                continue
+            x = axes.setdefault(name, [pos, pos, pos, pos, 0.0, t, []])
+            x[1], x[2], x[3] = pos, min(x[2], pos), max(x[3], pos)
+            if abs(md.get("I") or 0) > x[4]:
+                x[4], x[5] = abs(md["I"]), t
+            x[6] = [v for v in (r.get("error_list"), md.get("error_list")) if v] or x[6]
+    if axes:
+        w(
+            "Axes during the action (`axis.py` has every sample; compare a good run with `actions.py`):"
+        )
+        w("")
+        for name, (p0, p1, lo, hi, cur, tc, errs) in sorted(axes.items()):
+            w(
+                "- %s %.3f -> %.3f (%.3f .. %.3f), peak %.1f A at %s%s"
+                % (
+                    name,
+                    p0,
+                    p1,
+                    lo,
+                    hi,
+                    cur,
+                    fmt_t(tc),
+                    ", errors " + errtext(errs) if errs else "",
+                )
+            )
+        w("")
+    photos = [x for x in side_images(d) if start - s <= x["t"] <= b]
+    if photos:
+        w(
+            "Side-camera photos during the action. Open them with Read: is there a bin in the slot, and straight?"
+        )
+        w("")
+        w("```")
+        for x in side_lines(photos[-8:]):
+            w(x)
+        w("```")
+        w("")
+
+
+RX_MDCHECK = re.compile(
+    r"\[MDCheck \d+\] (\S+) RPMSet:(-?\d+),RPM:(-?\d+),VelErrorThreshold:([\d.]+)"
+)
+RX_NOPOWER = re.compile(r"\[MDHLSCheck \d+\] (\S+) errorD2Flag,d2:0x898 = 2200")
+RX_TIMEOUT = re.compile(r"\[MDHLSCheck \d+\] (\S+) read time out")
+
+
+def drive_findings(d, t0, wr):
+    """What the MCU says about the motor drivers just before a drive fault, and what the wheels drew."""
+    out, slow, dead, mute = [], {}, set(), set()
+    s = dt.timedelta(seconds=1)
+    mcu = d.files("mcu_logger/default.log")
+    for t, line in iter_window(mcu, t0 - 10 * s, t0 + 2 * s, carry=True):
+        m = RX_MDCHECK.search(line)
+        if m:
+            slow.setdefault(m.group(1), (t, m.group(2), m.group(3), float(m.group(4))))
+            continue
+        for rx, names in ((RX_NOPOWER, dead), (RX_TIMEOUT, mute)):
+            m = rx.search(line)
+            if m:
+                names.add(m.group(1))
+    for name, (t, want, got, limit) in slow.items():
+        out.append(
+            "The MCU stopped the robot because %s was too slow at %s: set %s rpm, actual %s (more than %.0f off): dragging, "
+            "blocked or without torque." % (name, fmt_t(t), want, got, limit)
+        )
+    if dead:
+        out.append(
+            "Drives without motor power (error 2200): %s: main contactor, safety circuit or 48 V supply, not the motors."
+            % ", ".join(sorted(dead))
+        )
+    if mute:
+        out.append(
+            "Drives that did not answer the MCU: %s (all at once = power or CAN, one = that drive)."
+            % ", ".join(sorted(mute))
+        )
+    still = [
+        r
+        for r in wr
+        if r[3] == r[4] == 0 and abs(r[7]) + abs(r[8]) < 0.01 and r[0] < t0
+    ]
+    if len(still) >= 5:
+        left, right = (statistics.median(r[i] for r in still) for i in (1, 2))
+        hi, lo = max(left, right), min(left, right)
+        if hi >= 8 and hi >= 4 * max(lo, 0.5):
+            out.append(
+                "Standing still before the fault, the %s wheel drew %.1f A and the other %.1f A: the %s wheel drags or its "
+                "drive is off (playbook_motor_driver_power.md, a wheel that drags)."
+                % (
+                    ("left" if left > right else "right"),
+                    hi,
+                    lo,
+                    "left" if left > right else "right",
+                )
+            )
+    return out
+
+
+def charge_finding(d, act, t0):
+    """Charger, how far the robot moved back after docking, and how far the contact signal got."""
+    a = act[2] if act and act[2] else t0 - dt.timedelta(seconds=60)
+    b = t0 + dt.timedelta(seconds=5)
+    c, peak, passed = {}, 0, False
+    for _, line in iter_window(d.nav("nav_default"), a, b):
+        charge_line(c, line)
+    need = 30
+    for _, line in iter_window(d.nav("nav_qcan"), a, b):
+        if "chargeState" not in line:
+            continue
+        m = re.search(r"chargeState \| old:0 new:1 \| cnt:(\d+)/(\d+)", line)
+        if m:
+            peak, need = max(peak, int(m.group(1))), int(m.group(2))
+        passed = passed or "chargeState | 0 -> 1" in line
+    if not c:
+        return None
+    contact = (
+        "the contact signal chargeState came on"
+        if passed
+        else (
+            "the contact signal chargeState reached %d of the %d frames it needs, so the charger had power and the contact was lost"
+            % (peak, need)
+            if peak
+            else "the contact signal chargeState never came on (no proof of a dead charger: some switch on only after the robot closes its relay)"
+        )
+    )
+    return (
+        "Charging: %s; %s. Compare the chargers with `actions.py <dump> --name ^Charge`."
+        % (
+            charge_note(c),
+            contact,
+        )
+    )
+
+
+# MCU lines that fill an excerpt without saying anything about the fault
+RX_MCU_DULL = re.compile(
+    r"isChassisStopInStrictWay|Location is initialized now|^setVel:0\.0+,|MotionControl estop\s*$"
+)
+
+
+def analyze_episode(d, e, w, before=20, after=10, same=(), full=False):
     t0 = e["start"]
     a, b = t0 - dt.timedelta(seconds=before), t0 + dt.timedelta(seconds=after)
     lv, desc, sol = code_info(d, e["code"])
@@ -1144,26 +1739,58 @@ def analyze_episode(d, e, w, before=20, after=10, same=()):
         )
         w("")
     findings = []
-    af = action_finding(d, t0)
+    acts = sorted_actions(d, t0)
+    af = action_finding(d, t0, acts)
     if af:
         findings.append(af)
+    code = e["code"]
+    hidden = hidden_code(d, t0) if code.startswith("QSH") else None
+    if hidden:
+        code = hidden[0]
+        findings.append(
+            "The fault behind it is **%s** %s: nav_default kept it out of its reports (%s), so only %s reached the RCS and "
+            "nothing reached VOS." % (code, code_info(d, code)[1], hidden[4], e["code"])
+        )
+    fam = family(code, acts)
+    floor = full or fam in ("position", "stop")  # position fixes and floor camera
 
     rows = nav_info_rows(d, a, b)
     fus_adds, fus_pubs, fus_stats, fus_events = fusion_window(
         d, a - dt.timedelta(seconds=10), b
     )
-    cam_dec, cam_broken, cam_counts, cam_errs = camera_window(
-        d, a - dt.timedelta(seconds=10), b
+    cam_dec, cam_broken, cam_counts, cam_errs = (
+        camera_window(d, a - dt.timedelta(seconds=10), b)
+        if floor
+        else ([], [], collections.Counter(), collections.Counter())
     )
     mcu_ev, mcu_cal = mcu_window(d, a, b)
     wr = (
-        wheel_rows(d, t0 - dt.timedelta(seconds=5), t0 + dt.timedelta(seconds=2))
-        if is_collision(e["code"])
+        wheel_rows(d, t0 - dt.timedelta(seconds=30), t0 + dt.timedelta(seconds=2))
+        if is_collision(code) or fam == "drive"
         else []
     )
+    if fam == "drive":
+        findings += drive_findings(d, t0, wr)
+    elif fam == "charge":
+        cf = charge_finding(d, next((x for x in acts if x[0] == "Charge"), None), t0)
+        if cf:
+            findings.append(cf)
+    findings += load_findings(d, acts, t0, fam)
+    nan = planner_nan(d)
+    if (
+        nan
+        and code.startswith(("MOC0025", "NAV0200"))
+        and t0 >= nan[0] - dt.timedelta(seconds=5)
+    ):
+        findings.append(
+            "The planner's steering target has been corrupt (NaN) since %s (see the fault inventory): suspect it before "
+            "an obstacle or the wheels." % fmt_dt(nan[0])
+        )
 
     # --- localization specific heuristics
-    if LOCALIZATION_HINT.search(desc or "") or e["code"].startswith("MOC0023"):
+    if fam == "position" and (
+        LOCALIZATION_HINT.search(desc or "") or code.startswith("MOC0023")
+    ):
         last_ok = [x for x in cam_dec if x[0] <= t0]
         if last_ok:
             lo = last_ok[-1]
@@ -1282,7 +1909,11 @@ def analyze_episode(d, e, w, before=20, after=10, same=()):
                         % i
                     )
     # partial-code candidates in undecoded frames -> lateral offset of code vs robot (robot frame, left = +)
-    imgs_all = [x for x in image_index(d) if a <= x["t"] <= b and x["cam"] == "down"]
+    imgs_all = (
+        [x for x in image_index(d) if a <= x["t"] <= b and x["cam"] == "down"]
+        if full or fam == "position"
+        else []
+    )
     last_dec_t = max([x[0] for x in cam_dec if x[0] <= t0] or [a])
     cand_lead = [
         x
@@ -1308,15 +1939,36 @@ def analyze_episode(d, e, w, before=20, after=10, same=()):
                 "check vision_record history of those codes to tell which."
                 % (abs(med), "left" if med > 0 else "right", len(lats))
             )
-    if any(r["obs"] for r in rows):
-        ob = [r for r in rows if r["obs"]]
+    # a measured obstacle right at the fault: 0.00 m is only the lidar data missing after a boot
+    ob = [
+        r
+        for r in rows
+        if r["obs"] and r["bd"] > 0 and -5 <= (r["t"] - t0).total_seconds() <= 1
+    ]
+    if ob:
         findings.append(
-            "Obstacle avoidance active in %d snapshots (first %s, barrier_distance %.2f m)."
+            "Obstacle avoidance active in %d snapshots at the fault (first %s, barrier_distance %.2f m)."
             % (len(ob), fmt_t(ob[0]["t"]), ob[0]["bd"])
         )
+    if code == "MOC002515":
+        for t, line in iter_window(
+            d.files("mcu_logger/default.log"),
+            t0 - dt.timedelta(seconds=3),
+            t0 + dt.timedelta(seconds=0.5),
+            carry=True,
+        ):
+            m = RX_TT_INPUT.search(line)
+            if m:
+                cx, cy, tx, ty = map(float, m.groups())
+                findings.append(
+                    "The MCU was %.2f m from its target point at %s (it stops at 0.50 m): robot (%.3f, %.3f), target "
+                    "(%.3f, %.3f). A target near the path = the robot was held or pushed off it; one far away = a bad command."
+                    % (math.hypot(cx - tx, cy - ty), fmt_t(t), cx, cy, tx, ty)
+                )
+                break
 
     # --- M100 obstacle EMC stop (MOC002520) / obstacle avoidance heuristics
-    if e["code"] in ("MOC002520", "NAV020002", "NAV020003", "NAV020009"):
+    if code in ("MOC002520", "NAV020002", "NAV020003", "NAV020009"):
         num = r"(-?\d+(?:\.\d+)?)"
         rx_oa = re.compile(
             r"cur_speed: %s, cur_x: (-?\d+), cur_y: (-?\d+), agv_2_barrer_dis: %s, agv_2_stop_dis: %s, current_soft_acc_: %s, cur_speed_soft_dis: %s, barrier_y: %s, y_diff_dis: %s"
@@ -1525,7 +2177,7 @@ def analyze_episode(d, e, w, before=20, after=10, same=()):
                 break
 
     up_frames = []
-    if is_collision(e["code"]):
+    if is_collision(code) or fam == "drive":
         # one wheel pulling much harder than the other while both are set to the same speed
         imb = wheel_imbalance(
             wr, t0 - dt.timedelta(seconds=3), t0 + dt.timedelta(seconds=0.5)
@@ -1556,7 +2208,7 @@ def analyze_episode(d, e, w, before=20, after=10, same=()):
                 )
             )
         # bumper / safety edge
-        if e["code"] in ("MOC002521", "NAV060064", "NAV060065"):
+        if code in ("MOC002521", "NAV060064", "NAV060065"):
             nd = scan_nav_default(d)
             edges = [
                 (t, n, s)
@@ -1583,7 +2235,31 @@ def analyze_episode(d, e, w, before=20, after=10, same=()):
             near = [r for r in wr if trig - dt.timedelta(seconds=0.5) <= r[0] <= trig]
             if near:
                 v = abs(near[-1][7] + near[-1][8]) / 2
-                if v < 0.02:
+                freed = next(
+                    (
+                        t
+                        for t, n, _ in sorted(nd["edges"])
+                        if n in ("EdgeRelease", "C14_6InAct")
+                        and 0 < (t - trig).total_seconds() <= 10
+                    ),
+                    None,
+                )
+                pushed = moved_by_hand(rows, trig)
+                if v < 0.02 and freed and pushed:
+                    findings.append(
+                        "The edge was pressed at %s while the robot stood still, let go %.1f s later, and the robot was moved "
+                        "meanwhile (%s): something pushed into the robot (a person, a truck, another robot), not a strip that "
+                        "stays pressed."
+                        % (fmt_t(trig), (freed - trig).total_seconds(), pushed)
+                    )
+                elif v < 0.02 and freed:
+                    findings.append(
+                        "The edge was pressed at %s while the robot stood still, and let go %.1f s later: somebody touched it, or "
+                        "the strip or its circuit is failing. See whether it comes back ('State at the end of the logs', "
+                        "playbook_safety_edge.md)."
+                        % (fmt_t(trig), (freed - trig).total_seconds())
+                    )
+                elif v < 0.02:
                     findings.append(
                         "The edge was pressed at %s while the robot stood still (wheel speed %.2f m/s): nothing drove into "
                         "anything then. Suspect a strip that stays pressed (deformed, pinched, internally shorted) or the edge "
@@ -1596,12 +2272,12 @@ def analyze_episode(d, e, w, before=20, after=10, same=()):
                         "(playbook_safety_edge.md)." % (fmt_t(trig), v)
                     )
         # up camera (rack QR on lift robots): last frame before and first after the fault, to compare the rack's pose
-        ups = [x for x in image_index(d) if x["cam"] == "up"]
+        ups = [x for x in image_index(d) if x["cam"] == "up" and fam != "drive"]
         bef = [x for x in ups if t0 - dt.timedelta(minutes=30) <= x["t"] <= t0][-1:]
         aft = [x for x in ups if t0 < x["t"] <= t0 + dt.timedelta(minutes=30)][:2]
         up_frames = [("before", x) for x in bef] + [("after", x) for x in aft]
 
-    if e["code"] == "MOC002520":
+    if code == "MOC002520":
         # MOC002520 is the MCU's e-stop, whatever pressed it: its first EMCIoCheck line says which
         for t, line in iter_window(
             d.files("mcu_logger/default.log"),
@@ -1628,7 +2304,7 @@ def analyze_episode(d, e, w, before=20, after=10, same=()):
                 )
                 break
 
-    if e["code"] == "MOC002224":
+    if code == "MOC002224":
         for t, line in iter_window(
             d.nav("nav_default"),
             t0 - dt.timedelta(seconds=5),
@@ -1655,6 +2331,18 @@ def analyze_episode(d, e, w, before=20, after=10, same=()):
         for f in findings:
             w("- " + f)
         w("")
+    if fam == "arm":
+        arm_evidence(d, next(iter(acts), None), t0, w, code)
+    elif fam == "remote":
+        s = dt.timedelta(seconds=1)
+        till = min(max(e["end"], plc_release(d, t0)) + 60 * s, t0 + 1200 * s)
+        got = collect_signals(d, t0 - 5 * s, till, {"nav_default"}, False)
+        print_signals(
+            [r for r in got if RX_REMOTE_SIGNAL.search(r[2])],
+            w,
+            "Safety PLC, RESET (CE_BTN_4) and START (CE_BTN_5) from 5 s before to a minute after (a normal recovery is "
+            "SafeStopSS1InAct, RESET, START):",
+        )
 
     rows = [r for r in rows if r["t"] >= show_from]
     if rows:
@@ -1674,7 +2362,25 @@ def analyze_episode(d, e, w, before=20, after=10, same=()):
         )
         w("")
 
-    if fus_adds or fus_pubs:
+    if not floor and fus_pubs:
+        at = [p for p in fus_pubs if p[0] <= t0][-1:] or fus_pubs[:1]
+        read = [x for x in fus_adds if x[0] <= t0][-1:]
+        w(
+            "Position: fusion (%.3f, %.3f, %.1f°) conf %d%s. Floor camera and position fixes left out for this kind of "
+            "fault (`--full` prints them)."
+            % (
+                at[0][1:5]
+                + (
+                    (
+                        ", last code %d read at %s" % (read[0][1], fmt_t(read[0][0]))
+                        if read
+                        else ""
+                    ),
+                )
+            )
+        )
+        w("")
+    elif fus_adds or fus_pubs:
         w("fusion_server (EKF):")
         w("")
         w("```")
@@ -1755,8 +2461,8 @@ def analyze_episode(d, e, w, before=20, after=10, same=()):
         cand = [x for x in imgs if x["status"] != 2 and (x["camx"] or x["camy"])]
         w(
             "Images: %d down-camera frames in window (%d decoded, %d undecoded with a partial candidate). Open these with the Read tool "
-            "(intact code centred = read problem; intact code at the edge = robot off-centre; damaged/dirty = replace code):"
-            % (len(imgs), len(dec), len(cand))
+            "(intact code centred = read problem; intact code at the edge = robot off-centre; damaged/dirty = replace code), in `%s`:"
+            % (len(imgs), len(dec), len(cand), os.path.dirname(imgs[0]["path"]))
         )
         w("")
         sel = []
@@ -1777,12 +2483,15 @@ def analyze_episode(d, e, w, before=20, after=10, same=()):
                     x["ryaw"],
                     x["camx"],
                     x["camy"],
-                    x["path"],
+                    os.path.basename(x["path"]),
                 )
             )
         okb = [x for x in dec if x["t"] <= t0][-1:]
         for x in okb:
-            w("- last decoded frame for comparison: id %d `%s`" % (x["id"], x["path"]))
+            w(
+                "- last decoded frame for comparison: id %d `%s`"
+                % (x["id"], os.path.basename(x["path"]))
+            )
         w("")
 
     if up_frames:
@@ -1798,7 +2507,12 @@ def analyze_episode(d, e, w, before=20, after=10, same=()):
             )
         w("")
 
-    if mcu_ev or mcu_cal:
+    mcu_ev = [
+        x
+        for x in mcu_ev
+        if not noise_tag(norm_msg(x[1])) and not RX_MCU_DULL.search(x[1])
+    ]
+    if mcu_ev:
         w("mcu_logger (motion controller):")
         w("")
         w("```")
@@ -2001,6 +2715,11 @@ def main():
     ap.add_argument(
         "--no-errors", action="store_true", help="skip the slow per-module pattern scan"
     )
+    ap.add_argument(
+        "--full",
+        action="store_true",
+        help="floor camera and position fixes in every deep-dive, not only where they matter",
+    )
     args = ap.parse_args()
     out_fh = None
     if args.out:  # fail now, not after a minute of reading logs
@@ -2073,7 +2792,9 @@ def main():
                 )
                 w("")
             for group in same_moment(pick):
-                analyze_episode(d, group[0], w, args.before, args.after, group[1:])
+                analyze_episode(
+                    d, group[0], w, args.before, args.after, group[1:], args.full
+                )
     section_qr_health(d, w)
     section_map(d, w)
     if not args.no_errors:

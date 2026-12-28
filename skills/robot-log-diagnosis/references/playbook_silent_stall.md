@@ -7,6 +7,12 @@ Seen on two M100s (nav_process `356_00_429_01`; details under *Seen in the fleet
   `cmd_cmpl_pct = 0.9807`, `has not complete yet` for 8 min until QS offline + CancelAction; the
   site's "unstable connection" was the operators' own offline/online.
 
+Two things that look like it and are not:
+- **An operator's action that cannot run**, e.g. a `TrayHome` or `SetControlModel` while a driver
+  fault is active or masked: `stall.py` lists those waits apart ("Not silent"), and report.py leaves
+  them out.
+- **A robot that keeps moving and gets nothing done**, no code either: see *Robots circling* below.
+
 ## Mechanism
 
 A robot appears healthy to RCS and VOS (`robotState=1`, `workState=1`, localization confidence 100,
@@ -74,6 +80,16 @@ the tail of the trajectory to the MCU:
    - E-stop / safety loop / drive fault: `emc_button_pressed`, `obstacle_emc_triggered`,
      `field_violation` are false; no `MOC` codes during the standstill (`ce_button_status=WAIT_RESET`
      is constant on M100 and means nothing).
+
+## Robots circling: a traffic loop, no fault (verified, two M5F dumps)
+
+The RCS sends the robot aside for another one (`jobSn DEADLOCK_*`), then back to its parking point
+(`CM_IDLE_PARKING_*`), and so on. If the other robot is moved in the same rhythm, neither gets out
+of the way. No code and no stall, as the robot moves all the time. report.py reports it when 12 or
+more such jobs follow each other with no work between (seen: 54 in 15 min, and 221 in 84 min between
+two spots a few metres apart; at most 10 in a row on the healthy robots). The robot is not at fault:
+find the other robot (VOS Event Trace of all robots at that time, the point it is sent to), move one
+of them by hand, and take the points and times to the RCS side.
 
 ## Recovery SOP & vendor escalation
 

@@ -21,7 +21,16 @@ import argparse
 import collections
 import re
 
-from agvcommon import Dump, fmt_dt, fmt_t, noise_tag, norm_msg, open_text, parse_ts
+from agvcommon import (
+    PM2_LOGS,
+    Dump,
+    fmt_dt,
+    fmt_t,
+    noise_tag,
+    norm_msg,
+    open_text,
+    parse_ts,
+)
 
 ERROR_MODULES = [
     (
@@ -85,7 +94,7 @@ ERROR_MODULES = [
     ),
     ("mcu_logger", ["mcu_logger/default.log"], r"LOG_ERROR|LOG_WARN"),
     ("nav_client", ["nav_client/*/*.log"], r"^[EF]\d{8}|Traceback|Exception"),
-    ("pm2_agent", ["nav_client/pm2_agent*/*.log"], r"fail|error|Error"),
+    ("pm2_agent", PM2_LOGS, r"fail|error|Error"),
 ]
 
 

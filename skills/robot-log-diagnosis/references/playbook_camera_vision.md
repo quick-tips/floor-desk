@@ -83,9 +83,13 @@ did, at 80 fps). The same point failing on several robots points to the station 
   logs): `UpCameraCheck` from VOS decoded the rack (relia 100, x -3.5 mm, y +0.8 mm) but the logged
   angles were `rack base tray angle: -17963` (-179.6°) and rack world angle -1.8° with
   `tray_chassis_sync:false`, against `delta_heading=2`; `NavConditionCheck` failed and
-  `ReportErrorCode` raised NAV0300C4, then NAV030004. Which value broke the check is not logged;
-  the heading is the closest to its limit (inferred). A QS `ResetError` cleared it and the robot
+  `ReportErrorCode` raised NAV0300C4, then NAV030004. A QS `ResetError` cleared it and the robot
   went back online. Avoid power-cycling a loaded robot (`playbook_silent_stall.md`).
+- **M100 `UpCameraCheck` fails with everything in place** (another robot, 5 of 5). In the last one
+  all offsets were well inside the limits of 15 mm / 15 mm / 2° (x -2.8 mm, y -2.5 mm, 1.1°), while
+  `UpCameraGuide` with the same limits passed 14 of 14 times. The logged `rack base tray angle` is
+  in hundredths of a degree (158 = 1.58°), so the check probably compares 158 with 2 (inferred): do
+  not go looking for a crooked rack because of this code alone. Ask the vendor.
 - **NAV040001**: 17 VOS records on 4 M100s (Sep-Nov), 2-36 min each, three on one robot within
   10 min. Not yet inside any dump's log span (unverified).
 - **NAV070001 (+ NAV070000 in the same record)**: 38 VOS records on one C56 over eight weeks,

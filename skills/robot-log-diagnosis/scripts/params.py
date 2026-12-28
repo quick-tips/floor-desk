@@ -5,8 +5,8 @@
                                                                      # ('MOC002520|MOC002521' also works)
     python -I params.py <dump> signal CE_BTN_5                       # input -> CAN/IO bit -> signals -> scripts -> axes
     python -I params.py <dump> axis [tray_lift]                      # axes and wheels: driver, CAN ids, current limit, sensors, speeds
-    python -I params.py <dump> script onCE_BTN_5_INACT [--list]      # Lua scripts run on signals/events (regex on the name)
-    python -I params.py <dump> find 'tray_lift|current_threshold'    # every key or value matching a regex, with its path
+    python -I params.py <dump> script onCE_BTN_5_INACT [--list]      # Lua scripts run on signals/events (regexes on the name)
+    python -I params.py <dump> find tray_lift current_threshold      # every key or value matching a regex, with its path
     python -I params.py <dump> show '/system/nav/basic.axis.tray_lift' [more paths] [--max 6000]
     python -I params.py <dump> keys [regex]                          # top-level sections with sizes
 
@@ -376,6 +376,7 @@ def cmd_axis(d, j, args):
 
 
 def cmd_script(d, j, args):
+    args.name = "|".join(args.name)
     rx = re.compile(args.name, re.I)
     hits = [s for s in j.get("/system/nav/scripts", []) if rx.search(s["name"])]
     if not hits:
@@ -391,6 +392,7 @@ def cmd_script(d, j, args):
 
 
 def cmd_find(d, j, args):
+    args.regex = "|".join(args.regex)
     rx = re.compile(args.regex, re.I)
     n = 0
     for k, v in j.items():
@@ -463,12 +465,12 @@ def main():
     p = sub.add_parser("axis", help="axes and wheels (regex)")
     p.add_argument("name", nargs="?")
     p.set_defaults(fn=cmd_axis)
-    p = sub.add_parser("script", help="Lua scripts (regex on the name)")
-    p.add_argument("name")
+    p = sub.add_parser("script", help="Lua scripts (regex on the name; several = any)")
+    p.add_argument("name", nargs="+")
     p.add_argument("--list", action="store_true")
     p.set_defaults(fn=cmd_script)
-    p = sub.add_parser("find", help="keys/values matching a regex")
-    p.add_argument("regex")
+    p = sub.add_parser("find", help="keys/values matching a regex (several = any)")
+    p.add_argument("regex", nargs="+")
     p.add_argument("--max", type=int, default=60)
     p.set_defaults(fn=cmd_find)
     p = sub.add_parser("show", help="print sections (one or more paths)")

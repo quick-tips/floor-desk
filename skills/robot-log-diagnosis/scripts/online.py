@@ -17,6 +17,8 @@ Sources:
   registered (after `unregister_offline`, or after a reboot until it registers) its idle RCS socket
   returns nothing, is closed and reopened about every 60 s (seen on M100, endpoint 127.0.0.1:10070).
   Those, and `recv null` reconnects while offline, are listed but left out of the verdict;
+- nav_client/pm2_agent*: the VOS server's clock against the robot's (its requests carry a time stamp).
+  VOS Event Trace shows operations (offline, clear errors, online) on the server's clock;
 - nav_client/system_tcp/*.log: socket reconnects (`recv null`, `connecting to`, `reconnected`),
   register/unregister replies, and benign duplicate-message count/rate;
 - ifconfig.log (outer dump): network/CAN interface RX/TX error and drop counters;
@@ -40,9 +42,11 @@ import bisect
 import collections
 import datetime as dt
 import re
+import statistics
 
 from agvcommon import (
     DEFAULT_YEAR,
+    PM2_LOGS,
     Dump,
     fmt_dt,
     fmt_t,
@@ -65,6 +69,43 @@ RX_HOUR_FILE = re.compile(r"(20\d\d)-(\d\d)-(\d\d)-(\d\d)\.log$")
 # the robot taking itself offline: nav asks nav_client to (e.g. its RESET button), or the check
 # before registering failed (workbin_registration_check.py, qingluan_registration_check.py, ...)
 RX_SELF_OFF = re.compile(r"'name': 'NotifyOffline'|\w*registration_check\.py:\d+\]")
+
+
+RX_OPS = re.compile(r'"clientId":"opsServer".*?"tmstamp":(\d{13})')
+
+
+def vos_clock(d):
+    """(seconds the VOS server's clock is ahead of the robot's, requests it is the median of), or None.
+    pm2_agent writes whole seconds, hence the half second."""
+    diffs = []
+    for f in d.files(*PM2_LOGS):
+        with open_text(f) as fh:
+            for line in fh:
+                if "startlog recv" not in line:
+                    continue
+                m, t = RX_OPS.search(line), parse_ts(line)
+                if m and t:
+                    ahead = d.unix_to_local(int(m.group(1))) - t
+                    diffs.append(ahead.total_seconds() - 0.5)
+    return (statistics.median(diffs), len(diffs)) if len(diffs) >= 5 else None
+
+
+def vos_clock_line(d):
+    c = vos_clock(d)
+    if not c:
+        return None
+    if abs(c[0]) < 5:
+        return "VOS server clock: the same as the robot's (within 5 s)"
+    return (
+        "VOS server clock: %.0f s %s the robot's (%d requests): operations in the VOS Event Trace (offline, "
+        "clear errors, online) read that much too %s; fault times there are the robot's"
+        % (
+            abs(c[0]),
+            "ahead of" if c[0] > 0 else "behind",
+            c[1],
+            "late" if c[0] > 0 else "early",
+        )
+    )
 
 
 def _in_win(t, a, b):
@@ -498,6 +539,9 @@ def main():
                 caller,
             )
         )
+    clock = vos_clock_line(d)
+    if clock:
+        print("  %s." % clock)
     dup = t_stats["dup_msgs"]
     if dup and t_stats["first"] and t_stats["last"]:
         secs = max(1.0, (t_stats["last"] - t_stats["first"]).total_seconds())

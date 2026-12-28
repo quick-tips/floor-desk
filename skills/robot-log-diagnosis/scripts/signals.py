@@ -12,6 +12,10 @@ robot logs them, in one time-ordered list:
   io           MCU IO bits in motion_control_chip status_update (estop, limit/zero switches)
   qcan         CAN inputs as nav_qcan passes them after its frame filter ("[FrameFilter]
                VALUE_UPDATED": suction / vacuum switches, load sensors, buttons, charge state)
+  can          the same inputs decoded from raw CAN frames, unfiltered: nav_qcan dumps the last 20 s
+               after every take and put (C56) and after a charge timeout, and mcu_logger holds the
+               0x261 safety frames (M5F: remote stop, safe stop, RESET / START, C14 contactor). Only
+               with --source can, or by itself when nav_qcan logged no VALUE_UPDATED in the window.
 
     python -I signals.py <dump> <start> <end | +seconds> [--name RX] [--source nav_info,mcu]
                          [--initial] [--max-changes 10] [--all]
@@ -22,7 +26,7 @@ robot logs them, in one time-ordered list:
 (linkage_*, move_info_*, action ids) are left out unless --all.
 Use params.py signal <name> for what an input is wired to (CAN register / IO bit) and which
 script runs when it changes. Times are robot-local log time, "HH:MM:SS[.fff]" (date =
-collection date) or "YYYY-MM-DD HH:MM:SS".
+collection date) or "YYYY-MM-DD HH:MM:SS"; a window over several days prints the date on every line.
 """
 
 import os
@@ -36,10 +40,12 @@ sys.path.insert(
 import argparse
 import ast
 import collections
+import datetime as dt
 import re
 
 from agvcommon import DEFAULT_YEAR, Dump, fmt_t, iter_window
 from axis import chip_samples
+from params import load_params
 from window import parse_end
 
 NAVINFO_SKIP = re.compile(
@@ -60,6 +66,14 @@ RX_CTX = re.compile(
 RX_IOUPD = re.compile(r"DevIOUpdate \d+\] (\w+):filted:(-?\d+),new:(-?\d+)")
 RX_IOWAIT = re.compile(r"WaitIoLimitTrigger \d+\] io (\w+) value: (-?\d+)")
 RX_QCAN = re.compile(r"\[FrameFilter\] .*VALUE_UPDATED: (\w+) \| (-?\d+) -> (-?\d+)")
+# nav_qcan "CAN Frame Buffer Dump": 2026-12-22 14:08:19.387 can0 593 [8] 01 00 00 00 00 07 00 00
+RX_FRAME = re.compile(
+    r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+) can\d (\d+) \[8\] ((?:[0-9A-F]{2} ?){8})"
+)
+# mcu_logger: StdId 0x261 0x02 data: 0002 0000 0001 0020 0080 0000 0000 0000
+RX_STDID = re.compile(
+    r"StdId 0x([0-9a-fA-F]+) 0x[0-9a-fA-F]+ data: ((?:[0-9a-fA-F]{4}\b ?){8})"
+)
 
 
 def walk(v, path):
@@ -89,6 +103,67 @@ def navinfo_states(d, a, b):
         for p, v in walk(j, ""):
             if not NAVINFO_SKIP.search(p):
                 yield t, short(p), v
+
+
+def can_inputs(d):
+    """{(CAN id, frame number): [(byte, mask, name)]} of the one-bit inputs in params /system/nav/can.
+    The first byte of a frame is its number, and register r is byte 1 + r % 7 of frame r // 7 (checked
+    on a C56: 183 of nav_qcan's own 192 VALUE_UPDATED changes show in the raw frames just before).
+    """
+    j, _ = load_params(d)
+    out = collections.defaultdict(list)
+    for blk in (j or {}).get("/system/nav/can", []) or []:
+        for c in blk.get("can_data", []):
+            r, mask, cid = c.get("reg_no"), c.get("mask"), c.get("canid")
+            if all(isinstance(x, int) for x in (r, mask, cid)) and mask in (
+                1,
+                2,
+                4,
+                8,
+                16,
+                32,
+                64,
+                128,
+            ):
+                out[(cid, r // 7)].append((1 + r % 7, mask, c.get("name")))
+    return out
+
+
+def can_frames(d, a, b, mcu=True):
+    """Raw CAN frames in [a, b], sorted: [(t, CAN id, 8 bytes)]. nav_qcan writes its buffer after the
+    frames came (up to 20 s later), so its log is read a little past the window."""
+    out = set()
+    for _, line in iter_window(d.nav("nav_qcan"), a, b + dt.timedelta(seconds=30)):
+        m = RX_FRAME.search(line)
+        if m:
+            t = dt.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S.%f")
+            if a <= t <= b:
+                out.add((t, int(m.group(2)), bytes.fromhex(m.group(3))))
+    if mcu:
+        for t, line in iter_window(d.files("mcu_logger/default.log"), a, b, carry=True):
+            m = RX_STDID.search(line)
+            if m:
+                data = bytes(int(x, 16) & 0xFF for x in m.group(2).split())
+                out.add((t, int(m.group(1), 16), data))
+    return sorted(out)
+
+
+def can_rows(d, a, b, mcu=True):
+    """(rows for collect: each named bit when first seen and when it changes, {CAN id: (frames, largest
+    gap in s)} to tell a quiet sensor from a CAN dropout)"""
+    inputs, last, rows, seen = can_inputs(d), {}, [], {}
+    for t, cid, data in can_frames(d, a, b, mcu):
+        names = inputs.get((cid, data[0]))
+        if not names:
+            continue
+        n, gap, prev = seen.get(cid, (0, 0.0, t))
+        seen[cid] = (n + 1, max(gap, (t - prev).total_seconds()), t)
+        for byte, mask, name in names:
+            v = 1 if data[byte] & mask else 0
+            if last.get(name) != v:
+                last[name] = v
+                rows.append((t, "can", name, "state", v, None))
+    return rows, {cid: (n, gap) for cid, (n, gap, _) in seen.items()}
 
 
 def collect(d, a, b, sources, all_ctx):
@@ -178,6 +253,65 @@ def clip(v, n=70):
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
+def changes_of(rows):
+    """collect()'s rows -> {(source, name): [(t, text)]} of what changed, {(source, name): (t, value)} at
+    the start."""
+    last, initial, changes = {}, {}, collections.defaultdict(list)
+    for t, src, name, kind, val, old in rows:
+        k = (src, name)
+        if kind == "edge":
+            changes[k].append((t, "%s" % val if val else ""))
+        elif k not in last:
+            initial[k] = (t, val)
+            if (
+                kind == "watch"
+            ):  # first sight is news too (e.g. the MCU starts waiting for a limit switch)
+                changes[k].append((t, "%s (first seen)" % clip(val)))
+            if old is not None and str(old) != str(
+                val
+            ):  # ContextSetData says what it was before
+                changes[k].append((t, "%s -> %s" % (clip(old), clip(val))))
+        elif str(last[k]) != str(val):
+            changes[k].append((t, "%s -> %s" % (clip(last[k]), clip(val))))
+        last[k] = val
+    return changes, initial
+
+
+def change_lines(changes, max_changes=10, stamp=fmt_t):
+    """Printed lines in time order; a field with more than max_changes changes shows the first and last."""
+    srcw = 11
+    namew = max([len(k[1]) for k in changes] + [20])
+    lines = []
+    for (src, name), cs in changes.items():
+        show = cs
+        if len(cs) > max_changes:
+            head, tail = cs[: max_changes - 3], cs[-3:]
+            mid = cs[len(head) : -3]
+            lines.append(
+                (
+                    mid[0][0],
+                    "%s %-*s %-*s ... %d more change%s until %s"
+                    % (
+                        stamp(mid[0][0]),
+                        srcw,
+                        src,
+                        namew,
+                        name,
+                        len(mid),
+                        "" if len(mid) == 1 else "s",
+                        stamp(mid[-1][0]),
+                    ),
+                )
+            )
+            show = head + tail
+        for t, text in show:
+            lines.append(
+                (t, "%s %-*s %-*s %s" % (stamp(t), srcw, src, namew, name, text))
+            )
+    lines.sort(key=lambda x: x[0])
+    return [line for _, line in lines]
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -189,7 +323,7 @@ def main():
     ap.add_argument(
         "--source",
         default="nav_info,nav_default,mcu,io,qcan",
-        help="comma list of nav_info, nav_default, mcu, io, qcan",
+        help="comma list of nav_info, nav_default, mcu, io, qcan, can (raw frames)",
     )
     ap.add_argument(
         "--initial",
@@ -215,63 +349,37 @@ def main():
     b = parse_end(d, a, args.end)
     sources = {s.strip() for s in args.source.split(",")}
     rx = re.compile(args.name, re.I) if args.name else None
-    rows = [r for r in collect(d, a, b, sources, args.all) if not rx or rx.search(r[2])]
-
-    last, initial, changes = {}, {}, collections.defaultdict(list)
-    for t, src, name, kind, val, old in rows:
-        k = (src, name)
-        if kind == "edge":
-            changes[k].append((t, "%s" % val if val else ""))
-        elif k not in last:
-            initial[k] = (t, val)
-            if (
-                kind == "watch"
-            ):  # first sight is news too (e.g. the MCU starts waiting for a limit switch)
-                changes[k].append((t, "%s (first seen)" % clip(val)))
-            if old is not None and str(old) != str(
-                val
-            ):  # ContextSetData says what it was before
-                changes[k].append((t, "%s -> %s" % (clip(old), clip(val))))
-        elif str(last[k]) != str(val):
-            changes[k].append((t, "%s -> %s" % (clip(last[k]), clip(val))))
-        last[k] = val
-
-    srcw = 11
-    namew = max([len(k[1]) for k in changes] + [20])
-    lines = []
-    for k, cs in changes.items():
-        src, name = k
-        show = cs
-        if len(cs) > args.max_changes:
-            head, tail = cs[: args.max_changes - 3], cs[-3:]
-            mid = cs[len(head) : -3]
-            lines.append(
-                (
-                    mid[0][0],
-                    "%s %-*s %-*s ... %d more change%s until %s"
-                    % (
-                        fmt_t(mid[0][0]),
-                        srcw,
-                        src,
-                        namew,
-                        name,
-                        len(mid),
-                        "" if len(mid) == 1 else "s",
-                        fmt_t(mid[-1][0]),
-                    ),
+    rows = collect(d, a, b, sources, args.all)
+    notes = []
+    if "can" in sources or (
+        "qcan" in sources and not any(r[1] == "qcan" for r in rows)
+    ):
+        extra, seen = can_rows(d, a, b, mcu="can" in sources)
+        if extra and "can" not in sources:
+            sources.add("can")
+            notes.append(
+                "# nav_qcan logged no filtered changes here: source can = its raw CAN frames, unfiltered"
+            )
+        if seen:
+            notes.append(
+                "# raw CAN frames: "
+                + ", ".join(
+                    "0x%X %d frames, largest gap %.0f ms" % (cid, n, gap * 1000)
+                    for cid, (n, gap) in sorted(seen.items())
                 )
             )
-            show = head + tail
-        for t, text in show:
-            lines.append(
-                (t, "%s %-*s %-*s %s" % (fmt_t(t), srcw, src, namew, name, text))
-            )
-    lines.sort(key=lambda x: x[0])
+        rows = sorted(rows + extra, key=lambda r: r[0])
+    rows = [r for r in rows if not rx or rx.search(r[2])]
+    changes, initial = changes_of(rows)
+
+    def stamp(t):
+        return (t.strftime("%m-%d ") if a.date() != b.date() else "") + fmt_t(t)
+
     print(
         "# signals %s .. %s robot-local (UTC%+g h): %d changes in %d fields/signals (sources: %s)"
         % (
-            fmt_t(a),
-            fmt_t(b),
+            stamp(a),
+            stamp(b),
             d.offset_h,
             sum(len(c) for c in changes.values()),
             len(changes),
@@ -285,7 +393,7 @@ def main():
             by_src[src].append("%s=%s" % (name, clip(v, 40)))
         for src, items in by_src.items():
             print("#   %s: %s" % (src, ", ".join(items)))
-    for _, line in lines:
+    for line in notes + change_lines(changes, args.max_changes, stamp):
         print(line)
     if not rows:
         print(

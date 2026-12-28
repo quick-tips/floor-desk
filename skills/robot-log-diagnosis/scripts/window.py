@@ -22,7 +22,7 @@ happened around a fault without grepping module by module.
 
 Each output line: local time, module, level (W/E when warning/error), the message without its
 timestamp prefix, and [xN, last time] when the same message repeats in the window ("same" =
-equal apart from numbers and ids).
+equal apart from numbers and ids; another fault code, signal name or 0/1 direction is another message).
 Periodic state dumps are skipped unless --all or named in --module: nav_info, agv_location
 (use timeline.py), system_pd_heartbeat (report.py fault inventory), nav_hmi, report_error, and
 motion_control_chip `status_update` lines.
@@ -49,6 +49,7 @@ from agvcommon import (
     fmt_dt,
     fmt_t,
     head_lines,
+    keep_tokens,
     name_ts,
     noise_tag,
     norm_msg,
@@ -256,8 +257,9 @@ RX_IDS = (
 
 
 def msg_key(text):
-    """Text that is equal for the 'same' message: numbers and ids replaced."""
-    s = text[:600]
+    """Text that is equal for the 'same' message: numbers and ids replaced, but not what makes it
+    another message (keep_tokens: fault codes, signal names, 0 -> 1 against 1 -> 0)."""
+    s = keep_tokens(text[:600])
     for rx in RX_IDS:
         s = rx.sub("ID", s)
     return RX_NUM_LIST.sub("N...", norm_msg(s))

@@ -7,8 +7,10 @@ abnormality", 0x2204 "Internal error of the motor driver", 0x2205 "static curren
 low, 0x2225 overcurrent, 0x2226 overload, 0x222A stall or loss of speed, 0x222B STO, 0x222C brake).
 `params.py <dump> code 'MOC002*'` prints the texts and solutions of this dump's own dictionary.
 
-Sections: driver loss (steps below), low motor voltage MOC002224, overcurrent and internal driver
-errors, failed resets, charging. Examples: *Seen in the fleet*.
+Sections: driver loss (steps below), low motor voltage MOC002224, a wheel that drags (MOC002202 /
+MOC002225), other overcurrent and internal driver errors, the whole robot losing power with no code,
+failed resets, charging. Examples: *Seen in the fleet*. report.py's deep-dive of a drive fault lists
+what the MCU said about each driver and what the wheels drew.
 
 ## Steps (driver loss)
 
@@ -57,14 +59,44 @@ is (`signals.py` and `window.py --new` around the onset, *State at the end of th
 | safety loop opened | `EMCStopDown`, `CE_BTN_4/5 *_INACT` or `EdgeTouched` just before | the safety circuit cut motor power; find why it opened (step 3, `playbook_safety_edge.md`) |
 | real supply problem | none of the above; battery low (heartbeat `batteryInfo`, HMI `RealPower`), several drivers time out together, or only under load (accelerating, lifting) | battery, power connector, fuse, DC-DC or contactor: on site |
 
+- **The code can stay hidden until the first ResetError.** From a boot until then nav_default masks
+  every error (`[ReportErrorMsg] ignore all errors ,MOC002102`): no code in the HMI, the heartbeat
+  or VOS, and MOC002224 shows up seconds after someone presses reset, which looks like the cause and
+  is not. report.py lists masked codes under the inventory; the real onset is mcu_logger `PushError
+  ... 0x2224`.
+- **M100 with the contactor open** (`C14_4`, NAV060066): anything that needs a drive (a `TrayHome`,
+  going online) fails with `MDHLSTrayLift ... d2:0x898 = 2200` and MOC002102, through every
+  ResetError and reboot, until the physical CE reset button is pressed (one robot: 4 reboots and 18
+  ResetErrors before that).
+
 A VOS record that pairs MOC002224 with MOC002520, MOC002521 or MOC002102 is usually the e-stop or
 recovery story; a long record with nothing else is usually a robot left switched off or waiting
 for a CE reset. Check `Sta_48V` and C14_4 before blaming the battery.
 
-## Overcurrent and internal driver errors: MOC002225, MOC002204, MOC002202 (mostly unverified)
+## A wheel that drags: MOC002202, MOC002225 at a standstill (verified, one M5F)
 
-Only one MOC002202 has been followed in the logs (M5F, *Seen in the fleet*: the safety contactor
-opened while driving); for the others the onset was outside nav_default and mcu_logger. Approach:
+The MCU compares each wheel's speed with its set value (mcu_logger `[MDCheck] hls_left_wheel
+RPMSet:880,RPM:707,VelErrorThreshold:100`) and stops the robot with 0x2202 when it is too far off.
+Two causes so far:
+
+| | the wheel drags | the contactor opened |
+|---|---|---|
+| the slow wheel's current | high, 20 A and more | none, the drive has no torque |
+| drivers after the stop | still on (state 3) | 2200, then MOC002224 |
+| **at a standstill, before the fault** | **15-22 A on that wheel, about 1 A on the other** | not compared yet |
+
+- **Look at the wheels while the robot stood still**: `axis.py <dump> <a minute before> +20 --axis
+  wheel`. A healthy wheel needs almost nothing to stand. report.py's deep-dive says so by itself. It
+  is the best sign, as it cannot come from a load, a turn or a collision.
+- Such a wheel can also trip MOC002225 (overcurrent) on a robot that has been standing idle for an
+  hour, and makes it pull to that side when it starts off, up to beside a rack post. A photo of the
+  robot against a post then looks like a collision: check the wheels first.
+- On site, unloaded and switched off: turn both drive wheels by hand. Stiff = something wound around
+  the axle, a bearing, the gearbox or the brake; free = the motor's encoder or its driver.
+
+## Overcurrent and internal driver errors: MOC002225, MOC002204 (mostly unverified)
+
+Apart from the wheel above, the onset was always outside nav_default and mcu_logger. Approach:
 
 1. **Which driver and when:** `axis.py --source mcu` (or `--axis wheel`) over the onset: current
    against `current_threshold` (`params.py <dump> axis`), driver state, `error_list`.
@@ -76,6 +108,27 @@ opened while driving); for the others the onset was outside nav_default and mcu_
    each robot.
 4. Vendor text for MOC002225 and 0x2222/0x2223/0x222A: check the encoder wiring. Ask for the logs
    within ~15 min of the next occurrence: mcu_logger keeps ~30 min.
+
+## The whole robot loses power, no code
+
+The drives and the computer go off together, so nothing can log a fault: VOS is empty, and people
+report "it switched itself off". *State at the end of the logs* lists it as a restart without a
+logged shutdown, says when the robot last wrote anything, and whether the whole computer booted
+(`uptime.log`).
+
+- **Do not take nav_default's last line as the time.** Its unsaved lines are lost in the cut (4 and
+  8 min in the two seen). report.py uses `agv_location` and the empty `.gz` files that were just
+  being written. Empty `.gz` files and NUL bytes only give the time: they are there after a normal
+  switch-off too, so they do not prove a sudden cut.
+- **Cut, or switched off by hand?** `name : PowerSwitch InActive` and `roboot [Restart]` before it =
+  by hand. None of them, and the robot was driving with a full battery (heartbeat `batteryInfo`
+  before and after) = cut.
+- Where it stopped: the first position fix after the boot (mcu_logger `LocationCorrect rtn=0`),
+  minus what it was pushed since. It can be tens of metres past the last logged position: it kept
+  driving after the last saved line, so it did not hang first.
+- On site: the battery connector and its lugs, fuse, power switch and latching circuit, and the
+  battery's own protection log. **The same robot twice = that robot's hardware**: take it out of
+  service.
 
 ## A reset that fails: 0x2207, NAV010010
 
@@ -100,9 +153,15 @@ steady contact; `signals.py --name chargeState`).
   more raises NAV030041 "Abnormal charging station installation position", then NAV030007
   "Charging failure" and QSH000008.
 - `chargeState` counting up (e.g. 23/30 frames) and then dropping means the charger had power and
-  was not e-stopped: the contact was lost when the robot moved back. Compare the rebound at each
-  charger over the dump (nav_default offset lines, `agv_location` after docking): one charger with
-  a larger rebound every visit is that charger's position or springs.
+  was not e-stopped: the contact was lost when the robot moved back. **But no frame at all does not
+  mean a dead charger:** some switch on only after the robot has closed its own charging relay. They
+  need about 13 s for a charge to start, the others 2 s (`actions.py --name Charge`), and on them a
+  robot that moved back too far never gets a signal. Short bursts of a few frames while braking are
+  normal.
+- **Compare the chargers**: `actions.py <dump> --name ^Charge` prints charger, tries and how far the
+  robot moved back each time. One charger with a larger distance on every visit is that charger's
+  position or its springs. The distance that counts is from the floor code to the contacts: a new
+  code sticker or new map coordinates do not change it.
 - VOS Event Trace can list only NAV030007: look for NAV030041 in VOS Error History.
 
 Also check heartbeat `batteryInfo` and HMI `ChargeState` / `RealPower` over time (did current
@@ -116,6 +175,16 @@ states), then the drivers themselves.
 
 ## Seen in the fleet
 
+- **M5F (nav_process `356m5_00_19_01`), a wheel that dragged.** The left wheel drew 14-22 A
+  everywhere, also standing still, against about 1 A on the right. First MOC002225 after 63 min
+  idle; after a reset two path-deviation warnings, then MOC002202 right after a half turn (880 rpm
+  set, 707 actual, 27.7 A), 5 cm off its line beside a rack post. The photo suggested a collision;
+  the currents before it ruled that out.
+- **M5F, power lost while driving, twice in three days on the same robot.** Loaded, in the same
+  aisle, battery above 90 %, no code. It was off for 33 min the first time; both times nav_default
+  ended minutes before the robot did.
+- **M5F, MOC002224 seconds after a ResetError.** MOC002102 had been masked 2,877 times since the
+  boot, and both wheel drives reported 2200 all along: the reset only made it visible.
 - **M5, MOC002102 while driving at 1.6 m/s.** `CE_BTN_4_INACT` and `CE_BTN_5_INACT` 11 ms apart,
   no EMCStopDown or EdgeTouched, no obstacle; all three drivers `read time out`; ResetError failed
   with 0x2207 until reboots. The CE loop opened by itself (loose contact, relay, vibration at
@@ -132,7 +201,9 @@ states), then the drivers themselves.
   down after charging failed.
 - **M5F, NAV030041 + NAV030007 at one charger.** Rebound 22 mm against the 20 mm limit after
   `chargeState` reached 23/30 frames. Every visit to that charger that day rebounded 18-22 mm and
-  needed a second try; two other chargers rebounded 13-16 mm and charged at once.
+  needed a second try; two other chargers rebounded 13-16 mm and charged at once. It came back eight
+  days later at the same charger (22 mm again, `chargeState` never on), although the site had
+  replaced the floor code.
 - **M5F, MOC002202 while driving at 2.2 m/s, then MOC002224.** No e-stop or obstacle; the drives
   lost torque and the robot coasted to a stop (MOC002202), and the first ResetError turned it into
   MOC002224 (drivers `d2:0x898 = 2200`). `Sta_48V` stayed 1 and no NAV060066/67 fired (C14 not

@@ -9,7 +9,10 @@ How a stall is found (nav_default): an action keeps reporting `action_id:<id>,ac
 (running) while the planner pose (`[nav_planner.cc] pose:(x,y) ... ctl_state:N,mcu_state:N`, in mm)
 moves less than 30 mm, for at least --min seconds. Between stops no action is running, so normal
 waits for the next task do not count. In three M100 dumps (2026-11-27/28, 3,000-5,600 running
-reports each) only the two real stalls passed 60 s.
+reports each) only the two real stalls passed 60 s. A wait during which a fault code was active, or
+masked by nav_default ("ignore all errors ,CODE"), is not silent: it is only counted (seen: an operator's
+TrayHome after a bumper stop, waiting on drives without power). Nor is an arm or lift action that ends ok a
+stall: the robot always stands while it works (seen: C56 homings of 104 and 80 s).
 Do not use planner_control `cs: 1 ... ms: 0` with `mcs.cmd_cmpl_pct` < 1 on its own: every normal
 stop ends at ~98-99 % and rests in that state, for minutes when there is no next task.
 
@@ -46,6 +49,9 @@ from agvcommon import DEFAULT_YEAR, Dump, fmt_dt, fmt_t, iter_window
 
 ACT = re.compile(r"action_id:([^,\s]+),action_status:(-?\d+)")
 CANCELLED = re.compile(r"Action (\S+) cancelled")
+NAMED = re.compile(r"update bt action:(\S+) name:(\w+) status:(\d+)")
+MASKED = re.compile(r"ignore all errors ,(\w+)")
+ERRSET = re.compile(r"errors code changed new errors:\[(.*?)\]")
 PWR_OFF = re.compile(r"PowerSwitch InActive")
 NAV_POSE = re.compile(
     r"pose:\((-?\d+),(-?\d+)\) heading:(-?\d+), id:(\d+),ctl_state:(-?\d+),mcu_state:(-?\d+)"
@@ -65,17 +71,57 @@ STILL_MM = 30
 EVER = (dt.datetime(2000, 1, 1), dt.datetime(2100, 1, 1))
 
 
-def find_stalls(d, start=None, end=None, min_s=60.0):
-    """Stalls in nav_default, as dicts (see module docstring), oldest first."""
+def _covered(spans, a, b):
+    """Seconds of [a, b] that the (start, end) spans cover."""
+    total, upto = 0.0, a
+    for s, e in sorted(spans):
+        s, e = max(s, upto), min(e, b)
+        if e > s:
+            total += (e - s).total_seconds()
+            upto = e
+    return total
+
+
+def find_stalls(d, start=None, end=None, min_s=60.0, coded=None):
+    """Stalls in nav_default, as dicts (see module docstring), oldest first. Waits with a fault code
+    active or masked for at least half of the time are left out, and added to the list `coded`.
+    """
     a, b = start or EVER[0], end or EVER[1]
+    names, finished = {}, set()  # finished: actions that ended ok
+    code_spans = []  # [code, from, to]
+    active, active_since = set(), None
+    last_t = None
     still_pose = still_since = None
     nav_state = None
     running = {}  # action -> {"since", "best": (seconds, from, to), "pose", "nav"}
     done = []
     last_pwr_off = None
     for t, line in iter_window(d.nav("nav_default"), a, b):
+        last_t = t
         if PWR_OFF.search(line):
             last_pwr_off = t
+            continue
+        if "ignore all errors ," in line:
+            m = MASKED.search(line)
+            if m:
+                s = code_spans[-1] if code_spans else None
+                if s and s[0] == m.group(1) and (t - s[2]).total_seconds() <= 2:
+                    s[2] = t
+                else:
+                    code_spans.append([m.group(1), t, t])
+            continue
+        if "errors code changed new errors:" in line:
+            m = ERRSET.search(line)
+            if m:
+                code_spans += [[c, active_since, t] for c in active]
+                active, active_since = set(re.findall(r'"(\w+)"', m.group(1))), t
+            continue
+        if "update bt action:" in line:
+            m = NAMED.search(line)
+            if m:
+                names[m.group(1)] = m.group(2)
+                if m.group(3) == "2":
+                    finished.add(m.group(1))
             continue
         m = CANCELLED.search(line)
         if m:
@@ -134,18 +180,28 @@ def find_stalls(d, start=None, end=None, min_s=60.0):
                 % fmt_t(r["last"]),
             )
             done.append(r)
+    code_spans += [[c, active_since, last_t] for c in active]
     stalls = []
     for r in sorted(done, key=lambda r: r["best"][1]):
         secs, frm, to = r["best"]
+        hits = [x for x in code_spans if x[1] < to and x[2] > frm]
+        name = names.get(r["action"])
+        if name and not name.startswith("Chassis") and r["action"] in finished:
+            continue
         s = {
-            "action": r["action"],
+            "action": "%s (id %s)" % (name, r["action"]) if name else r["action"],
             "running_since": r["since"],
             "from": frm,
             "to": to,
             "seconds": secs,
             "ended": r["end"][1],
             "nav": r.get("nav", {}),
+            "codes": sorted({x[0] for x in hits}),
         }
+        if _covered([(x[1], x[2]) for x in hits], frm, to) >= secs / 2:
+            if coded is not None:
+                coded.append(s)
+            continue
         s.update(_nav_details(d, frm, to))
         s.update(_planner_details(d, frm, to))
         stalls.append(s)
@@ -298,14 +354,24 @@ def main():
     end = d.parse_end(start, args.end) if args.start and args.end else None
     if not d.nav("nav_default"):
         sys.exit("no nav_default logs in this dump")
-    stalls = find_stalls(d, start, end, args.min)
-    if not stalls:
+    coded = []
+    stalls = find_stalls(d, start, end, args.min, coded)
+    if stalls:
+        print_stalls(stalls)
+    else:
         print(
             "No silent stalls: no action stayed running while the robot stood still for %.0f s or more."
             % args.min
         )
-        return
-    print_stalls(stalls)
+    if coded:
+        print(
+            "Not silent, a fault code was active or masked meanwhile: "
+            + "; ".join(
+                "%s %s %.0f s, %s"
+                % (fmt_dt(s["from"]), s["action"], s["seconds"], ", ".join(s["codes"]))
+                for s in coded
+            )
+        )
 
 
 if __name__ == "__main__":

@@ -48,10 +48,12 @@ How they behave (on that M100):
    with how long and through how many power cycles and ResetErrors, inputs still active
    (`EdgeTouched`, `C14_6Act`), and the MCU IO bits at the end (`fbc=1`, `bbc=1` = still pressed).
 2. **Moving or standing when it first triggered?** The deep-dive says at what speed the edge was
-   pressed (from the first `EdgeTouched` / `C14_6Act` edge, not the heartbeat time, which comes after
-   the stop). Moving = it touched something (often low, below the lidar plane: check
+   pressed (from the first `EdgeTouched` / `C14_6Act` edge, not the heartbeat time, which comes
+   after the stop). Moving = it touched something (often low, below the lidar plane: check
    `window.py <dump> <t-2s> +4 --module obstacle,oa_detect_result` for nothing in the lidar zone);
-   standing still = nothing hit it then.
+   standing still = it hit nothing then. **Pressed for a second and the robot turned or shifted
+   meanwhile = something hit the robot** (a person, a truck, another robot); report.py says so with
+   how far it moved.
 3. **Every press and release:** `signals.py <dump> <start> <end> --name 'Edge|C14_[56]|fbc|bbc'
    --max-changes 30`. Over the hours before the fault (`--name` with a long window) the edge should
    not change at all; flicker before the fault points to a loose connector or a worn strip.
@@ -85,6 +87,8 @@ How they behave (on that M100):
 
 ## Seen in the fleet
 
+- **M100, hit while standing.** The edge was pressed for 0.9 s and again seconds later, and the
+  robot was pushed 42 mm and turned by 9°. Not a stuck strip: ask who or what was there.
 - **M100, edge stuck pressed for 3 h.** Driving loaded at 0.72 m/s with nothing in the lidar zone,
   `EdgeTouched` + MCU `0x2521` (MOC002521), then `C14_6Act` (NAV060064) and QSH000008. The edge
   flickered while the robot was pushed; a ResetError then cleared everything and the robot stood

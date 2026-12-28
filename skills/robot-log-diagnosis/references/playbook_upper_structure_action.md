@@ -11,7 +11,10 @@ These failures often reach the RCS only as a generic code:
   fails;
 - sometimes with **NAV05xxxx** (NAV050084 "Adhesion failed") or MOC codes from the stall.
 
-The code does not say which step failed; the behaviour tree and the axis data do. On a C56 the
+The code does not say which step failed; the behaviour tree and the axis data do. report.py's
+deep-dive of such a fault shows them: the failing step, the sensors that changed, the axes with
+their peak currents. A QSH000007 / QSH000008 can also hide a motion fault that nav_default filtered
+(an obstacle stop in remote-stop mode): report.py then names that code and analyses it. On a C56 the
 specific sensor and gear codes (NAV0700xx, NAV020011, MOC002103) have their own table:
 `playbook_workbin_sensors.md`. Examples: *Seen in the fleet*.
 
@@ -76,6 +79,11 @@ specific sensor and gear codes (NAV0700xx, NAV020011, MOC002103) have their own 
   ask for the dump soon after the incident.
 - C56 `mcu_logger` is the one MCU for chassis and arm: odometry (`mcu.py`) and arm axes
   (`axis.py --source mcu`) are both there.
+
+- **A pick that reports ok can still have failed.** An M5F does not check its load: `actions.py`
+  shows the load sensor at the end of every `TrayLiftUp` and flags the ones with no load (1 of 105
+  on six dumps, and it was the cause of the fault). The missing tote shows up later and elsewhere: a
+  rack snag, or a C56 that finds an empty slot (`playbook_workbin_sensors.md`, NAV070102).
 
 ## Seen in the fleet
 

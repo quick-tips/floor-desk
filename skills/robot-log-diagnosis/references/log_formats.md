@@ -1,8 +1,9 @@
 # Quicktron AGV log dump: layout and formats
 
 Learned first from an M5 dump (nav_process 356_00_533_02, camera_server_ipu 356_01_55_02,
-fusion_server 356_01_27_02, lower_computer 356_00_113_00), then C56 and M100 (sections below).
-Other firmware versions may differ - verify formats before relying on a regex.
+fusion_server 356_01_27_02, lower_computer 356_00_113_00), then from C56, M100 and M5F robots. What is
+special to one model (sensors, limits, quirks) is in `models.md`. Other firmware versions may differ -
+verify formats before relying on a regex.
 
 ## Folder layout
 
@@ -30,7 +31,7 @@ Time: log prefixes are robot-local time (e.g. UTC-6); payload timestamps are uni
 | nav_process/*_gz | 1-5 days | rotated spdlog `<name>_YYYY-MM-DD_HHMMSS.gz`, name = rotation (end) time |
 |  nav_default | | nav core: `report nav error,add error:CODE to cache`, `cur planning callback error`, `AssignLocation` |
 |  planner_control | | trajectories; `send manual control data` = manual jog |
-|  obstacle, oa_detect_result | | obstacle pipeline; `[DIAG] After detect: nearest=(x,y,z)`; `EMC_STOP` |
+|  obstacle, oa_detect_result | | obstacle pipeline; `Found Barrier`, `EMC_STOP`. The `[DIAG]` lines say nothing (`After detect: nearest` is 0,0,0 in every dump) |
 |  vision_record | ~3 days, ~1 Hz | `[OpenVision] down vision: {"barcode_id":N,"confidence":100,"position":{x,y (mm),yaw (rad)}}` = robot pose computed from a decoded code. History of which codes were read where. |
 |  nav_qcan | days | CAN panel; `front_panel_version` register timeout = chronic noise |
 |  report_error | | millions of empty `code: , msg:` lines - ignore |
@@ -67,7 +68,7 @@ codes without vendor text.
 - **VOS Error History spans months; a dump spans hours to days.** A code in VOS is often older than
   every log in the dump: check the coverage table before looking for it.
 
-## Learned from C56 and a second M5
+## Files, actions, axes
 
 - **Truncated .gz files** happen (a reboot during rotation). The scripts read up to the damage;
   `report.py` lists them under Data coverage.
@@ -100,18 +101,10 @@ codes without vendor text.
   R_RPMSet,RPM,Curt`, `DevIOUpdate <io>:filted:F,new:N;id:<can id>,data:<bytes>`,
   `WaitIoLimitTrigger io <io> value: V`, `MDHLSCheck: <driver> read time out`. On C56 many lines
   start with `IO:FirstDoor_0,1;SecDoor:0,0;sta:-1` before the timestamp-less `[LOG_*]` part.
-- **nav_info on C56** has the arm sensors under `nav_robot_info.up_equipment_info`
-  (`clamp_beam_sensor_state`, `left/right_CM_zero/ninety_sensor_state`, `*_DS_anti_collision_sensor_state`,
-  `doublePushRod*`, clamp up/down ...); M5 has `up_equipment_info = None`.
 - **camera_server_ipu/err**: ROS style `[31m[ERROR] [<unix s>.<ns>]: ...`.
 
 
-## Learned from M100 (five robots, one site)
-
-Robot type `M100C-HBDQR0N-54` (CE lift-and-rotate carrier: `tray_lift`, `tray_rotate`,
-`IS_CE_ROBOT: true`, `ce_type: true`), nav_process `356_00_429_01`, nav_client `356_00_429_00`,
-FlashHoldMC `356_00_110_00`, fusion_server `356_01_20_01` / `356_01_vos6004_01`,
-camera_server_ipu `356_01_12_01`.
+## Driving, obstacles, online / offline
 
 - **Outer vs inner folder dates & time zones:** the outer folder `<ip>_<yymmddhhmmss>` is the
   request/ticket time on the requester's clock (e.g. VOS UTC-5 or UTC-6); the inner folder is the
@@ -130,11 +123,18 @@ camera_server_ipu `356_01_12_01`.
     state`, `mcu still moving (state=1), keep Running`, `no mcu feedback cur_cmd_t: 0 ... fallback
     soft-stop from buffer front`), healthy recovery (`WaitMotionFinish and TrajMotionStop,
     change_to_puase: true`, `traj empty changed`), and `[ChassisController] Start` / `SendEmcStopCmd(0)`.
-- **`oa_detect_result` & `obstacle` (R2000 2D lidars, ID4 front / ID10 rear):**
+  - **NaN**: `[trajectory.cpp:118] NAN happend` and `offset_data: ... lx:nan,ly:nan` are [info]
+    lines, so no error tally shows them; report.py looks for them
+    (`playbook_trajectory_tracking.md`).
+- **`oa_detect_result` & `obstacle` (2D lidars, ID4 front / ID10 rear):**
   - `obstacle`: `[Area] set end: bbox x=[a,b], y=[c,d], z=[e,f]` (live dynamic obstacle zone, may
-    differ from `params-v9.json` `default_areas`), `[ID4],[Ghost] This Point Ghost Point: x=..., y=...`
-    (ghost-filter delay ~0.28 s with `Ghost_filter_win=6`; earliest hit before confirmation),
-    `Found Barrier: true, x, y, z, ...`, `[EventAvoidanceRecorder] flush throttled, reason: EMC_STOP`.
+    differ from `params-v9.json` `default_areas`), `[ID4],[Ghost] This Point Ghost Point: x=...,
+    y=...` (ghost-filter delay ~0.28 s with `Ghost_filter_win=6`; earliest hit before confirmation),
+    `Found Barrier: true, x, y, z, flag, x, y (compensated), map x, map y`,
+    `[EventAvoidanceRecorder] flush throttled, reason: EMC_STOP`.
+  - `obstacle_driver_png/png_zip/<time>.zip`: what the lidar saw around an obstacle stop, 200 scans
+    of 500 x 500 pixels (2 cm each) with `laser_scans.bag` and `metadata.json`. In a few dumps only;
+    report.py lists them.
   - `oa_detect_result`: `[ObstacleAvoidanceStrategy] cur_speed: v, cur_x: ..., cur_y: ...,
     agv_2_barrer_dis: d, agv_2_stop_dis: s, current_soft_acc_: a, cur_speed_soft_dis: sd,
     barrier_y: by, y_diff_dis: yd`, `start emc stop`, `jump limit, start soft stop`,
@@ -142,13 +142,6 @@ camera_server_ipu `356_01_12_01`.
   - `scan_*_png`, `scan_*_mcap`, `event_avoidance_debug`, `nav_hmi`, `lidar_driver` exist as folders
     or 0-byte files on M100 and are often empty; live `nav_process/*.log` files can be 0 bytes while
     all data is in `*_gz`.
-- **`MOC002520` and `MOC002224` on M100:**
-  - `MOC002520` ("Emergency stop") came from the obstacle EMC on every M100 seen (`start emc stop`
-    -> `SendEmcStopCmd` -> MCU `PushError 0x2520` -> stiff stop -> `EmcObstacle`,
-    `OBSEMC_NEED_RESET_LOCATION` requiring manual `ResetError`). It is the MCU's e-stop, though: an
-    e-stop button raises it too (seen on M5F); mcu_logger `EMCIoCheck` says which.
-  - `MOC002224` ("Motor power voltage too low") coinciding with `PowerSwitch InActive` and
-    `roboot [Restart]` in `nav_default` is simply manual power-off.
 - **`nav_client/utils` (`vos_interface.py`) & `nav_client/debug` (`online.py`):**
   - `utils`: `Received qs data:{'request_name': 'register_or_unregister', 'request_source': 'QS',
     'request_params': {'type': 'unregister'|'register'}}`, wait/cancel lines (`开始等待最后一个已下发动作完成`,
@@ -167,27 +160,6 @@ camera_server_ipu `356_01_12_01`.
     (`_close_socket_clean`, online False -> False) and reopened about every 60 s. Not a network
     problem: `online.py` leaves these out of the drop count (skill 1.0.0 counted them: the "15
     drops" and "13 drops" it reported on two robots were all such recycles).
-- **`fusion_server` on M100 (`356_01_vos6004_01`):**
-  - Writes `fusion_server/default.log` and `fusion_server/error.log` (`latest.log` is 0 B and
-    `fusion_server_gz` may not exist).
-  - `ekf_ros.cpp` `Manual:...` lines omit `, CheckBarcodeMode:N`.
-  - `fusion_server/error.log` reveals vendor names for `barcode broken` statuses: `status=2` =
-    `circle loss`, `status=3` = `barcode decode failed`, `status=6` = `barcode not in map` (normal
-    pass, spammed at E level).
-- **`camera_server_ipu` on M100 (`356_01_12_01`):**
-  - `info_gz/*.gz` does not emit `decode_state event=...`; instead it logs
-    `zmq send map Message:{"barcode_id":N,"confidence":100,"data_source":"barcode","position":{...}}`
-    for decodes, `barcode_camera_observer.cpp:...] decode failed`, `CircleRegionDetection.cc:...]
-    obj_barcode_.size(): 0`, and `QuicktronDecoder.cc:...] [Decode Failed] Insufficient contrast`.
-  - Some robots have E-level-only `info.log` with 4-digit glog dates (`E1128 ...`) and an
-    unrotated `err/camera_server_err` that can exceed 800 MB (`report.py` flags > 200 MB unrotated
-    files).
-- **`nav_info` on M100:**
-  - Useful fields: `nav_actions_status` (1=running, 2=done, 5=queued), `chassis.planner_state`,
-    `chassis.chassis_enable`, `emc_button_pressed`, `obstacle_emc_triggered`, `remote_emc_triggered`.
-  - `ce_button_status` stays `WAIT_RESET` all day on M100 — ignore it.
-  - `bar_code` / `point_code` can remain frozen for tens of metres while driving normally (~80 m seen);
-    `timeline.py` warns when this happens — confirm reads in `fusion_server` `add barcode`.
 - **`vision_record` `position` meaning:** with `confidence: 100` (mapped code), `position` is the
   robot/code map pose in mm; with `confidence: 0` (code not in map, e.g. equipment attachment
   reference codes), `position` is the camera-measured relative offset in mm (`qr.py` labels conf 0
@@ -211,20 +183,6 @@ camera_server_ipu `356_01_12_01`.
   `nav_process version:`. `last_reboot.log` (wtmp) showed 0 reboots on one robot after 4 power cycles.
 - **`nav_client/agv_location`** (10 Hz, days): `now x:<mm> y:<mm> heading:<centi-deg> robot_state:N
   tray_heading:<deg>° rack_heading:N`. `actions.py --path` measures passes over a segment from it.
-- **`ChassisMove` on M100** ends (`status:2`) when the path is accepted, ~3 s before the robot moves
-  (start-up beep), with params `line_code`, `start_x/y`, `target_x/y` (mm), `start_heading`
-  (centi-deg), `load_info{type,length,width,heading,leg}`. Its duration says nothing about the drive.
-- **`motion_control_chip` on M100** rotates every ~3.5 min and keeps ~11 files (~40 min): wheel
-  currents (`data.chassis.chassis_model.{left,right}_wheel.motor_driver.I`) are only there for the
-  last ~40 min before collection.
-- **Safety edge / bumper (CE M100)**: MCU IO `fbc` (0x231) and `bbc` (0x261), nav_qcan `touchEdge`,
-  safety PLC `C14_6` (NAV060064) / `C14_5` (NAV060065); MCU `0x2521` = MOC002521; mcu_logger
-  `cmg_handle_contact_detector ... Front contact detected` at ~100 Hz while pressed. See
-  `playbook_safety_edge.md`.
-- **Lidar**: `obstacle` shows the model (`R2000Detect` / `[R2000][ID4]` on all M100 seen so far;
-  `RNDetect` on others). `sick_nano` (SickSafetyscannersRos) and `scan` (serial
-  `laser_driver`) can exist with only `TCP error code: 113` / serial errors: do not
-  infer a SICK scanner from the module list.
 - **Up camera** (`camera_server_ipu/up_image_jpg`, lift robots): same file-name pattern as the down
   camera; frames at `UpCameraGuide` / lift and after `TrayPutDown`. Status 2 + the rack code id =
   rack seen and decoded; compare frames before and after a collision for a turned rack.
@@ -233,10 +191,6 @@ camera_server_ipu `356_01_12_01`.
 - **pm2_agent `AGV_SOFTWARE_INFO`** (every few s): `cpu_usage`, `mem_usage`, `disk_usage`,
   `top_cpu`. `mem_usage` ~99 % is normal on M100 (median 98.9 % on five robots; ~70 % on M5 / C56):
   not memory pressure by itself.
-- **Vision actions on M100**: `UpCameraGuide` before `LiftUp`, `DownVisionGuide` before
-  `TrayPutDown`, `UpCameraCheck` from VOS (params `delta_x`, `delta_y`, `delta_heading`). nav_default
-  `get_up_camera_data.h`: `get up camera data: {"relia", "x", "y", "yaw"}`, `x_offset, y_offset,
-  angle_offset, rack_code`, `rack base tray angle` (centi-deg). See `playbook_camera_vision.md`.
 - **`Newadsorption`** (going online): `OnPointOrLine` (`now x:.. y:.. not on point or line`) then
   `SearchAndConfirmPoint` (`no points around:100`) -> NAV060060 (`playbook_localization.md`).
 - **`nav_default` `zmq_port.cpp` (`tcp://0.0.0.0:25252`):** connection to `error_mapper`
@@ -244,10 +198,7 @@ camera_server_ipu `356_01_12_01`.
   affect fault reporting to VOS.
 
 
-## Learned from M5F and the C56 vacuum variant (one site, December 2026)
-
-M5F `M5F-CBDQS0N-82` (`robot_type QINGLUAN`, a fork-and-mast tote robot with `tray_lift`) and C56
-`WORKBIN_VACUUM`. Same layout as above; what was new:
+## CAN inputs, orders, hidden codes, clocks
 
 - **nav_client file names** can cover several hours each (`system_tcp-2026-12-11-12.log` holds
   12:00-18:00). Files dated long after the collection (`nav_info-2028-04-08-03.log`) are left over
@@ -255,6 +206,22 @@ M5F `M5F-CBDQS0N-82` (`robot_type QINGLUAN`, a fork-and-mast tote robot with `tr
 - **nav_qcan `[FrameFilter]`**: `<name> | old:0 new:1 | cnt:2/3 | status:FILTERING` while a CAN input
   settles, then `✓ VALUE_UPDATED: <name> | 0 -> 1 | after 4 frames`. The only place some inputs show
   (suction switches, `chargeState`): `signals.py` lists them as source `qcan`.
+- **Raw CAN frames**: nav_qcan `CAN Frame Buffer Dump` blocks (`<time> can0 593 [8] 00 C6 1C ...`,
+  the id in decimal: 593 = 0x251; about 20 s around each take and put) and mcu_logger `StdId 0x261
+  0x02 data: 0002 0000 ...`. Register r of an input (`params.py signal`) is byte 1 + r % 7 of frame
+  r / 7 (byte 0 is the frame number). `signals.py --source can` decodes them, and does so by itself
+  when nav_qcan logged no `VALUE_UPDATED`: they also show inputs the robot never filters or reports.
+- **RCS orders** (system_tcp `/qsh/push/action/request`, action_handle): `jobSn` says what a move is
+  for: `CM_IDLE_PARKING_*` = sent to a parking point, `DEADLOCK_*` = sent aside for another robot,
+  `CHARGE_*`, `EXIT_CHARGE_*`, `CM_QP_*` = a put-away job. The 13 digits after the prefix are the
+  unix time (ms) at which the RCS created the job. nav_default `begin process action:<name>
+  key:<key>`: the same key again = the same order sent again.
+- **Room asked for** (lock_request `spaceLock`): the outline the RCS reserves (`shapes[0].points`,
+  `radius`). `map/walle_configs/editMap.json` (some dumps) has the site map: points with type and
+  position (m), lines with their direction.
+- **Side-camera photos** (C56, `qrlocation_net/2D_image`): `<date-time-ms>_<shelf
+  code>_<dx>_<dy>_<dz>_...jpg`, mm; `images.py` lists them, report.py shows those of a failed arm
+  action.
 - **QSH000005** "NAV connection lost, command sending failed": nav_client sent one nav action 10
   times, 4 s apart, without an accepted reply (`ctx` `Failed to send nav action after 10 count`,
   then `nav_com` `report_error_code:QSH000005`). Usually nav_default rejected it (`action ResetError
@@ -265,26 +232,24 @@ M5F `M5F-CBDQS0N-82` (`robot_type QINGLUAN`, a fork-and-mast tote robot with `tr
 - **Codes kept out of reports**: nav_default `[ReportErrorMsg] filter <why>, code=<CODE>` (e.g. in
   remote e-stop mode) means the code is active but never reaches the heartbeat or VOS; report.py
   lists them under the fault inventory. A filtered MOC002301 while jogging also blocks going online
-  (QSH000001) until ResetError + AssignLocation.
+  (QSH000001) until ResetError + AssignLocation. `[ReportErrorMsg] ignore all errors ,<CODE>` hides
+  every code: after a boot until the first ResetError, and for 2-3 s around each one.
 - **MCU e-stop source** (mcu_logger): `EMCIoCheck ... MotionControl estop from planner triggered`
   (obstacle EMC) or `... estop signal from panel/dbox triggered` after `DevIOUpdate estop:...new:1`
   (an e-stop input). `ttGetInputParam ... Current x,y. Target x,y` before a 0x2515 is how far the
   robot was from its target point.
-- **The CE buttons** (`CE_BTN_4` RESET, `CE_BTN_5` START) and the remote e-stop are handled by
-  built-in code on M5F (`nav_script.cc ... [BTN_4_Active]`, `[RemoteEMC]`; context `RESET_FLAG`,
-  `START_FLAG`, `PAUSE_FLAG`, `REMOTE_EMC_STOP_ACTIVE`): the Lua scripts that `params.py signal`
-  lists for those inputs are not what runs. Trust the log lines (`playbook_remote_estop.md`).
 - **mcu_logger in a dump is the requested time window, trimmed**: the robot keeps hourly
   `mcu_logs/mcu_logger_<date>_<hour>.log` files, so an earlier incident may still be on the robot
   for a new download. motion_control_chip keeps ~50 min. pm2_agent cleans the disk at 85 %.
-- **VOS times**: VOS Event Trace operation times (offline, clear errors, online) were 10-55 s off
-  the robot's log time on this site; the request's own `timestamp` / requestId (unix ms, in
-  pm2_agent and `utils`) matches the robot. Fault start times come from the robot and match.
-  VOS Error History has err-level codes only: a warn code such as NAV060097 or a long NAV020003
-  never shows there.
+- **A download asked for too late** (over about 3.5 days) does not come back empty: mcu_logger is 0
+  bytes, but nav_process and nav_client hold the oldest files still there, from hours after the time
+  asked for. report.py warns when nav_default starts after it.
+- **VOS times**: VOS Event Trace operation times (offline, clear errors, online) are the VOS
+  server's clock, 10-70 s ahead of the robots at one site, about a minute behind at another.
+  `online.py` and report.py print the difference (from pm2_agent `startlog recv` `tmstamp`). Fault
+  start times come from the robot and match. An incident time taken from a VOS operation is often
+  the recovery, not the fault. VOS Error History has err-level codes only: a warn code such as
+  NAV060097 or a long NAV020003 never shows there.
 - **Site photos and videos** attached to a dump (FloorDesk `_media`) can show what the logs cannot:
   a load hanging off a rack, a bin sticking out. A VOS "fault recovered" with no operation in the
   Event Trace does not mean the robot was freed or resumed work.
-- **Known noise on M5F** (tagged by the scripts): `is_ql_tray_lift_disable.h` axis queries at boot,
-  `possible EventEmitter memory leak detected`, `touch_panel.py` `'PanelManage' object has no
-  attribute 'ID'`, MCU `parse_io_config ... don't have key 'filter_cnt'`.

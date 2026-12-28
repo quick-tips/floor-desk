@@ -4,18 +4,21 @@ From the error-mapper rules: NAV020002 = obstacle emergency stop (err), NAV02000
 warning, NAV020004 = approach warning, NAV020009 = long obstacle wait (err). Look at nav_info
 `nav_status` (`obstacle_avoidance`, `barrier_distance`, `barrier_angle`), `field_violation`, HMI
 `FrontObstacleAvoidance` / `RearObstacleAvoidance`, `oa_detect_result` (`EMC_STOP`), `obstacle`
-(`[DIAG] After detect: nearest=(x, y, z)`, ghost points), lidar `h100.log` fps (~30 pub fps normal)
-and any `nav_process/scan_*_png` / `obstacle_driver_png` images. Repeated warnings at the same pose
-point to a fixed object near the path; random poses point to people/forklifts or sensor noise.
-A warn-level NAV020003 can hold a robot for many minutes without becoming NAV020009 and without a
-VOS Error History record (warn codes are not recorded there); report.py deep-dives warn episodes
-of a minute or more.
+(`Found Barrier`, ghost points; not `[DIAG] After detect: nearest`, which is always 0,0,0), lidar
+`h100.log` fps (~30 pub fps normal) and any `nav_process/scan_*_png` images. A few dumps have
+`obstacle_driver_png/png_zip/<time>.zip`: 200 pictures of what the lidar saw around the stop
+(report.py lists them; unpack one into the scratch folder). Repeated warnings at the same pose point
+to a fixed object near the path; random poses point to people/forklifts or sensor noise. An obstacle
+at 0.00 m means that no lidar data has come yet (after a boot), not that something is there. A
+warn-level NAV020003 can hold a robot for many minutes without becoming NAV020009 and without a VOS
+Error History record (warn codes are not recorded there); report.py deep-dives warn episodes of a
+minute or more.
 
 ## M100 (nav_process `356_00_429_01`, Pepperl+Fuchs R2000 lidars)
 
 Learned from five M100s: a dynamic side-entry while driving loaded at 1.04 m/s, a rack that caught
-a guardrail (section 8) and several other `MOC002520` events. Which lidar a robot has shows in
-`obstacle` (`R2000Detect` / `[R2000][ID4]` vs `RNDetect` / `[RN][ID4]`), not in the module list:
+a guardrail (section 8) and several other `MOC002520` events. The lidar's name is in `obstacle`
+(`R2000Detect` / `[R2000][ID4]` or `RNDetect` / `[RN][ID4]`; both seen on M100), not in the module list:
 `sick_nano` and `scan` can exist with only connection errors.
 
 1. **`MOC002520` ("Emergency stop") is the MCU's e-stop, whatever triggered it.** On the M100s it

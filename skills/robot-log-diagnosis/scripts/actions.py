@@ -24,9 +24,15 @@ side-camera deltas ("compare delta x/y/z"), the error code reported right after 
 (nav_com report_error_code), the source (RCS/VOS, from nav_client ctx). From motion_control_chip
 status_update where it covers the run (unless --no-axes): how far each axis went (max), and
 target - max ("margin") when there is a target.
+Picks and puts (TrayLiftUp / TrayPutDown, WorkbinArmTake / WorkbinArmPut) also show the robot's load
+sensor (nav_default OnLoadSig / NoLoadSig on M5F, LoadSig / *NoLoad on C56): on or off at the end of a
+pick and at the start of a put, and how often it changed while carrying. A Charge run shows the charger
+and how far the robot moved back after docking (its springs push when the wheels are freed), to compare
+chargers.
 "Unusual" = a margin far from the other successful runs of the same action (robust z-score
-> 3.5), or no axis_stop where most runs have one. Margins are only computed for axes that a
-sensor normally stops (axis_stop in most successful runs, e.g. the C56 arm stretch stopped by the
+> 3.5), or no axis_stop where most runs have one; a pick that "worked" with no load on board, a
+TrayPutDown with none, a put that failed with the load signal off. Margins are only computed for axes
+that a sensor normally stops (axis_stop in most successful runs, e.g. the C56 arm stretch stopped by the
 clamp beam). Durations are listed, not flagged: they depend on travel (slot height, path).
 Times are robot-local log time, "HH:MM:SS[.fff]" (date = collection date) or "YYYY-MM-DD HH:MM:SS".
 """
@@ -41,6 +47,7 @@ sys.path.insert(
 
 import argparse
 import ast
+import bisect
 import collections
 import datetime as dt
 import json
@@ -63,6 +70,18 @@ RX_AXSTOP = re.compile(r"axis_stop\.cc:\d+\] .*?\"action_params\":\{\"(\w+)\"")
 RX_ERRCHG = re.compile(r"errors code changed new errors:\[(.*?)\]")
 RX_REPORT = re.compile(r"report_error_code:(\w+)")
 RX_SEND = re.compile(r"send nav action (\{.*)")
+RX_KEY = re.compile(r"begin process action:\w+ key:(\S+) id:(\S+)")
+RX_LOAD = re.compile(
+    r"\] name : (OnLoadSig|LoadSig|NoLoadSig|\w+NoLoad) (?:Active|InActive)\b"
+)
+RX_CHARGER = re.compile(r"Found charge point: pointCode=(\w+)")
+RX_DOCK = re.compile(r"record charge dock pose: \((-?\d+), ?(-?\d+)\)")
+RX_DOCK_OFFSET = re.compile(
+    r"charge dock pose offset: .*distance=(\d+)mm, threshold=(\d+)mm"
+)
+RX_PLANNER_POSE = re.compile(r"\] pose:\((-?\d+),(-?\d+)\)")
+PICKS = ("TrayLiftUp", "WorkbinArmTake")
+PUTS = ("TrayPutDown", "WorkbinArmPut")
 CHASSIS = {"ChassisMove", "ChassisRotate"}
 RESULT = {"2": "ok", "3": "FAILED"}
 DEC = json.JSONDecoder()
@@ -81,6 +100,10 @@ class Action:
             None,
         )
         self.axes = {}  # axis -> [max, final, peak |I|, min]
+        self.key = ""  # the RCS order: the same key again = the same order sent again
+        self.load_on = None  # load sensor at the end of a pick / the start of a put
+        self.notes = []  # load sensor and charger, in words
+        self.charge = {}
         self.flags = []
         self.sensor_axes = (
             set()
@@ -101,9 +124,10 @@ class Action:
 
 def read_actions(d, a, b):
     acts, recv, order = {}, {}, []
-    metric_lines, err_changes = [], []
+    metric_lines, err_changes, load_edges, keys = [], [], [], {}
+    charging = None  # the Charge run in progress
     for t, line in iter_window(d.nav("nav_default"), a, b):
-        m = RX_UPD.search(line)
+        m = RX_UPD.search(line) if "update bt action:" in line else None
         if m:
             aid, name, st = m.groups()
             act = acts.get(aid)
@@ -114,8 +138,22 @@ def read_actions(d, a, b):
                 act.start = act.start or t
             else:
                 act.end, act.result = t, RESULT.get(st, "status " + st)
+            if name == "Charge":
+                charging = act if st == "1" else None
             continue
-        m = RX_RECV.search(line)
+        if "] name : " in line:
+            m = RX_LOAD.search(line)
+            if m:
+                load_edges.append((t, m.group(1)))
+            continue
+        if "begin process action:" in line:
+            m = RX_KEY.search(line)
+            if m:
+                keys[m.group(2)] = m.group(1)
+            continue
+        if charging and charge_line(charging.charge, line):
+            continue
+        m = RX_RECV.search(line) if "received data: {" in line else None
         if m:
             try:
                 j, _ = DEC.raw_decode(m.group(1))
@@ -123,21 +161,22 @@ def read_actions(d, a, b):
             except ValueError:
                 pass
             continue
-        for rx, kind in (
-            (RX_TARGET, "target"),
-            (RX_MOVE_END, "end"),
-            (RX_AXSTOP, "stop"),
-            (RX_CAM, "cam"),
+        for text, rx, kind in (
+            ("_position: ", RX_TARGET, "target"),
+            ("AxisMoveAbsolute", RX_MOVE_END, "end"),
+            ("axis_stop.cc", RX_AXSTOP, "stop"),
+            ("compare delta x:", RX_CAM, "cam"),
         ):
-            m = rx.search(line)
+            m = rx.search(line) if text in line else None
             if m:
                 metric_lines.append((t, kind, m.groups()))
                 break
         else:
-            m = RX_ERRCHG.search(line)
+            m = RX_ERRCHG.search(line) if "errors code changed" in line else None
             if m:
                 err_changes.append((t, re.findall(r'"(\w+)"', m.group(1))))
     for act in order:
+        act.key = keys.get(act.id, "")
         j = recv.get(act.id) or {}
         act.params = {
             k: v
@@ -203,7 +242,113 @@ def read_actions(d, a, b):
                 for c in cs
             ]
             act.errors = list(dict.fromkeys(near))
+    add_load(order, load_edges)
+    for act in order:
+        if act.charge:
+            act.notes.append(charge_note(act.charge))
     return order, added
+
+
+def charge_line(c, line):
+    """Take the charger, dock pose, tries and offsets of a Charge run from one nav_default line."""
+    if "Found charge point" in line:
+        m = RX_CHARGER.search(line)
+        if m:
+            c["charger"] = m.group(1)
+    elif "record charge dock pose" in line:
+        m = RX_DOCK.search(line)
+        if m:
+            c["dock"] = (int(m.group(1)), int(m.group(2)))
+    elif "on event:BeginCharge" in line:
+        c["tries"] = c.get("tries", 0) + 1
+    elif "charge dock pose offset:" in line:
+        m = RX_DOCK_OFFSET.search(line)
+        if m and "limit" not in c:
+            c["back"], c["limit"] = int(m.group(1)), int(m.group(2))
+    elif "] pose:(" in line:
+        # where the robot stands once the wheels hold again (the first pose after BeginCharge)
+        m = RX_PLANNER_POSE.search(line)
+        if m and c.get("tries") and "dock" in c and "back" not in c:
+            x, y = int(m.group(1)), int(m.group(2))
+            c["back"] = round(math.hypot(x - c["dock"][0], y - c["dock"][1]))
+    else:
+        return False
+    return True
+
+
+def charge_note(c):
+    s = "charger %s" % c.get("charger", "?")
+    if "back" in c:
+        s += ", moved back %d mm after docking" % c["back"]
+        if "limit" in c:
+            s += " (limit %d mm)" % c["limit"]
+    if c.get("tries", 0) > 1:
+        s += ", %d tries" % c["tries"]
+    return s
+
+
+def add_load(acts, edges):
+    """The load sensor at the end of every pick and the start of every put, and what is odd about it.
+    Nothing when the robot has no such signals."""
+    if not edges:
+        return
+    sensors = {n for _, n in edges if n not in ("OnLoadSig", "LoadSig")}
+    states, off = [], set()  # [(t, on)] of every change
+    for t, n in sorted(edges):
+        if n in ("OnLoadSig", "LoadSig"):
+            off.clear()
+        else:
+            off.add(n)
+        on = not (off and off >= sensors)  # two sensors: no load only when both say so
+        if not states or states[-1][1] != on:
+            states.append((t, on))
+    times = [t for t, _ in states]
+
+    def at(t):
+        i = bisect.bisect_right(times, t)
+        return states[i - 1][1] if i else None
+
+    picked, failed = (
+        None,
+        {},
+    )  # end of the last pick; order key -> start of its failed put
+    for act in sorted((x for x in acts if x.start), key=lambda x: x.start):
+        if act.name in PICKS and act.end:
+            act.load_on = at(act.end + dt.timedelta(seconds=0.5))
+            if act.load_on is not None:
+                act.notes.append(
+                    "load sensor %s at the end" % ("on" if act.load_on else "OFF")
+                )
+            if act.result == "ok":
+                picked, failed = act.end, {}
+                # a C56 checks its load itself (its sensor only flickers); an M5F does not
+                if act.load_on is False and act.name == "TrayLiftUp":
+                    act.flags.append("no load on board after this pick")
+        elif act.name in PUTS:
+            act.load_on = at(act.start)
+            if act.load_on is None:
+                continue
+            s = "load sensor %s at the start" % ("on" if act.load_on else "OFF")
+            if picked:
+                n = bisect.bisect_right(times, act.start) - bisect.bisect_right(
+                    times, picked
+                )
+                s += ", %d changes in the %.0f s since the pick" % (
+                    n,
+                    (act.start - picked).total_seconds(),
+                )
+            if act.key and act.key in failed:
+                s += (
+                    "; the same order as the failed put at %s, with no pick between"
+                    % fmt_t(failed[act.key])
+                )
+            act.notes.append(s)
+            if act.load_on is False and (
+                act.result == "FAILED" or act.name == "TrayPutDown"
+            ):
+                act.flags.append("load sensor off when this put started")
+            if act.result == "FAILED" and act.key:
+                failed.setdefault(act.key, act.start)
 
 
 def add_axis_stats(d, acts, window_end):
@@ -307,7 +452,7 @@ def detail(act):
             parts.append(s)
     if act.cam:
         parts.append("camera dx %.1f dy %.1f dz %.1f" % act.cam)
-    return "; ".join(parts)
+    return "; ".join(parts + act.notes)
 
 
 RX_LOC = re.compile(r"now x:(-?\d+) y:(-?\d+) heading:(-?\d+) robot_state:(-?\d+)")
@@ -350,7 +495,7 @@ def poses_in(d, windows):
 
 
 def traversal(act, poses):
-    """How the robot drove one ChassisMove segment, from its poses: None if it never got onto it."""
+    """How the robot drove one ChassisMove segment, from its poses; a string says why there is nothing."""
     p = act.params
     try:
         sx, sy, tx, ty = (
@@ -360,10 +505,12 @@ def traversal(act, poses):
             p["target_y"] / 1000,
         )
     except (KeyError, TypeError):
-        return None
+        return "no start / target in the params"
     length = math.hypot(tx - sx, ty - sy)
     if length < 0.05:
-        return None
+        return "only %.0f mm to go" % (length * 1000)
+    if not poses:
+        return "agv_location does not cover it"
     ux, uy = (tx - sx) / length, (ty - sy) / length
     on, left_seg = [], False
     for t, x, y, h, st in poses:
@@ -377,7 +524,7 @@ def traversal(act, poses):
             left_seg = True
             break
     if not on:
-        return None
+        return "not on this segment within 90 s"
     x0, y0 = on[0][1], on[0][2]
     moving = [r for r in on if math.hypot(r[1] - x0, r[2] - y0) > 0.02] or on
     # the drive ends at arrival or when the robot stops for 2 s (it can stand on the segment long after a fault)
@@ -402,7 +549,8 @@ def traversal(act, poses):
     return {
         "t0": moving[0][0],
         "t1": moving[-1][0],
-        "reached": max(r[5] for r in on),
+        # not a jog or a push after the stop
+        "reached": max(r[5] for r in moving),
         "lat": lat,
         "dev": max(dev),
         "vmax": max(v) if v else 0.0,
@@ -462,8 +610,8 @@ def print_path_runs(d, acts, added, rx):
     rows = []
     for i, r in enumerate(runs):
         tr = traversal(r, poses.get(i, []))
-        if tr is None:
-            rows.append((r, None, None, []))
+        if isinstance(tr, str):
+            rows.append((r, None, tr, []))
             continue
         wp = wheel_peaks(d, tr["t0"], tr["t1"])
         errs = list(
@@ -501,8 +649,8 @@ def print_path_runs(d, acts, added, rx):
         load = str(r.load.get("type") or "-")
         if tr is None:
             print(
-                "  %-18s %-12s %-5s  no poses on this segment (agv_location gap?)"
-                % (when(r.start), r.params.get("line_code"), load)
+                "  %-18s %-12s %-5s  - (%s)"
+                % (when(r.start), r.params.get("line_code"), load, wp)
             )
             continue
         notes = list(errs)
@@ -676,6 +824,33 @@ def main():
             stops = sum(1 for r in ok if r.stops.get(ax))
             if stops:
                 nums.append("%s axis_stop in %d/%d" % (ax, stops, len(ok)))
+        seen = [r.load_on for r in ok if r.load_on is not None]
+        if seen:
+            nums.append(
+                "load sensor on at the %s in %d/%d"
+                % ("end" if name in PICKS else "start", sum(seen), len(seen))
+            )
+        back = collections.defaultdict(list)
+        for r in runs:
+            if "back" in r.charge:
+                back[r.charge.get("charger", "?")].append(r.charge["back"])
+        if back:
+            nums.append(
+                "moved back after docking: "
+                + ", ".join(
+                    "charger %s %s mm x%d"
+                    % (
+                        c,
+                        (
+                            "%d" % min(v)
+                            if min(v) == max(v)
+                            else "%d-%d" % (min(v), max(v))
+                        ),
+                        len(v),
+                    )
+                    for c, v in sorted(back.items())
+                )
+            )
         print(
             "  %-26s %5d %6d %7d  %-22s %s"
             % (
