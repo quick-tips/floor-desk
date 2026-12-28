@@ -1,5 +1,5 @@
 import { join } from 'path'
-import { type Dump, type RobotType, SKILL_ID } from '../shared/types'
+import { type Dump, LEGACY_SKILL_ID, type RobotType, SKILL_ID } from '../shared/types'
 import { broadcast, exists, paths, readJson, shortId, slugify, writeJson } from './util'
 
 const file = (): string => join(paths.data, 'robot-types.json')
@@ -27,18 +27,59 @@ export async function getRobotTypes(): Promise<RobotType[]> {
       changed = true
     }
   }
+  if (refreshBuiltIns(cache, defaults)) changed = true
   if (changed) await writeJson(file(), cache)
   await writeJson(migrationsFile(), applied)
   return cache
 }
 
+const reportDifferences = (model: string): string =>
+  `If modules, log formats, fault codes, thresholds or sensors differ from what the skill describes, list them in a "Differences from the skill" section of the report and propose additions for these ${model} notes or for the skill.`
+
 /** Model notes are passed to the agent with every analysis of that robot type. */
-function unverifiedModelNotes(model: string): string {
+function checkedModelNotes(model: string): string {
   return [
-    `The diagnosis skill (${SKILL_ID}) was written from M5 dumps and has not been checked against ${model} yet.`,
-    `${model} is expected to use mostly the same dump layout (params-v9.json, nav_client/, mcu_logger/, camera_server_ipu/, ...) and fault-code families, possibly with minor differences.`,
-    `If modules, log formats, fault codes, thresholds or sensors differ from what the skill describes, list them in a "Differences from the skill" section of the report and propose additions for these ${model} notes or for the skill.`
+    `The diagnosis skill (${SKILL_ID}) has been checked against ${model} dumps: its references/models.md (skill 1.4.0 and newer) says what is normal on this model.`,
+    reportDifferences(model)
   ].join('\n')
+}
+
+/**
+ * Until skill 1.4.0 the M100 and C56 types said the skill had not been checked against them and their
+ * rules were a guess. A type is only added once, so replace that in saved types too, unless it was edited.
+ */
+function refreshBuiltIns(saved: RobotType[], defaults: RobotType[]): boolean {
+  let changed = false
+  for (const [id, model] of [
+    ['quicktron-m100', 'M100'],
+    ['quicktron-c56', 'C56']
+  ]) {
+    const type = saved.find((t) => t.id === id)
+    const now = defaults.find((t) => t.id === id)
+    if (!type || !now) continue
+    const oldNotes = [
+      `The shared skill (${LEGACY_SKILL_ID})`,
+      `The diagnosis skill (${SKILL_ID})`
+    ].map((skill) =>
+      [
+        `${skill} was written from M5 dumps and has not been checked against ${model} yet.`,
+        `${model} is expected to use mostly the same dump layout (params-v9.json, nav_client/, mcu_logger/, camera_server_ipu/, ...) and fault-code families, possibly with minor differences.`,
+        reportDifferences(model)
+      ].join('\n')
+    )
+    if (oldNotes.includes(type.notes)) {
+      type.notes = now.notes
+      changed = true
+    }
+    if (
+      type.description ===
+      `Detection rules are a guess (robot_type_name ${model} / robot_type_code ${model}…) until the first ${model} dump confirms them.`
+    ) {
+      type.description = now.description
+      changed = true
+    }
+  }
+  return changed
 }
 
 function builtInTypes(): RobotType[] {
@@ -58,26 +99,26 @@ function builtInTypes(): RobotType[] {
       name: 'Quicktron M100',
       vendor: 'Quicktron',
       description:
-        'Detection rules are a guess (robot_type_name M100 / robot_type_code M100…) until the first M100 dump confirms them.',
+        'Carrier that lifts and turns a rack (robot_type_code M100…, robot_type CARRIER).',
       color: '#34d399',
       rules: [
         { field: 'robot_type_name', pattern: '^M100$' },
         { field: 'robot_type_code', pattern: '^M100' }
       ],
-      notes: unverifiedModelNotes('M100')
+      notes: checkedModelNotes('M100')
     },
     {
       id: 'quicktron-c56',
       name: 'Quicktron C56',
       vendor: 'Quicktron',
       description:
-        'Detection rules are a guess (robot_type_name C56 / robot_type_code C56…) until the first C56 dump confirms them.',
+        'Workbin robot with an arm that clamps bins or holds them by vacuum (robot_type_code C56…, robot_type WORKBIN_CLAMP or WORKBIN_VACUUM).',
       color: '#fbbf24',
       rules: [
         { field: 'robot_type_name', pattern: '^C56$' },
         { field: 'robot_type_code', pattern: '^C56' }
       ],
-      notes: unverifiedModelNotes('C56')
+      notes: checkedModelNotes('C56')
     }
   ]
 }
