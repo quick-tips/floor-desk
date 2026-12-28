@@ -103,6 +103,7 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
     return [
       a.title,
       a.dumpName,
+      ...(a.extraDumps ?? []).map((d) => d.name),
       a.robotTypeName,
       locName,
       ...(f ? [...f.codes, f.cause, f.category, f.qr ?? ''] : [])
@@ -400,6 +401,20 @@ function AnalysisView({
                 >
                   {meta.dumpName}
                 </button>
+                {meta.extraDumps?.map((d) => (
+                  <button
+                    key={d.dumpId}
+                    className="font-mono text-[12px] text-brand-600 hover:underline"
+                    title={
+                      d.fetched
+                        ? t('The agent downloaded this dump from VOS for this analysis')
+                        : t('The agent also read this dump from the library')
+                    }
+                    onClick={() => go({ page: 'logs', dumpId: d.dumpId })}
+                  >
+                    + {d.name}
+                  </button>
+                ))}
                 {locationName && <Badge>{locationName}</Badge>}
                 <span className="tabular-nums" title={timeAgo(meta.createdAt)}>
                   · {formatDateTime(meta.createdAt)}

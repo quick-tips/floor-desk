@@ -30,6 +30,9 @@ export function handoffMarkdown(
     `# Handoff: ${meta.title}`,
     '',
     `Dump ${meta.dumpName}. The analysis ran on ${before} last; its session ${ended}.`,
+    ...(meta.extraDumps?.length
+      ? [`Other dumps it read: ${meta.extraDumps.map((d) => `${d.name} (${d.path})`).join('; ')}.`]
+      : []),
     '',
     "Below is everything that happened, oldest first: the user's messages, the agent's replies, and each tool it called with its input (→) and result (←). Long inputs and results are shortened; … marks a cut. Tool names are the earlier agent's own. Files it wrote are in the working directory.",
     ''

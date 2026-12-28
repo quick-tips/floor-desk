@@ -680,6 +680,15 @@ export interface Job {
 
 export type AnalysisStatus = 'running' | 'done' | 'error' | 'stopped'
 
+/** A dump an analysis' agent read besides the analysis' own (see AnalysisMeta.extraDumps). */
+export interface ExtraDump {
+  dumpId: string
+  name: string
+  path: string
+  /** The agent downloaded it from VOS for this analysis (the fetch_robot_logs tool). */
+  fetched?: boolean
+}
+
 export interface AnalysisMeta {
   id: string
   title: string
@@ -728,6 +737,8 @@ export interface AnalysisMeta {
    */
   agyPlanner?: string
   agyExecutor?: string
+  /** The library's other dumps the agent read or downloaded, in the order it got to them. */
+  extraDumps?: ExtraDump[]
   /** What the agent concluded, as it recorded it with the record_findings tool (latest call). */
   findings?: AnalysisFindings
   /** Tickets submitted to the support team from this analysis, oldest first. */

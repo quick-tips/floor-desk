@@ -1,8 +1,10 @@
 // Robot logs downloaded from VOS and, on request, analyzed as soon as they arrive: the download,
 // then extraction into the library, the robot's VOS errors (given to the agent) and the analysis.
+// An analysis' agent downloads logs into the library too (downloadIntoLibrary).
 
 import type {
   AutoAnalysis,
+  Dump,
   Job,
   RobotLogStage,
   VosDownload,
@@ -49,14 +51,54 @@ export async function downloadRobotLogs(
   req: VosRobotLogRequest,
   { onDump, onJob }: RobotLogHooks = {}
 ): Promise<VosRobotLogResult> {
-  const settings = await getSettings()
-  const loc = resolveLocation(settings, req.locationId)
-  const out: { result?: VosRobotLogResult; failure?: unknown } = {}
   const label = t('Robot logs · {robot} · {at} ±{n} min', {
     robot: req.label,
     at: req.at,
     n: req.minutes
   })
+  return runDownload(
+    req,
+    label,
+    async (saved, job, locationId) =>
+      req.analyze ? analyze(req, req.analyze, locationId, saved, job, onDump) : saved,
+    onJob
+  )
+}
+
+/**
+ * Downloads the robot's logs around a time as downloadRobotLogs does and extracts them into the
+ * location's library, for an analysis that needs them beside its own dump (the fetch_robot_logs
+ * tool). A job in the jobs list like any download, named as the agent's. Resolves with the dump.
+ */
+export async function downloadIntoLibrary(
+  req: VosRobotLogRequest,
+  onJob?: (jobId: string) => void
+): Promise<Dump> {
+  const label = t('Robot logs for an analysis · {robot} · {at} ±{n} min', {
+    robot: req.label,
+    at: req.at,
+    n: req.minutes
+  })
+  return runDownload(
+    req,
+    label,
+    async (saved, job, locationId) => {
+      setJobStep(job, t(STAGE_TEXT.extracting))
+      return intoLibrary(saved.file, locationId, job)
+    },
+    onJob
+  )
+}
+
+/** Runs a download, and `after` on the saved file, as one job; resolves with what `after` gives. */
+async function runDownload<T>(
+  req: VosRobotLogRequest,
+  label: string,
+  after: (saved: VosDownload, job: Job, locationId: string) => Promise<T>,
+  onJob?: (jobId: string) => void
+): Promise<T> {
+  const loc = resolveLocation(await getSettings(), req.locationId)
+  const out: { result?: T; failure?: unknown } = {}
   await runJob('vos', label, async (job) => {
     onJob?.(job.id)
     const onDownload = (key: unknown, got: unknown, total: unknown): void => {
@@ -73,7 +115,7 @@ export async function downloadRobotLogs(
       setJobStep(job, t('VOS is collecting the logs from the robot…'))
       const saved = await vos.downloadRobotLogs({ ...req, locationId: loc.id })
       job.outputPath = saved.file
-      out.result = req.analyze ? await analyze(req, req.analyze, loc.id, saved, job, onDump) : saved
+      out.result = await after(saved, job, loc.id)
     } catch (e) {
       out.failure = e
       throw e
@@ -83,6 +125,22 @@ export async function downloadRobotLogs(
   })
   if (out.result) return out.result
   throw out.failure ?? new Error(t('The download did not finish'))
+}
+
+/** Extracts a download into the location's library and resolves with its dump. */
+async function intoLibrary(file: string, locationId: string, job: Job): Promise<Dump> {
+  const imported = await importArchive(file, locationId)
+  // the file is moved to the backup folder once extracted, when Settings say to
+  job.outputPath = imported.archive
+  const [dump] = imported.dumps
+  if (!dump) {
+    throw new Error(
+      t(
+        'The download holds no log dump the library recognizes (no params-v9.json or module folders)'
+      )
+    )
+  }
+  return dump
 }
 
 /** The steps after the download: extract it, fetch the robot's VOS errors, start the analysis. */
@@ -98,20 +156,11 @@ async function analyze(
     setJobStep(job, t(STAGE_TEXT[s]))
     broadcast('vos:robotLogs', req.key, s)
   }
-  // the file is moved to the backup folder once extracted, when Settings say to
-  let file = saved.file
+  // where the download is now: extracting it can move it to the backup folder
+  const file = (): string => job.outputPath ?? saved.file
   try {
     stage('extracting')
-    const imported = await importArchive(saved.file, locationId)
-    file = job.outputPath = imported.archive
-    const [dump] = imported.dumps
-    if (!dump) {
-      throw new Error(
-        t(
-          'The download holds no log dump the library recognizes (no params-v9.json or module folders)'
-        )
-      )
-    }
+    const dump = await intoLibrary(saved.file, locationId, job)
     // its own problems are its to tell: the analysis starts anyway
     await onDump?.(dump.id, (detail) => setJobStep(job, detail)).catch(() => undefined)
     stage('analyzing')
@@ -128,11 +177,11 @@ async function analyze(
       effort: '',
       reportLanguage: auto.reportLanguage
     })
-    return { ...saved, file, dumpId: dump.id, analysisId: meta.id }
+    return { ...saved, file: file(), dumpId: dump.id, analysisId: meta.id }
   } catch (e) {
     const analyzeError = errMsg(e)
     // the download worked, so the job is done; it says what did not
     job.error = t('No analysis: {error}', { error: analyzeError })
-    return { ...saved, file, analyzeError }
+    return { ...saved, file: file(), analyzeError }
   }
 }

@@ -568,6 +568,9 @@ const zhCN: Record<string, string> = {
     '此分析自己的 Orchestrator 执行模型，优先于设置中的',
   'executor {name}': '执行模型 {name}',
   'report: {language}': '报告：{language}',
+  'The agent downloaded this dump from VOS for this analysis':
+    '智能体为此分析从 VOS 下载了该日志包',
+  'The agent also read this dump from the library': '智能体还读取了日志库中的该日志包',
   "The skill snapshot this analysis ran with: SKILL.md version, then a fingerprint of the skill's files":
     '此分析运行时使用的技能快照：SKILL.md 版本，以及技能文件的指纹',
   'skill {version}': '技能 {version}',
@@ -654,6 +657,10 @@ const zhCN: Record<string, string> = {
   'Robot history': '机器人历史',
   'Search analyses': '搜索分析',
   'Read report': '读取报告',
+  'Find dumps': '查找日志包',
+  'Download robot logs': '下载机器人日志',
+  'waiting for {id}': '等待 {id}',
+  'this robot': '本机器人',
   'Record findings': '记录结论',
   'Suggest skill update': '建议更新技能',
   'around the collection': '采集前后',
@@ -1421,6 +1428,8 @@ const zhCN: Record<string, string> = {
   'Could not extract {name}: {error}': '无法解压 {name}：{error}',
   'Exporting {name}': '正在导出 {name}',
   'Robot logs · {robot} · {at} ±{n} min': '机器人日志 · {robot} · {at} ±{n} 分钟',
+  'Robot logs for an analysis · {robot} · {at} ±{n} min':
+    '供分析使用的机器人日志 · {robot} · {at} ±{n} 分钟',
   'The download did not finish': '下载未完成',
   'The download holds no log dump the library recognizes (no params-v9.json or module folders)':
     '下载的内容中没有日志库能识别的日志包（没有 params-v9.json 或模块文件夹）',

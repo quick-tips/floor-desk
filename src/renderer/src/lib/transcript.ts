@@ -196,6 +196,8 @@ const APP_TOOL_LABELS: Record<string, string> = {
   robot_history: tl('Robot history'),
   search_analyses: tl('Search analyses'),
   read_report: tl('Read report'),
+  find_dumps: tl('Find dumps'),
+  fetch_robot_logs: tl('Download robot logs'),
   record_findings: tl('Record findings'),
   skill_suggestions: tl('Skill suggestions'),
   suggest_skill_update: tl('Suggest skill update')
@@ -234,6 +236,14 @@ function appToolSummary(tool: string, input: Record<string, unknown>): string {
         .join(' · ')
     case 'read_report':
       return s('analysis_id')
+    case 'find_dumps':
+      return [s('robot') || t('all robots'), s('at')].filter(Boolean).join(' · ')
+    case 'fetch_robot_logs':
+      return s('download_id')
+        ? t('waiting for {id}', { id: s('download_id') })
+        : [s('robot') || t('this robot'), s('at'), `±${input.minutes ?? 15} min`]
+            .filter(Boolean)
+            .join(' · ')
     case 'record_findings':
       return [list('codes'), s('cause')].filter(Boolean).join(' — ')
     case 'skill_suggestions':

@@ -16,7 +16,8 @@ export const AGY_RULE_FILE_LIMIT = 24_000
 
 /** Session-only agy settings (`--settings <file>`): permission rules and model roles for this analysis. */
 export function agySessionSettings(
-  dumpPath: string,
+  /** The folders holding dumps: the analysis' own, and those the agent may read beside it. */
+  dumpFolders: string[],
   allow: string[],
   deny: string[],
   roles: { planner: string; executor: string }
@@ -26,9 +27,9 @@ export function agySessionSettings(
     permissions: {
       // the app's own tools: a headless run calls an MCP tool only with a rule allowing it
       allow: [...allow.filter((r) => r.trim()), agyRule.mcp(AGY_MCP_SERVER, '*')],
-      // the dump is evidence: never written to, whatever the user's rules say (a rule for each
-      // spelling of its path, as agy matches rules against the path as the disk spells it)
-      deny: [...deny.filter((r) => r.trim()), ...agyRule.writeIn(dumpPath)]
+      // dumps are evidence: never written to, whatever the user's rules say (a rule for each
+      // spelling of a path, as agy matches rules against the path as the disk spells it)
+      deny: [...deny.filter((r) => r.trim()), ...dumpFolders.flatMap((f) => agyRule.writeIn(f))]
     }
   }
 }

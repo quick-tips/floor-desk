@@ -13,7 +13,7 @@ import { t } from '../shared/i18n'
  * Links and paths an agent writes in its messages and its report, opened from the app: a file://
  * URL, an absolute path, or a path relative to where it worked: report.md in its workspace,
  * scripts/report.py in its skill snapshot, nav_process/nav_hmi.log or params-v9.json somewhere in
- * the dump (whose logs sit a folder or two down).
+ * the dump (whose logs sit a folder or two down), or in another dump it read.
  */
 
 /** Opened with their default app these would run, not show: they are shown in their folder. */
@@ -88,7 +88,7 @@ function pathOf(target: string): string | null {
   return t ? normalize(t) : null
 }
 
-/** Where an analysis' relative paths are looked for: its workspace, its skill snapshot, its dump. */
+/** Where an analysis' relative paths are looked for: its workspace, its skill, its dump, others it read. */
 async function basesOf(analysisId: string | null): Promise<string[]> {
   const meta = analysisId ? agent.getMeta(analysisId) : undefined
   if (!meta) return []
@@ -98,7 +98,7 @@ async function basesOf(analysisId: string | null): Promise<string[]> {
     .then((es) => es.filter((e) => e.isDirectory()).map((e) => join(skills, e.name)))
     .catch(() => [])
   const dump = (await library.getDump(meta.dumpId))?.path ?? meta.dumpPath
-  return [meta.workspace, ...skillDirs, dump]
+  return [meta.workspace, ...skillDirs, dump, ...(meta.extraDumps ?? []).map((d) => d.path)]
 }
 
 /** The files and folders under `root`, shallowest first, as /-separated relative paths. */
