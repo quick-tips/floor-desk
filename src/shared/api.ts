@@ -6,6 +6,7 @@ import type {
   AnalysisMeta,
   AnalysisTicket,
   ContinueChoice,
+  FloorMap,
   Job,
   LibraryState,
   Location,
@@ -30,6 +31,8 @@ import type {
   VosConnectionInput,
   VosDownload,
   VosErrorLogRequest,
+  VosErrorMap,
+  VosErrorMapQuery,
   VosErrorRange,
   VosErrorRangeQuery,
   VosErrors,
@@ -230,6 +233,22 @@ export interface RlaApi {
   /** Every robot VOS knows, with IP and categories. */
   vosFleetRobots(locationId?: string): Promise<VosFleetRobot[]>
 
+  /**
+   * Every robot's errors that started in a time window, for the error map; 'vos:errorMapProgress'
+   * (location id, robots read, all of them) reports progress. Null when a newer call for the same
+   * location took over.
+   */
+  vosErrorMap(query: VosErrorMapQuery): Promise<VosErrorMap | null>
+
+  /** The location's floor map as last read from one of its robots; null when it never was. */
+  vosFloorMap(locationId: string): Promise<FloorMap | null>
+
+  /**
+   * Reads the floor map from a robot again. `ip`: from that robot, now and the next times; '' from
+   * whichever online robot answers first; undefined as the last time.
+   */
+  vosReadFloorMap(locationId: string, ip?: string): Promise<FloorMap>
+
   /** One page of the event trace (faults, VOS operations, hardware events), all robots or some. */
   vosEvents(query: VosEventQuery): Promise<VosEventPage>
 
@@ -406,6 +425,7 @@ export type RlaEventChannel =
   | 'ticket:progress'
   | 'ticket:rewrite'
   | 'vos:changed'
+  | 'vos:errorMapProgress'
   | 'vosApp:prompt'
   | 'vos:download'
   | 'vos:robotLogs'

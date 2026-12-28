@@ -4,23 +4,14 @@ import {
   AlertTriangle,
   Download,
   GanttChart,
-  History,
   List,
   Loader2,
-  MapPin,
   Network,
   RefreshCw,
   Search,
-  Settings as SettingsIcon,
   X
 } from 'lucide-react'
-import {
-  ALL_LOCATIONS,
-  type VosErrorRange,
-  type VosFault,
-  type VosFleetRobot,
-  type VosRobot
-} from '../../../shared/types'
+import type { VosErrorRange, VosFault, VosFleetRobot, VosRobot } from '../../../shared/types'
 import {
   epochOfWall,
   faultStateLabel,
@@ -32,7 +23,9 @@ import {
 import ErrorLogButton from '../components/ErrorLogButton'
 import EventTrace from '../components/EventTrace'
 import { usePaneWidth } from '../components/PaneResizer'
+import RobotFilters from '../components/RobotFilters'
 import RobotLogsDialog from '../components/RobotLogsDialog'
+import VosNeeded from '../components/VosNeeded'
 import { WindowControls } from '../components/WindowControls'
 import { HOUR, SPANS, useWindowEnd } from '../lib/window'
 import ErrorTimeline, {
@@ -41,10 +34,10 @@ import ErrorTimeline, {
   TimelineLegend
 } from '../components/ErrorTimeline'
 import { Button, Empty, SegmentedControl } from '../components/ui'
-import { cx, inputBase, searchInputCls } from '../lib/cls'
+import { cx, searchInputCls } from '../lib/cls'
 import { activeLocationOf, api, useAutoRefresh, useSettings } from '../lib/hooks'
-import { useNav } from '../lib/nav'
-import { logsRobotOf } from '../lib/robot'
+import { faultEvent, logsRobotOf } from '../lib/robot'
+import { ALL_ROBOTS, robotFilter } from '../lib/robotFilter'
 import { ipcError } from '../lib/format'
 import { t, tl, tp } from '../lib/i18n'
 
@@ -54,7 +47,10 @@ const STATUS: Record<number, [string, string]> = {
   2: [tl('under repair'), 'bg-amber-500']
 }
 
-/** A time to mark on a robot's timeline: the dump collection, or an event opened from the trace. */
+/**
+ * A time to mark on a robot's timeline: the dump collection, an event opened from the trace, or an
+ * error opened from the error map.
+ */
 interface Focus {
   /** Wall time "YYYY-MM-DD HH:mm:ss". */
   at: string
@@ -64,33 +60,39 @@ interface Focus {
   button: string
 }
 
+/** What a time the page was opened at is. */
+const MARKS: Record<'dump' | 'error', Omit<Focus, 'at'>> = {
+  dump: { label: tl('dump collected'), button: tl('Dump time') },
+  error: { label: tl('error'), button: tl('Error time') }
+}
+
 type Selection = { kind: 'fleet' } | { kind: 'robot'; robot: VosRobot; focus?: Focus }
 
 /**
  * VOS errors: all robots' event trace (faults, VOS operations, hardware events), or one robot's
  * Error History on a timeline with error-log downloads. `robot` + `at`: opened from a dump, whose
- * collection time is marked. Every Settings → VOS → Auto refresh, the robot list reloads, and so
- * does a window that reaches the present (moving on with it), unless its event list is scrolled
- * down to older events.
+ * collection time is marked, or (`mark` 'error') from the error map, at an error's start. Every
+ * Settings → VOS → Auto refresh, the robot list reloads, and so does a window that reaches the
+ * present (moving on with it), unless its event list is scrolled down to older events.
  */
 export default function VosErrorsPage({
   robot: initial,
-  at
+  at,
+  mark = 'dump'
 }: {
   robot?: VosRobot
   at?: string
+  mark?: 'dump' | 'error'
 }): React.JSX.Element {
   const settings = useSettings()
-  const isAll = settings?.activeLocationId === ALL_LOCATIONS
   const activeLoc = activeLocationOf(settings)
   const refresh = settings?.vosRefreshSeconds ?? 0
-  const { go } = useNav()
   const [sel, setSel] = useState<Selection>(() =>
     initial
       ? {
           kind: 'robot',
           robot: initial,
-          focus: at ? { at, label: tl('dump collected'), button: tl('Dump time') } : undefined
+          focus: at ? { at, ...MARKS[mark] } : undefined
         }
       : { kind: 'fleet' }
   )
@@ -125,56 +127,18 @@ export default function VosErrorsPage({
     )
   }
 
-  if (isAll) {
+  if (!activeLoc?.vosServer.trim()) {
     return (
-      <Empty
-        icon={<MapPin size={30} strokeWidth={1.6} />}
-        title={t('Choose a location for VOS errors')}
-      >
-        {t(
+      <VosNeeded
+        settings={settings}
+        chooseTitle={t('Choose a location for VOS errors')}
+        choose={t(
           'VOS connects to one site at a time. Pick a location to browse its robots and Error History.'
         )}
-        <div className="mt-4 flex flex-wrap justify-center gap-2">
-          {settings.locations.map((loc) => (
-            <Button
-              key={loc.id}
-              icon={<MapPin size={13} />}
-              onClick={() => void api.setActiveLocation(loc.id)}
-            >
-              <span>{loc.name}</span>
-              <span className="font-mono text-[11.5px] text-gray-400">
-                {loc.vosServer.trim() || t('not set up')}
-              </span>
-            </Button>
-          ))}
-        </div>
-      </Empty>
-    )
-  }
-
-  if (!activeLoc || !activeLoc.vosServer.trim()) {
-    return (
-      <Empty
-        icon={<History size={30} strokeWidth={1.6} />}
-        title={
-          activeLoc
-            ? t('VOS is not connected for {name}', { name: activeLoc.name })
-            : t('VOS is not connected')
-        }
-      >
-        {t(
+        connect={t(
           "Connect VOS (Vehicle Operation Suit) in Locations to browse robots' Error History and download their error logs."
         )}
-        <div className="mt-3">
-          <Button
-            variant="primary"
-            icon={<SettingsIcon size={13} />}
-            onClick={() => go({ page: 'locations', locationId: activeLoc?.id })}
-          >
-            {t('Set up VOS')}
-          </Button>
-        </div>
-      </Empty>
+      />
     )
   }
 
@@ -412,9 +376,6 @@ function RobotPicker({
 
 const FLEET_SPANS: [string, number][] = [...SPANS, [tl('14 d'), 336 * HOUR]]
 
-const sortNatural = (xs: string[]): string[] =>
-  [...xs].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
-
 /** All robots' event trace, filtered by bot kind (e.g. M5, C56), robot category or one robot. */
 function FleetEvents({
   locationId,
@@ -436,10 +397,7 @@ function FleetEvents({
   const browsing = useRef(false)
   const [robots, setRobots] = useState<VosFleetRobot[]>([])
   const [robotsError, setRobotsError] = useState('')
-  const [kinds, setKinds] = useState<string[]>([])
-  const [type, setType] = useState('')
-  const [subType, setSubType] = useState('')
-  const [ip, setIp] = useState('')
+  const [pick, setPick] = useState(ALL_ROBOTS)
 
   useAutoRefresh(refresh, () => {
     if (!live || browsing.current) return
@@ -463,64 +421,21 @@ function FleetEvents({
     }
   }, [reload, locationId])
 
-  const uniq = (xs: (string | undefined)[]): string[] =>
-    sortNatural([...new Set(xs.filter((x): x is string => !!x))])
-
-  const kindCounts = useMemo(() => {
-    const m = new Map<string, number>()
-    for (const r of robots) if (r.kind) m.set(r.kind, (m.get(r.kind) ?? 0) + 1)
-    return m
-  }, [robots])
-  const allKinds = useMemo(() => sortNatural([...kindCounts.keys()]), [kindCounts])
-  const activeKinds = useMemo(() => kinds.filter((k) => kindCounts.has(k)), [kinds, kindCounts])
-  const byKind = useMemo(
+  const filter = useMemo(
     () =>
-      activeKinds.length === 0
-        ? robots
-        : robots.filter((r) => !!r.kind && activeKinds.includes(r.kind)),
-    [robots, activeKinds]
-  )
-  const types = useMemo(() => uniq(byKind.map((r) => r.type)), [byKind])
-  const effType = types.includes(type) ? type : ''
-  const subTypes = useMemo(
-    () => uniq(byKind.filter((r) => !effType || r.type === effType).map((r) => r.subType)),
-    [byKind, effType]
-  )
-  const effSubType = subTypes.includes(subType) ? subType : ''
-  const matching = useMemo(
-    () =>
-      [
-        ...byKind.filter(
-          (r) => (!effType || r.type === effType) && (!effSubType || r.subType === effSubType)
-        )
-      ].sort((a, b) =>
-        (a.code ?? a.ip).localeCompare(b.code ?? b.ip, undefined, {
-          numeric: true,
-          sensitivity: 'base'
-        })
+      robotFilter(
+        robots.map((r) => ({ ...r, id: r.ip })),
+        pick
       ),
-    [byKind, effType, effSubType]
+    [robots, pick]
   )
-  const effIp = matching.some((r) => r.ip === ip) ? ip : ''
-
-  const pickKind = (k: string, multi: boolean): void => {
-    if (!k) {
-      setKinds([])
-    } else if (multi) {
-      setKinds(activeKinds.includes(k) ? activeKinds.filter((x) => x !== k) : [...activeKinds, k])
-    } else {
-      setKinds(activeKinds.length === 1 && activeKinds[0] === k ? [] : [k])
-    }
-    setIp('')
-  }
-
   // as VOS: one robot, else the robots of the chosen kind / categories, else all ([])
   const ips = useMemo((): string[] | null => {
-    if (effIp) return [effIp]
-    if (activeKinds.length === 0 && !effType && !effSubType) return []
-    const list = matching.map((r) => r.ip)
+    if (filter.id) return [filter.id]
+    if (!filter.narrowed) return []
+    const list = filter.matching.map((r) => r.id)
     return list.length ? list : null
-  }, [effIp, activeKinds.length, effType, effSubType, matching])
+  }, [filter])
 
   return (
     <>
@@ -559,117 +474,7 @@ function FleetEvents({
           onSpan={setSpan}
           onEnd={setEnd}
         />
-        {allKinds.length > 0 &&
-          (allKinds.length <= 6 ? (
-            <div
-              className="inline-flex items-center rounded-[8px] bg-black/[0.06] p-[2px]"
-              role="group"
-              aria-label={t('Bot kind')}
-            >
-              <button
-                type="button"
-                onClick={() => pickKind('', false)}
-                className={cx(
-                  'rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium transition-[background-color,color,box-shadow]',
-                  activeKinds.length === 0
-                    ? 'bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
-                    : 'text-gray-600 hover:text-gray-900'
-                )}
-              >
-                {t('All kinds')}
-              </button>
-              {allKinds.map((k) => {
-                const on = activeKinds.includes(k)
-                const n = kindCounts.get(k) ?? 0
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    title={tp(
-                      n,
-                      '{kind} ({n} robot) — {click} to pick several',
-                      '{kind} ({n} robots) — {click} to pick several',
-                      { kind: k, click: api.platform === 'darwin' ? t('⌘-click') : t('Ctrl-click') }
-                    )}
-                    onClick={(e) => pickKind(k, e.ctrlKey || e.metaKey)}
-                    className={cx(
-                      'flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium tabular-nums transition-[background-color,color,box-shadow]',
-                      on
-                        ? 'bg-white text-brand-700 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
-                        : 'text-gray-600 hover:text-gray-900'
-                    )}
-                  >
-                    <span className="font-mono">{k}</span>
-                    <span className={on ? 'text-brand-500' : 'text-gray-400'}>{n}</span>
-                  </button>
-                )
-              })}
-            </div>
-          ) : (
-            <select
-              className={cx(inputBase, 'h-7 max-w-40 py-0.5 text-[12px]')}
-              value={activeKinds[0] ?? ''}
-              title={t('Bot kind')}
-              onChange={(e) => pickKind(e.target.value, false)}
-            >
-              <option value="">{t('All kinds')}</option>
-              {allKinds.map((k) => (
-                <option key={k} value={k}>
-                  {k} ({kindCounts.get(k) ?? 0})
-                </option>
-              ))}
-            </select>
-          ))}
-        <select
-          className={cx(inputBase, 'h-7 max-w-40 py-0.5 text-[12px]')}
-          value={effType}
-          title={t('Robot primary category')}
-          onChange={(e) => {
-            setType(e.target.value)
-            setSubType('')
-            setIp('')
-          }}
-        >
-          <option value="">{t('All categories')}</option>
-          {types.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
-        <select
-          className={cx(inputBase, 'h-7 max-w-40 py-0.5 text-[12px]')}
-          value={effSubType}
-          title={t('Robot secondary category')}
-          onChange={(e) => {
-            setSubType(e.target.value)
-            setIp('')
-          }}
-        >
-          <option value="">{t('All subcategories')}</option>
-          {subTypes.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
-        <select
-          className={cx(inputBase, 'h-7 max-w-52 py-0.5 text-[12px]')}
-          value={effIp}
-          title={t('Robot')}
-          onChange={(e) => setIp(e.target.value)}
-        >
-          <option value="">
-            {activeKinds.length > 0 || effType || effSubType
-              ? t('All robots ({n})', { n: matching.length })
-              : t('All robots')}
-          </option>
-          {matching.map((r) => (
-            <option key={r.ip} value={r.ip}>
-              {r.code ? `${r.code} (${r.ip})` : r.ip}
-            </option>
-          ))}
-        </select>
+        <RobotFilters filter={filter} pick={pick} onPick={setPick} />
       </div>
 
       {(notice || robotsError) && (
@@ -975,7 +780,7 @@ function ErrorHistory({
                 setLogs({
                   at: f.startTime?.slice(0, 19) ?? msToWall(now),
                   codes: f.code,
-                  event: `Error ${f.code || '(no code)'}${f.desc ? ` "${f.desc}"` : ''} on ${robot.code || robot.vin}, ${f.startTime ?? '?'} → ${f.endTime ?? 'still active'}`
+                  event: faultEvent(robot, f)
                 })
               }
               onClose={() => setSelected(null)}

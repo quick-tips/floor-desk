@@ -3,7 +3,9 @@ import type { RobotType, VosRobot } from '../../../shared/types'
 
 export type Route =
   | { page: 'logs'; dumpId?: string }
-  | { page: 'vos'; robot?: VosRobot; at?: string }
+  /** `at`: a time to mark on the robot's timeline, the collection of a dump unless `mark` says so. */
+  | { page: 'vos'; robot?: VosRobot; at?: string; mark?: 'dump' | 'error' }
+  | { page: 'errorMap' }
   | { page: 'analyses'; analysisId?: string }
   | { page: 'skill' }
   | { page: 'robots'; typeId?: string; prefill?: Partial<RobotType> }

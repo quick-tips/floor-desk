@@ -14,10 +14,18 @@ export const SPANS: [string, number][] = [
   [tl('7 d'), 168 * HOUR]
 ]
 
+/** For pages that look further back. */
+export const LONG_SPANS: [string, number][] = [
+  ...SPANS.slice(2),
+  [tl('14 d'), 14 * 24 * HOUR],
+  [tl('30 d'), 30 * 24 * HOUR],
+  [tl('90 d'), 90 * 24 * HOUR]
+]
+
 const nowWall = (): number => wallMsOf(new Date())
 
 /** Whether a window ending at `end` reaches the present (the end time field shows whole minutes). */
-const reachesNow = (end: number): boolean => end >= nowWall() - MINUTE
+export const reachesNow = (end: number): boolean => end >= nowWall() - MINUTE
 
 /**
  * The end of a time window (wall-clock ms, see wallMsOf). Set to the present or later, the window is

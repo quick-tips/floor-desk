@@ -14,6 +14,7 @@ import {
   type TicketRewriteInput,
   type VosConnectionInput,
   type VosErrorLogRequest,
+  type VosErrorMapQuery,
   type VosErrorRangeQuery,
   type VosEventQuery,
   type VosLogTarget,
@@ -21,6 +22,7 @@ import {
 } from '../shared/types'
 import * as agent from './agent'
 import * as dumpExport from './dumpExport'
+import * as floorMap from './floorMap'
 import * as library from './library'
 import * as links from './links'
 import * as media from './media'
@@ -237,6 +239,11 @@ export function registerIpc(): void {
   h('vos:errorRange', (_e, q: VosErrorRangeQuery) => vos.getErrorRange(q))
   h('vos:downloadErrorLog', (_e, req: VosErrorLogRequest) => vos.downloadErrorLog(req))
   h('vos:fleetRobots', (_e, locationId?: string) => vos.listFleetRobots(locationId))
+  h('vos:errorMap', (_e, q: VosErrorMapQuery) => vos.getErrorMap(q))
+  h('vos:floorMap', (_e, locationId: string) => floorMap.getFloorMap(locationId))
+  h('vos:readFloorMap', (_e, locationId: string, ip?: string) =>
+    floorMap.readFloorMap(locationId, ip)
+  )
   h('vos:events', (_e, q: VosEventQuery) => vos.getEvents(q))
   h('vos:exportEvents', (_e, q: VosEventQuery) => vos.exportEvents(q))
   h('vos:logModules', (_e, t: VosLogTarget) => vos.getLogModules(t))

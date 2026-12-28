@@ -1,7 +1,8 @@
 // Types shared by the main process, preload and renderer.
 
 import { tl } from "./i18n";
-import type { DumpMedia } from './media'
+import type { DumpMedia } from "./media";
+import type { PathMap } from "./pathMap";
 
 /** Agent CLI that runs an analysis: Claude Code (`claude`), the Antigravity CLI (`agy`) or Codex (`codex`). */
 export type AgentKind = 'claude' | 'agy' | 'codex'
@@ -231,6 +232,65 @@ export interface VosFleetRobot {
   /** Primary / secondary category, e.g. QINGLUAN / QL. */
   type?: string
   subType?: string
+}
+
+/** What the error map asks for: every robot's errors that started between two instants (epoch ms). */
+export interface VosErrorMapQuery {
+  locationId: string
+  from: number
+  to: number
+  /** Skip the app's 2-minute page cache. */
+  fresh?: boolean
+}
+
+/** A robot on the error map: as VOS lists it, with its bot kind and categories (see VosFleetRobot). */
+export interface VosMapRobot {
+  robot: VosRobot
+  kind?: string
+  type?: string
+  subType?: string
+}
+
+/** One error on the error map: a main row of a robot's Error History. */
+export interface VosMapError {
+  /** Index into VosErrorMap.robots. */
+  robot: number
+  /** When it started, epoch ms. */
+  at: number
+  fault: VosFault
+  /** Codes of the errors VOS grouped under it, other than its own. */
+  related: string[]
+}
+
+/** Every robot's errors in a time window, for the error map. */
+export interface VosErrorMap {
+  locationId: string
+  /** The window they were read for, epoch ms. */
+  from: number
+  to: number
+  /** When they were read, epoch ms. */
+  readAt: number
+  robots: VosMapRobot[]
+  /** Newest first. */
+  errors: VosMapError[]
+  /** What each of their codes means, the related ones included. */
+  codes: Record<string, string>
+  /** Robots (indexes) whose Error History could not be read, and why. */
+  failed: { robot: number; error: string }[]
+  /** Robots (indexes) with more errors than the app pages through: their oldest are missing. */
+  truncated: number[]
+}
+
+/** The floor map of a location, as one of its robots has it. */
+export interface FloorMap {
+  locationId: string
+  /** The robot it was read from. */
+  robot: { ip: string; code?: string }
+  /** That robot was chosen by the user: the map is read from it again, and from no other. */
+  chosen?: boolean
+  /** When it was read, epoch ms. */
+  readAt: number
+  map: PathMap
 }
 
 export type VosEventKind = 'fault' | 'faultEnd' | 'operation' | 'hardware'

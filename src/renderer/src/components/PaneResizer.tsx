@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
-import { cx } from '../lib/cls'
-import { t } from '../lib/i18n'
+import { useRef, useState } from "react";
+import { cx } from "../lib/cls";
+import { t } from "../lib/i18n";
 
 /** A pane's width: what it starts at, and how narrow and how wide a drag can make it. */
 export type PaneSize = { def: number; min: number; max: number }

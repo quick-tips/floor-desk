@@ -1,10 +1,10 @@
-import { spawn } from 'child_process'
-import { promises as fsp } from 'fs'
-import { basename, dirname, join, relative, sep } from 'path'
-import type { Dump, ExportFormat, Job } from '../shared/types'
-import { t } from '../shared/i18n'
-import { DUMP_NAME_RE, runJob, setJobProgress, tarBinary } from './library'
-import { exists, formatBytes, shortId } from './util'
+import { spawn } from "child_process";
+import { promises as fsp } from "fs";
+import { basename, dirname, join, relative, sep } from "path";
+import type { Dump, ExportFormat, Job } from "../shared/types";
+import { t } from "../shared/i18n";
+import { DUMP_NAME_RE, runJob, setJobProgress, tarBinary } from "./library";
+import { exists, formatBytes, shortId } from "./util";
 
 /**
  * How bsdtar (the libarchive tar that Windows and macOS bundle) writes each format. Files go in byte

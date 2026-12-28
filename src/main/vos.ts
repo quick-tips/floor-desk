@@ -22,6 +22,8 @@ import type {
   VosConnectionInput,
   VosDownload,
   VosErrorLogRequest,
+  VosErrorMap,
+  VosErrorMapQuery,
   VosErrorRange,
   VosErrorRangeQuery,
   VosErrors,
@@ -34,6 +36,7 @@ import type {
   VosFleetRobot,
   VosLogModules,
   VosLogTarget,
+  VosMapRobot,
   VosProject,
   VosProjectResult,
   VosRobot,
@@ -46,6 +49,7 @@ import {
   collectedEpoch,
   errorLogKey,
   eventTraceMissingText,
+  faultInstants,
   faultSpan,
   VOS_MARGIN_HOURS,
   wallMsOf,
@@ -899,8 +903,31 @@ function flatten(rows: unknown[]): Rec[] {
   return out
 }
 
-interface FaultPage {
-  faults: VosFault[]
+/**
+ * A row as VOS groups it: the main error, with the codes of the others under it. Some main rows come
+ * without a code (or a position) of their own, which the first error under them that has one gives.
+ */
+function toGroup(r: Rec): GroupedFault {
+  const own = toFault(r)
+  const under = Array.isArray(r.children) ? flatten(r.children).map(toFault) : []
+  const named = own.code ? own : (under.find((f) => f.code) ?? own)
+  const placed = own.x && own.y ? own : (under.find((f) => f.x && f.y) ?? own)
+  return {
+    ...own,
+    code: named.code,
+    desc: named.desc,
+    level: named.level,
+    x: placed.x,
+    y: placed.y,
+    related: under.filter((f) => f.code && f.code !== named.code)
+  }
+}
+
+/** A main error with the ones grouped under it that have another code. */
+type GroupedFault = VosFault & { related: VosFault[] }
+
+interface FaultPage<F extends VosFault = VosFault> {
+  faults: F[]
   total: number | null
   truncated: boolean
   firstPage: unknown
@@ -952,14 +979,26 @@ async function faultPage(
 }
 
 /** Faults active at any point between lower and upper (ms, wall time); null bounds = the newest. */
-async function fetchBetween(
+function fetchBetween(
   c: Conn,
   vin: string,
   lower: number | null,
   upper: number | null,
   opts: { name?: string; cache?: boolean } = {}
 ): Promise<FaultPage> {
-  const kept: VosFault[] = []
+  return pageBetween(c, vin, lower, upper, opts, (rows) => flatten(rows).map(toFault))
+}
+
+/** fetchBetween with `read` making the faults out of each page's rows. */
+async function pageBetween<F extends VosFault>(
+  c: Conn,
+  vin: string,
+  lower: number | null,
+  upper: number | null,
+  opts: { name?: string; cache?: boolean },
+  read: (rows: unknown[]) => F[]
+): Promise<FaultPage<F>> {
+  const kept: F[] = []
   let total: number | null = null
   let fetched = 0
   let truncated = false
@@ -979,8 +1018,7 @@ async function fetchBetween(
         if (t !== null) times.push(t)
       }
     }
-    for (const r of flatten(rows)) {
-      const f = toFault(r)
+    for (const f of read(rows)) {
       const span = faultSpan(f)
       // keep faults active at any point in the range (also ones that started before it)
       if (lower === null || upper === null || !span || (span[0] <= upper && span[1] >= lower)) {
@@ -1604,14 +1642,52 @@ async function fetchAllRobotsInfo(c: Conn): Promise<Rec[]> {
   return [...rows, ...rest.flat()]
 }
 
-/** Robots whose Error History is read at once by getFleetErrors. */
+/** Robots whose Error History is read at once for a whole fleet. */
 const FLEET_ERRORS_PARALLEL = 4
+
+/**
+ * Reads the Error History of `robots` with `read`, a few at a time, and hands each one's errors to
+ * `done` as they come (or why they couldn't be read). Robots can share a VIN, which VOS keeps one
+ * history for: it is read once, and handed over with all of them. `stopped`: read no more.
+ */
+async function eachHistory<F extends VosFault>(
+  robots: VosRobot[],
+  read: (vin: string) => Promise<FaultPage<F>>,
+  done: (robots: VosRobot[], page: FaultPage<F> | null, error: unknown) => void,
+  stopped: () => boolean = () => false
+): Promise<void> {
+  const queue = [...byVin(robots)]
+  const worker = async (): Promise<void> => {
+    for (let next = queue.shift(); next && !stopped(); next = queue.shift()) {
+      const [vin, sharing] = next
+      try {
+        done(sharing, await read(vin), null)
+      } catch (e) {
+        done(sharing, null, e)
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: FLEET_ERRORS_PARALLEL }, worker))
+}
+
+/** The robots by VIN, which several can share. */
+function byVin(robots: VosRobot[]): Map<string, VosRobot[]> {
+  const out = new Map<string, VosRobot[]>()
+  for (const r of robots) if (r.vin) out.set(r.vin, [...(out.get(r.vin) ?? []), r])
+  return out
+}
+
+/** Which of the robots sharing a VIN an error is from: each error carries its robot's VOS number. */
+function robotOf(sharing: VosRobot[], f: VosFault): VosRobot {
+  const no = f.robotNo === undefined ? '' : String(f.robotNo)
+  return sharing.find((r) => no && String(r.no ?? '') === no) ?? sharing[0]
+}
 
 /**
  * Every robot's errors active at some point between two instants (epoch ms), from each robot's own
  * Error History: for VOS servers without the event trace (older than 1.4.0). VOS's Error History
- * search does not filter by fault code, so each robot's window is read whole. Robots sharing a VIN
- * are read once.
+ * search does not filter by fault code, so each robot's window is read whole. `robots` counts the
+ * histories read: robots sharing a VIN have one.
  */
 export async function getFleetErrors(
   locationId: string | undefined,
@@ -1624,41 +1700,120 @@ export async function getFleetErrors(
   faults: { robot: VosRobot; fault: VosFault }[]
 }> {
   const c = connOrThrow(await getSettings(), locationId)
-  const byVin = new Map<string, VosRobot>()
-  for (const r of (await fetchAllRobotsInfo(c)).map(toRobot)) {
-    if (r.vin && !byVin.has(r.vin)) byVin.set(r.vin, r)
-  }
-  const robots = [...byVin.values()]
+  const robots = (await fetchAllRobotsInfo(c)).map(toRobot)
   // fetchBetween compares on this computer's clock, which VOS times are shown on
   const lower = wallMsOf(new Date(from))
   const upper = wallMsOf(new Date(to))
   const faults: { robot: VosRobot; fault: VosFault }[] = []
   let failed = 0
   let truncated = false
-  let next = 0
-  const worker = async (): Promise<void> => {
-    while (next < robots.length) {
-      const robot = robots[next++]
-      try {
-        const r = await fetchBetween(c, robot.vin, lower, upper, { cache: true })
-        if (r.truncated) truncated = true
-        for (const fault of r.faults) faults.push({ robot, fault })
-      } catch {
-        failed++
-      }
+  await eachHistory(
+    robots,
+    (vin) => fetchBetween(c, vin, lower, upper, { cache: true }),
+    (sharing, page) => {
+      if (!page) failed++
+      if (page?.truncated) truncated = true
+      for (const fault of page?.faults ?? []) faults.push({ robot: robotOf(sharing, fault), fault })
     }
+  )
+  return { robots: byVin(robots).size, failed, truncated, faults }
+}
+
+/** The error map being read at each location: a newer one ends the one before it. */
+const mapReads = new Map<string, symbol>()
+
+/**
+ * Every robot's errors that started in the window, for the error map: each error once, as VOS
+ * groups them (its Spatial Distribution counts them the same way). From each robot's own Error
+ * History, which every VOS version has. 'vos:errorMapProgress' (location id, histories read, all of
+ * them) reports progress. Null when another read of the same location took over.
+ */
+export async function getErrorMap(q: VosErrorMapQuery): Promise<VosErrorMap | null> {
+  const c = connOrThrow(await getSettings(), q.locationId)
+  if (!(q.from < q.to)) throw new Error('Invalid time window')
+  const id = c.locationId
+  const mine = Symbol(id)
+  mapReads.set(id, mine)
+  const stopped = (): boolean => mapReads.get(id) !== mine
+  try {
+    if (q.fresh) {
+      for (const k of pageCache.keys()) if (k.startsWith(`${id}|`)) pageCache.delete(k)
+    }
+    const info = fetchAllRobotsInfo(c)
+    // without the kinds and categories, the map only lacks their filters
+    const [rows, fleet] = await Promise.all([
+      info,
+      fleetRobots(c, info).catch((): VosFleetRobot[] => [])
+    ])
+    const byIp = new Map(fleet.map((r) => [r.ip, r]))
+    const byCode = new Map(fleet.map((r) => [r.code, r]))
+    const listed = rows.map(toRobot).filter((r) => r.vin)
+    const indexOf = new Map(listed.map((r, i) => [r, i]))
+    const out: VosErrorMap = {
+      locationId: id,
+      from: q.from,
+      to: q.to,
+      readAt: Date.now(),
+      robots: listed.map((robot): VosMapRobot => {
+        const f = byIp.get(robot.ip ?? '') ?? (robot.code ? byCode.get(robot.code) : undefined)
+        return { robot, kind: f?.kind, type: f?.type, subType: f?.subType }
+      }),
+      errors: [],
+      codes: {},
+      failed: [],
+      truncated: []
+    }
+
+    const lower = wallMsOf(new Date(q.from))
+    const upper = wallMsOf(new Date(q.to))
+    const all = byVin(listed).size
+    let read = 0
+    broadcast('vos:errorMapProgress', id, read, all)
+    await eachHistory(
+      listed,
+      (vin) =>
+        pageBetween(c, vin, lower, upper, { cache: true }, (p) => p.filter(isRec).map(toGroup)),
+      (sharing, page, error) => {
+        if (stopped()) return
+        for (const { related, ...fault } of page?.faults ?? []) {
+          const at = faultInstants(fault)?.[0]
+          // the page also holds errors that started before the window and lasted into it
+          if (at === undefined || at < q.from || at > q.to) continue
+          const robot = indexOf.get(robotOf(sharing, fault)) ?? 0
+          out.errors.push({ robot, at, fault, related: [...new Set(related.map((f) => f.code))] })
+          for (const f of [fault, ...related]) if (f.code) out.codes[f.code] ||= f.desc
+        }
+        for (const r of sharing) {
+          const robot = indexOf.get(r) ?? 0
+          if (!page) out.failed.push({ robot, error: errMsg(error) })
+          if (page?.truncated) out.truncated.push(robot)
+        }
+        broadcast('vos:errorMapProgress', id, ++read, all)
+      },
+      stopped
+    )
+    if (stopped()) return null
+    // nothing could be read at all: say why, rather than show a map without errors
+    if (listed.length && out.failed.length === listed.length) throw new Error(out.failed[0].error)
+    out.errors.sort((a, b) => b.at - a.at)
+    return out
+  } finally {
+    if (!stopped()) mapReads.delete(id)
   }
-  await Promise.all(Array.from({ length: FLEET_ERRORS_PARALLEL }, worker))
-  return { robots: robots.length, failed, truncated, faults }
 }
 
 /** Every robot VOS knows, with IP, bot kind (e.g. M5, C56) and categories (for event trace filters). */
 export async function listFleetRobots(locationId?: string): Promise<VosFleetRobot[]> {
   const c = connOrThrow(await getSettings(), locationId)
-  const [b, infoRows] = await Promise.all([
-    call(c, '/faas/sys/allip', undefined),
-    fetchAllRobotsInfo(c).catch(() => [] as Rec[])
-  ])
+  return fleetRobots(
+    c,
+    fetchAllRobotsInfo(c).catch(() => [])
+  )
+}
+
+/** The robots of /faas/sys/allip, with what their getRobotsInfo rows (`info`) add. */
+async function fleetRobots(c: Conn, info: Promise<Rec[]>): Promise<VosFleetRobot[]> {
+  const [b, infoRows] = await Promise.all([call(c, '/faas/sys/allip', undefined), info])
   const byIp = new Map<string, Rec>()
   const byCode = new Map<string, Rec>()
   for (const r of infoRows) {

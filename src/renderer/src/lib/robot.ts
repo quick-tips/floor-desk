@@ -1,4 +1,4 @@
-import { type Dump, type RobotType, SKILL_ID, type VosRobot } from "../../../shared/types";
+import { type Dump, type RobotType, SKILL_ID, type VosFault, type VosRobot } from "../../../shared/types";
 import { tp } from "./i18n";
 
 /** A robot to download logs from: its VOS number and/or IP (the number is looked up by IP). */
@@ -13,6 +13,11 @@ export interface LogsRobot {
 
 export function logsRobotOf(r: VosRobot): LogsRobot {
   return { no: r.no, ip: r.ip, label: r.code || r.ip || r.vin, status: r.status }
+}
+
+/** An error as the agent is told it (in English), when a robot's logs are downloaded for it. */
+export function faultEvent(robot: VosRobot, f: VosFault): string {
+  return `Error ${f.code || '(no code)'}${f.desc ? ` "${f.desc}"` : ''} on ${robot.code || robot.vin}, ${f.startTime ?? '?'} → ${f.endTime ?? 'still active'}`
 }
 
 /** The dump's effective robot type: manual override first, then auto-detection. */

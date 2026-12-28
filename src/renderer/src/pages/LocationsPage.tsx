@@ -15,7 +15,7 @@ import {
   XCircle
 } from "lucide-react";
 import { type Dump, type Location, type Settings, type VosStatus, type VosTestResult } from "../../../shared/types";
-import { usePaneWidth } from '../components/PaneResizer'
+import { usePaneWidth } from "../components/PaneResizer";
 import { Badge, Button, Empty, Field, SettingsCard } from "../components/ui";
 import { cx, inputBase, inputCls } from "../lib/cls";
 import { api, useAnalyses, useLibrary, useSettings } from "../lib/hooks";
