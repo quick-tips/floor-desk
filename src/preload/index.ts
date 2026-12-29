@@ -62,6 +62,10 @@ const api: RlaApi = {
   addVosAppLocation: () => inv('vosApp:addLocation'),
   vosSetPassword: (locationId, password) => inv('vos:setPassword', locationId, password),
   vosTest: (input) => inv('vos:test', input),
+  floorPicksHasPassword: (locationId) => inv('floorPicks:hasPassword', locationId),
+  floorPicksSetPassword: (locationId, password) =>
+    inv('floorPicks:setPassword', locationId, password),
+  floorPicksTest: (input) => inv('floorPicks:test', input),
   getVosErrors: (dumpId) => inv('vos:getErrors', dumpId),
   fetchVosErrors: (dumpId, vin) => inv('vos:fetchErrors', dumpId, vin),
   openVosRaw: (dumpId) => inv('vos:openRaw', dumpId),

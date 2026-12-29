@@ -138,7 +138,7 @@ function dumpLine(
 // ---------------------------------------------------------------- downloads from VOS
 
 /** A robot of the location's VOS by its exact IP, robot code or VIN. */
-async function findInVos(ctx: Ctx, wanted: string): Promise<VosRobot> {
+export async function findInVos(ctx: Ctx, wanted: string): Promise<VosRobot> {
   const w = wanted.trim().toLowerCase()
   const found = await listRobots(wanted, ctx.dump.locationId)
   const hits = found.filter((r) => [r.ip, r.code, r.vin].some((x) => x?.toLowerCase() === w))

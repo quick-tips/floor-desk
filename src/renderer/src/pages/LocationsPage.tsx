@@ -15,6 +15,7 @@ import {
   XCircle
 } from "lucide-react";
 import { type Dump, type Location, type Settings, type VosStatus, type VosTestResult } from "../../../shared/types";
+import { FloorPicksCard } from "../components/FloorPicksCard";
 import { usePaneWidth } from "../components/PaneResizer";
 import { Badge, Button, Empty, Field, SettingsCard } from "../components/ui";
 import { cx, inputBase, inputCls } from "../lib/cls";
@@ -49,6 +50,8 @@ function blankLocation(): Location {
     vosProtocol: 'https',
     vosUser: '',
     vosCertFingerprint: '',
+    floorPicksServer: '',
+    floorPicksUser: '',
     // Most sites are set up from where they are, so start from this computer's time zone. Change it
     // for a remote site; saved locations are never touched.
     timeZone: HERE && isTimeZone(HERE) ? HERE : '',
@@ -213,6 +216,7 @@ function LocationEditor({
   )
   const [vosTest, setVosTest] = useState<VosTestResult | null>(null)
   const [vosTesting, setVosTesting] = useState(false)
+  const [floorPicksPassword, setFloorPicksPassword] = useState('')
   /** The installed VOS app saved a password for this server and user (used without one here). */
   const [vosAppPassword, setVosAppPassword] = useState(false)
   /** The VOS project the server entered answers with: the location's name and identity. */
@@ -296,7 +300,10 @@ function LocationEditor({
   }, [loc.vosServer, loc.vosUser])
 
   const set = <K extends keyof Location>(k: K, v: Location[K]): void => setLoc({ ...loc, [k]: v })
-  const dirty = JSON.stringify(loc) !== JSON.stringify(saved ?? savedSnapshot) || !!vosPassword
+  const dirty =
+    JSON.stringify(loc) !== JSON.stringify(saved ?? savedSnapshot) ||
+    !!vosPassword ||
+    !!floorPicksPassword
   const isActive = !!loc.id && settings.activeLocationId === loc.id
   const canDelete = !!loc.id && settings.locations.length > 1
   /** Another location with this VOS server's project: each VOS server is one location. */
@@ -352,6 +359,14 @@ function LocationEditor({
           setVosStatus(await api.vosStatus(saved.id))
         } catch (e) {
           note = t('Saved, but not the VOS password: {error}', { error: ipcError(e) })
+        }
+      }
+      if (floorPicksPassword) {
+        try {
+          await api.floorPicksSetPassword(saved.id, floorPicksPassword)
+          setFloorPicksPassword('')
+        } catch (e) {
+          note = t('Saved, but not the FloorPicks password: {error}', { error: ipcError(e) })
         }
       }
       setMsg(note)
@@ -655,6 +670,13 @@ function LocationEditor({
             )}
           </div>
         </SettingsCard>
+
+        <FloorPicksCard
+          location={loc}
+          onChange={set}
+          password={floorPicksPassword}
+          onPassword={setFloorPicksPassword}
+        />
 
         <SettingsCard title={t('Log library')}>
           <div className="p-4">

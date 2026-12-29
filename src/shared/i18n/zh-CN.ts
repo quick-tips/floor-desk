@@ -653,6 +653,7 @@ const zhCN: Record<string, string> = {
   '{n} image(s)': '{n} 张图片',
   'Show all ({n} chars)': '显示全部（{n} 个字符）',
   'VOS events': 'VOS 事件',
+  'Robot states': '机器人状态',
   'Fleet faults': '车队故障',
   'Robot history': '机器人历史',
   'Search analyses': '搜索分析',
@@ -1179,6 +1180,7 @@ const zhCN: Record<string, string> = {
   'No locations': '没有站点',
   '"{zone}" is not a time zone name': '“{zone}”不是时区名称',
   'Saved, but not the VOS password: {error}': '已保存，但 VOS 密码未保存：{error}',
+  'Saved, but not the FloorPicks password: {error}': '已保存，但 FloorPicks 密码未保存：{error}',
   'Files on disk are not deleted.': '磁盘上的文件不会被删除。',
   '{n} dumps in this location\'s library folder will no longer be listed in the app (linked dumps move to "{fallback}").':
     '此站点日志库文件夹中的 {n} 个日志包将不再在应用中列出（链接的日志包会移到“{fallback}”）。',
@@ -1281,6 +1283,12 @@ const zhCN: Record<string, string> = {
   "VOS servers usually use a self-signed certificate. Trust it only if this is your VOS server: the app will then accept exactly this certificate for this location's VOS and nothing else.":
     'VOS 服务器通常使用自签名证书。仅当这是你的 VOS 服务器时才信任它：之后本应用只会为此站点的 VOS 接受这一个证书。',
   'Trust this certificate and test again': '信任此证书并重新测试',
+  "The robot system's own record of this site's robots, read through its FloorPicks web app: pauses and warnings VOS doesn't keep, and what every robot was doing at the same moment. The agent asks for it when it needs it. Read-only.":
+    '机器人系统自身对此站点机器人的记录，通过站点的 FloorPicks 网页应用读取：包括 VOS 不保留的暂停和警告，以及同一时刻每台机器人在做什么。智能体会在需要时查询。只读。',
+  Address: '地址',
+  'As you open it in a browser. Leave it empty if this site has none.':
+    '即在浏览器中打开它时使用的地址。如果此站点没有 FloorPicks，请留空。',
+  'Only if FloorPicks asks for a login.': '仅在 FloorPicks 要求登录时填写。',
   "Site knowledge added to the agent's instructions for every analysis of a dump from this location — e.g. floor layout, worn aisles, local network or hardware quirks.":
     '为此站点日志包的每个分析添加到智能体指令中的站点知识——例如地面布局、磨损的通道、本地网络或硬件的特殊情况。',
   'e.g.\n- Floor codes near dock 4 are known to be worn.\n- Wi-Fi AP handoff drops occasionally in aisle 12.':
@@ -1466,6 +1474,25 @@ const zhCN: Record<string, string> = {
     '无法连接位于 {server} 的 VOS：{why}。你是否已连接到站点网络？',
   'no answer in {n} s': '{n} 秒内无应答',
   'Save the location before setting its VOS password': '请先保存站点，再设置其 VOS 密码',
+  'Save the location before setting its FloorPicks password':
+    '请先保存站点，再设置其 FloorPicks 密码',
+  "Can't reach FloorPicks at {server}: {why}. Are you on the site network?":
+    '无法连接位于 {server} 的 FloorPicks：{why}。你是否已连接到站点网络？',
+  'Enter the FloorPicks address as you open it in a browser':
+    '请输入在浏览器中打开 FloorPicks 时使用的地址',
+  'FloorPicks refused the login. Check the user and password in Locations.':
+    'FloorPicks 拒绝了登录。请在“站点”中检查用户名和密码。',
+  'FloorPicks asks for a login. Enter its user and password in Locations.':
+    'FloorPicks 要求登录。请在“站点”中输入其用户名和密码。',
+  'This FloorPicks is too old to give robot states. Update it on its server.':
+    '此 FloorPicks 版本过旧，无法提供机器人状态。请在其服务器上更新。',
+  'FloorPicks: {error}': 'FloorPicks：{error}',
+  '{server} does not answer like FloorPicks. Check the address.':
+    '{server} 的响应不像是 FloorPicks。请检查地址。',
+  "Connected to FloorPicks of {name}, which has the robots' states since {date}.":
+    '已连接到 {name} 的 FloorPicks，其中有 {date} 以来的机器人状态。',
+  'Connected to FloorPicks of {name}, but it has no robot states yet.':
+    '已连接到 {name} 的 FloorPicks，但其中还没有机器人状态。',
   "This computer can't encrypt the password, so it was not saved": '本机无法加密密码，因此未保存',
   'Enter the VOS user and password in Locations': '请在“站点”中输入 VOS 用户名和密码',
   'this VOS client version is not allowed': '不允许此 VOS 客户端版本',

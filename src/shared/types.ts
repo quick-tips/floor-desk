@@ -52,6 +52,13 @@ export interface Location {
   /** Fingerprint ("sha256/…") of a self-signed VOS server certificate the user chose to trust. */
   vosCertFingerprint: string
   /**
+   * The site's FloorPicks web app as opened in a browser, e.g. http://192.168.1.20:8080: the agent
+   * reads the robot system's own history through it (src/main/floorPicks.ts). Empty = not used.
+   */
+  floorPicksServer: string
+  /** Its user, when it asks for a login. */
+  floorPicksUser: string
+  /**
    * The site's local time zone as an IANA name (e.g. America/New_York); empty = not set. Each
    * dump's robot clock is checked against it, and the agent is told when one doesn't match.
    */
@@ -507,6 +514,20 @@ export interface VosCertInfo {
 
 export type VosTestResult =
   { ok: true; message: string } | { ok: false; message: string; untrustedCert?: VosCertInfo }
+
+export interface FloorPicksInput {
+  /** Location whose saved password to use when `password` is empty ('' for a new one). */
+  locationId: string
+  server: string
+  user: string
+  /** Empty = use the saved password. */
+  password: string
+}
+
+export interface FloorPicksTestResult {
+  ok: boolean
+  message: string
+}
 
 export interface DumpRobotInfo {
   robotCode?: string

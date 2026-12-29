@@ -126,6 +126,8 @@ export async function addVosAppLocation(): Promise<Location> {
     vosUser: d.user,
     vosCertFingerprint: '',
     vosProjectCode: d.projectCode,
+    floorPicksServer: '',
+    floorPicksUser: '',
     timeZone: zone && isTimeZone(zone) ? zone : '',
     notes: ''
   })

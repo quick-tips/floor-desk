@@ -5,6 +5,7 @@ import {
   type AgentKind,
   analysisSkillSuggestionsMarkdown,
   type ContinueChoice,
+  type FloorPicksInput,
   type Location,
   type ReportLanguage,
   type RobotType,
@@ -23,6 +24,7 @@ import {
 import * as agent from './agent'
 import * as dumpExport from './dumpExport'
 import * as floorMap from './floorMap'
+import * as floorPicks from './floorPicks'
 import * as library from './library'
 import * as links from './links'
 import * as media from './media'
@@ -77,6 +79,7 @@ export function registerIpc(): void {
   h('locations:delete', async (_e, id: string) => {
     const { settings, fallbackId } = await deleteLocation(id)
     await vos.deletePassword(id)
+    await floorPicks.setPassword(id, '')
     await agent.reassignLocation(id, fallbackId)
     await library.reassignLocation(id, fallbackId)
     return settings
@@ -249,6 +252,13 @@ export function registerIpc(): void {
   h('vos:logModules', (_e, t: VosLogTarget) => vos.getLogModules(t))
   // followed for the phone too, which can take photos and videos for the logs meanwhile
   h('vos:downloadRobotLogs', (_e, req: VosRobotLogRequest) => downloadFromWindow(req))
+
+  // ---- FloorPicks
+  h('floorPicks:hasPassword', (_e, locationId: string) => floorPicks.hasPassword(locationId))
+  h('floorPicks:setPassword', (_e, locationId: string, password: string) =>
+    floorPicks.setPassword(locationId, password)
+  )
+  h('floorPicks:test', (_e, input: FloorPicksInput) => floorPicks.testConnection(input))
 
   // ---- Tools: robot time zones
   h('timeZones:get', (_e, locationId: string) => timeZoneCheck.getTimeZoneReport(locationId))

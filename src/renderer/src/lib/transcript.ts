@@ -193,6 +193,7 @@ const APP_TOOL_LABELS: Record<string, string> = {
   vos_errors: tl('VOS errors'),
   vos_events: tl('VOS events'),
   fleet_faults: tl('Fleet faults'),
+  robot_states: tl('Robot states'),
   robot_history: tl('Robot history'),
   search_analyses: tl('Search analyses'),
   read_report: tl('Read report'),
@@ -225,6 +226,15 @@ function appToolSummary(tool: string, input: Record<string, unknown>): string {
         .join(' · ')
     case 'fleet_faults':
       return [s('code'), s('from') || s('to') ? window : t('±7 days')].filter(Boolean).join(' · ')
+    case 'robot_states':
+      return [
+        input.all_robots ? t('all robots') : s('robot') || t('this robot'),
+        list('codes'),
+        s('job'),
+        window
+      ]
+        .filter(Boolean)
+        .join(' · ')
     case 'search_analyses':
       return [
         s('code'),

@@ -7,6 +7,8 @@ import type {
   AnalysisTicket,
   ContinueChoice,
   FloorMap,
+  FloorPicksInput,
+  FloorPicksTestResult,
   Job,
   LibraryState,
   Location,
@@ -213,6 +215,16 @@ export interface RlaApi {
   vosSetPassword(locationId: string, password: string): Promise<void>
 
   vosTest(input: VosConnectionInput): Promise<VosTestResult>
+
+  // FloorPicks (the way to the robot system's own history)
+  /** Whether a password is saved for a location's FloorPicks. */
+  floorPicksHasPassword(locationId: string): Promise<boolean>
+
+  /** Saves it encrypted; '' removes it. */
+  floorPicksSetPassword(locationId: string, password: string): Promise<void>
+
+  /** Checks an address and login without saving them. */
+  floorPicksTest(input: FloorPicksInput): Promise<FloorPicksTestResult>
 
   getVosErrors(dumpId: string): Promise<VosErrors | null>
 

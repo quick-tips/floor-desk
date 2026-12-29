@@ -103,6 +103,8 @@ function normalizeLocation(raw: Partial<Location>, fallbackId: string): Location
     vosProtocol: raw.vosProtocol === 'http' ? 'http' : 'https',
     vosUser: raw.vosUser ?? '',
     vosCertFingerprint: raw.vosCertFingerprint ?? '',
+    floorPicksServer: raw.floorPicksServer?.trim() ?? '',
+    floorPicksUser: raw.floorPicksUser?.trim() ?? '',
     timeZone: raw.timeZone?.trim() ?? '',
     notes: raw.notes ?? ''
   }
