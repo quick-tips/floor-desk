@@ -362,8 +362,7 @@ export default function ErrorTimeline({
                   >
                     <span
                       className={cx(
-                        'absolute transition-[filter] group-hover:brightness-110 group-focus-visible:brightness-110',
-                        dot ? 'rounded-full' : 'rounded-full',
+                        'absolute rounded-full transition-[filter] group-hover:brightness-110 group-focus-visible:brightness-110',
                         !dot && p.start < from && 'rounded-l-none',
                         !dot && p.end > to && 'rounded-r-none',
                         isSel && 'outline-2 outline-offset-2 outline-gray-900'

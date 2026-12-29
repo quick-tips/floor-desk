@@ -299,8 +299,7 @@ export function registerIpc(): void {
     }
     const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
     if (r.canceled || !r.filePaths[0]) return null
-    const res = await skill.exportSkillTo(r.filePaths[0], true)
-    return res.path ?? null
+    return skill.exportSkillTo(r.filePaths[0])
   })
   h('skill:scripts', () => skill.listSkillScripts())
   h('skill:runScript', (_e, rel: string, args: string[]) => skill.runSkillScript(rel, args))
@@ -367,7 +366,7 @@ export function registerIpc(): void {
   })
   h('analyses:openWorkspace', async (_e, id: string) => {
     const meta = agent.getMeta(id)
-    if (meta) await shell.openPath(join(meta.workspace))
+    if (meta) await shell.openPath(meta.workspace)
   })
   h('analyses:previewPrompt', (_e, dumpId: string, kind: AgentKind, reportLanguage?: string) =>
     agent.previewSystemPrompt(dumpId, kind, reportLanguage)

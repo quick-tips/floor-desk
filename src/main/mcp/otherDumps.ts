@@ -155,7 +155,6 @@ export async function findInVos(ctx: Ctx, wanted: string): Promise<VosRobot> {
 interface Fetch {
   id: string
   robot: string
-  ip?: string
   at: number
   minutes: number
   startedAt: number
@@ -236,7 +235,6 @@ function start(ctx: Ctx, robot: VosRobot, name: string, at: number, minutes: num
   const f: Fetch = {
     id: shortId(),
     robot: name,
-    ip: robot.ip,
     at,
     minutes,
     startedAt: Date.now(),

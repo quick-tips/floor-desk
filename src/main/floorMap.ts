@@ -31,7 +31,7 @@ export async function getFloorMap(locationId: string): Promise<FloorMap | null> 
   const kept = await readJson<KeptMap | null>(fileOf(loc.id), null)
   if (kept?.format !== FORMAT || kept.server !== normalizeServer(loc.vosServer)) return null
   const { robot, chosen, readAt, map } = kept
-  return { locationId: loc.id, robot, chosen, readAt, map }
+  return { robot, chosen, readAt, map }
 }
 
 /**
@@ -61,7 +61,6 @@ export async function readFloorMap(locationId: string, ip?: string): Promise<Flo
     const map = parsePathMap(answer.path, answer.map)
     if (!map) throw new Error(t('{robot} answered without a floor map', { robot: r.code || r.ip! }))
     return {
-      locationId: loc.id,
       robot: { ip: r.ip ?? '', code: r.code },
       chosen: !!chosen,
       readAt: Date.now(),

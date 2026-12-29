@@ -177,7 +177,7 @@ async function analyze(
       effort: '',
       reportLanguage: auto.reportLanguage
     })
-    return { ...saved, file: file(), dumpId: dump.id, analysisId: meta.id }
+    return { ...saved, file: file(), analysisId: meta.id }
   } catch (e) {
     const analyzeError = errMsg(e)
     // the download worked, so the job is done; it says what did not

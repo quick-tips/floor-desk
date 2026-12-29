@@ -218,7 +218,7 @@ function LocationEditor({
   const [error, setError] = useState('')
   const [vosPassword, setVosPassword] = useState('')
   const [vosStatus, setVosStatus] = useState<VosStatus | null>(() =>
-    initial.id ? null : { configured: false, hasPassword: false }
+    initial.id ? null : { hasPassword: false }
   )
   const [vosTest, setVosTest] = useState<VosTestResult | null>(null)
   const [vosTesting, setVosTesting] = useState(false)

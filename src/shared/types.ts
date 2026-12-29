@@ -211,8 +211,6 @@ export interface VosFault {
 export interface VosErrorRange {
   /** Errors active at any point in the window, newest first. */
   faults: VosFault[]
-  /** Top-level rows VOS has for this robot and search, over all time. */
-  total: number | null
   /** Stopped paging (too many newer errors) before reaching the window's start. */
   truncated: boolean
 }
@@ -271,7 +269,6 @@ export interface VosMapError {
 
 /** Every robot's errors in a time window, for the error map. */
 export interface VosErrorMap {
-  locationId: string
   /** The window they were read for, epoch ms. */
   from: number
   to: number
@@ -290,7 +287,6 @@ export interface VosErrorMap {
 
 /** The floor map of a location, as one of its robots has it. */
 export interface FloorMap {
-  locationId: string
   /** The robot it was read from. */
   robot: { ip: string; code?: string }
   /** That robot was chosen by the user: the map is read from it again, and from no other. */
@@ -411,8 +407,7 @@ export interface AutoAnalysis {
 export type RobotLogStage = 'extracting' | 'analyzing'
 
 export interface VosRobotLogResult extends VosDownload {
-  /** The dump extracted from the download (with `analyze`). */
-  dumpId?: string
+  /** The analysis started (with `analyze`). */
   analysisId?: string
   /** The download worked, but extracting it or starting the analysis did not. */
   analyzeError?: string
@@ -636,7 +631,6 @@ export function skillVersionLabel(v: SkillVersion): string {
 
 export interface SkillInfo extends SkillVersion {
   id: string
-  name: string
   description: string
   path: string
   warnings: string[]

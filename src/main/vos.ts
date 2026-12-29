@@ -302,19 +302,10 @@ const tokens = new Map<string, { value: string; expires: number }>()
 const loginPending = new Map<string, Promise<string>>()
 
 /** Forget cached logins (after a location's connection settings change). */
-export function resetSession(locationId?: string): void {
-  if (!locationId) {
-    tokens.clear()
-    loginPending.clear()
-    pageCache.clear()
-    noEventTrace.clear()
-    return
-  }
+export function resetSession(locationId: string): void {
   const prefix = `${locationId}|`
-  for (const k of tokens.keys()) if (k.startsWith(prefix)) tokens.delete(k)
-  for (const k of loginPending.keys()) if (k.startsWith(prefix)) loginPending.delete(k)
-  for (const k of pageCache.keys()) if (k.startsWith(prefix)) pageCache.delete(k)
-  for (const k of noEventTrace.keys()) if (k.startsWith(prefix)) noEventTrace.delete(k)
+  for (const cache of [tokens, loginPending, pageCache, noEventTrace])
+    for (const k of cache.keys()) if (k.startsWith(prefix)) cache.delete(k)
 }
 
 function jwtExpiry(t: string): number | null {
@@ -1257,7 +1248,7 @@ export async function getErrorRange(q: VosErrorRangeQuery): Promise<VosErrorRang
     for (const k of pageCache.keys()) if (k.startsWith(prefix)) pageCache.delete(k)
   }
   const r = await fetchBetween(c, q.vin, from, to, { name, cache: true })
-  return { faults: r.faults, total: r.total, truncated: r.truncated }
+  return { faults: r.faults, truncated: r.truncated }
 }
 
 const safeFileName = (s: string): string =>
@@ -1750,7 +1741,6 @@ export async function getErrorMap(q: VosErrorMapQuery): Promise<VosErrorMap | nu
     const listed = rows.map(toRobot).filter((r) => r.vin)
     const indexOf = new Map(listed.map((r, i) => [r, i]))
     const out: VosErrorMap = {
-      locationId: id,
       from: q.from,
       to: q.to,
       readAt: Date.now(),

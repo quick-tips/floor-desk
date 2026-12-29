@@ -70,7 +70,6 @@ async function samePlace(a: string, b: string): Promise<boolean> {
 }
 
 async function readSkillHeader(dir: string): Promise<{
-  name: string
   description: string
   version: string
   warnings: string[]
@@ -102,7 +101,7 @@ async function readSkillHeader(dir: string): Promise<{
         folder: SKILL_ID
       })
     )
-  return { name: name || SKILL_ID, description, version, warnings }
+  return { description, version, warnings }
 }
 
 /** Depth-first listing with SKILL.md first, then folders, then files alphabetically per folder. */
@@ -140,7 +139,6 @@ export async function getSkill(): Promise<SkillInfo | null> {
   const header = await readSkillHeader(dir)
   return {
     id: SKILL_ID,
-    name: header?.name ?? SKILL_ID,
     description: header?.description ?? '',
     version: header?.version ?? '',
     fingerprint: fingerprintOf(await dirHash(dir)),
@@ -341,36 +339,28 @@ export async function importSkill(
   // The source may be a link to this very folder (Install to Claude Code links it):
   // deleting dst first would delete the source too.
   if (await samePlace(srcPath, dst)) return { ok: true }
-  if (await exists(dst)) {
-    if (!overwrite) return { ok: false, exists: true }
-  }
+  if (!overwrite && (await exists(dst))) return { ok: false, exists: true }
   await replaceSkillContents(srcPath, dst)
   await syncLegacyFrontmatterName(dst)
   broadcast('skill:changed')
   return { ok: true }
 }
 
-export async function exportSkillTo(
-  destParent: string,
-  overwrite: boolean
-): Promise<{ ok: boolean; exists?: boolean; path?: string }> {
+/** Copies the skill into `destParent`, in place of a copy there; resolves with the copy's folder. */
+export async function exportSkillTo(destParent: string): Promise<string> {
   const src = skillDir()
   const dst = join(destParent, SKILL_ID)
   // Exporting onto the skill folder itself, or onto a link to it, would delete the skill.
-  if (await samePlace(dst, src)) return { ok: true, path: dst }
-  const link = await isLink(dst)
-  if (link || (await exists(dst))) {
-    if (!overwrite) return { ok: false, exists: true, path: dst }
-    if (link)
-      await fsp.unlink(dst) // remove the link only, never the folder it points to
-    else await fsp.rm(dst, { recursive: true, force: true })
-  }
+  if (await samePlace(dst, src)) return dst
+  if (await isLink(dst))
+    await fsp.unlink(dst) // remove the link only, never the folder it points to
+  else await fsp.rm(dst, { recursive: true, force: true })
   await fsp.mkdir(destParent, { recursive: true })
   await fsp.cp(src, dst, {
     recursive: true,
     filter: (s) => !s.split(/[\\/]/).some((part) => SKIP_DIRS.has(part))
   })
-  return { ok: true, path: dst }
+  return dst
 }
 
 /**
@@ -529,8 +519,8 @@ export async function runSkillScript(rel: string, args: string[]): Promise<Skill
  *   bundled `extraResources` skill (migrating a legacy `quicktron-agv-log-diagnosis` folder if
  *   present), and refreshes it on app updates while the user hasn't modified it locally.
  */
-export async function prepareSkill(): Promise<boolean> {
-  if (!app.isPackaged) return false
+export async function prepareSkill(): Promise<void> {
+  if (!app.isPackaged) return
   const dst = skillDir()
   const bundled = bundledSkillDir()
   const hasBundled = await exists(join(bundled, 'SKILL.md'))
@@ -548,25 +538,18 @@ export async function prepareSkill(): Promise<boolean> {
         await fsp.unlink(oldClaude).catch(() => undefined)
         await linkSkillToClaude(false).catch(() => undefined)
       }
-      return true
-    }
-    if (hasBundled) {
+    } else if (hasBundled) {
       await replaceSkillContents(bundled, dst)
       if (bundledHash) await writeJson(syncFile(), { bundledHash })
-      return true
     }
-    return false
+    return
   }
 
-  if (hasBundled && bundledHash) {
-    const sync = await readJson<{ bundledHash?: string } | null>(syncFile(), null)
-    if (sync?.bundledHash && sync.bundledHash !== bundledHash) {
-      if ((await dirHash(dst)) === sync.bundledHash) {
-        await replaceSkillContents(bundled, dst)
-        await writeJson(syncFile(), { bundledHash })
-        return true
-      }
-    }
+  if (!bundledHash) return
+  const sync = await readJson<{ bundledHash?: string } | null>(syncFile(), null)
+  if (!sync?.bundledHash || sync.bundledHash === bundledHash) return
+  if ((await dirHash(dst)) === sync.bundledHash) {
+    await replaceSkillContents(bundled, dst)
+    await writeJson(syncFile(), { bundledHash })
   }
-  return false
 }
