@@ -1,5 +1,5 @@
-import { BrowserWindow } from "electron";
-import { is } from "@electron-toolkit/utils";
+import { BrowserWindow } from 'electron'
+import { is } from '@electron-toolkit/utils'
 
 /** Whether Developer Tools may be opened (Settings → Developer tools). Set from the settings. */
 let enabled = is.dev

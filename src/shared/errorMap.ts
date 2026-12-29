@@ -5,7 +5,7 @@
 // (locate). Places closer together than the spot size then make one spot, starting from where most
 // errors are (findSpots), so one bad patch of floor shows as one spot and not as a row of them.
 
-import type { MapPoint, PathMap } from "./pathMap";
+import type { MapPoint, PathMap } from './pathMap'
 
 /** Farther than this from every point and road, an error is not on this map. */
 export const OFF_MAP_MM = 3000

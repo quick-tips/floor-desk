@@ -6,15 +6,27 @@
 // says so with the way back. The window shows the offer; a system notification points to it when the
 // window isn't in front. Settings → VOS turns it off.
 
-import { app, BrowserWindow, Notification } from "electron";
-import { promises as fsp } from "fs";
-import { join } from "path";
-import { ALL_LOCATIONS, type Location, type Settings, type VosAppDetected, type VosAppPrompt } from "../shared/types";
-import { t } from "../shared/i18n";
-import { isTimeZone } from "../shared/timezone";
-import { getSettings, noteVosProject, projectName, saveLocation, setActiveLocation } from "./settings";
-import { broadcast, errMsg, paths, readJson, writeJson } from "./util";
-import { readProject, readVosAppLogin, resetSession, sameVosServer, vosAppConfigFiles } from "./vos";
+import { app, BrowserWindow, Notification } from 'electron'
+import { promises as fsp } from 'fs'
+import { join } from 'path'
+import {
+  ALL_LOCATIONS,
+  type Location,
+  type Settings,
+  type VosAppDetected,
+  type VosAppPrompt
+} from '../shared/types'
+import { t } from '../shared/i18n'
+import { isTimeZone } from '../shared/timezone'
+import {
+  getSettings,
+  noteVosProject,
+  projectName,
+  saveLocation,
+  setActiveLocation
+} from './settings'
+import { broadcast, errMsg, paths, readJson, writeJson } from './util'
+import { readProject, readVosAppLogin, resetSession, sameVosServer, vosAppConfigFiles } from './vos'
 
 /** How often the VOS app's config.json is looked at; it is read only when it changed. */
 const CHECK_MS = 15_000

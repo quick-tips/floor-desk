@@ -2,13 +2,13 @@
 // robots gives it, through VOS. The last one read is kept on disk, so the error map has it at once,
 // and still has it when no robot answers.
 
-import { join } from "path";
-import type { FloorMap, VosRobot } from "../shared/types";
-import { parsePathMap } from "../shared/pathMap";
-import { t } from "../shared/i18n";
-import { getSettings, normalizeServer, resolveLocation } from "./settings";
-import { errMsg, paths, readJson, writeJson } from "./util";
-import * as vos from "./vos";
+import { join } from 'path'
+import type { FloorMap, VosRobot } from '../shared/types'
+import { parsePathMap } from '../shared/pathMap'
+import { t } from '../shared/i18n'
+import { getSettings, normalizeServer, resolveLocation } from './settings'
+import { errMsg, paths, readJson, writeJson } from './util'
+import * as vos from './vos'
 
 /** Robots asked at the same time; the first map to arrive is taken. */
 const ASK_AT_ONCE = 3

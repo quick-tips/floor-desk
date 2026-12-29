@@ -1,10 +1,10 @@
 // The agent CLIs on this computer (Claude Code, agy and Codex): where each is, its version, sign-in,
 // usage and models, through @dawnlit/agent-harness, which LitPath shares.
 
-import { type AgentHarness, createAgentHarness } from "@dawnlit/agent-harness";
-import { statSync } from "fs";
-import { AGENT_KINDS, type AgentKind } from "../shared/types";
-import { cachedSettings, getSettings } from "./settings";
+import { type AgentHarness, createAgentHarness } from '@dawnlit/agent-harness'
+import { statSync } from 'fs'
+import { AGENT_KINDS, type AgentKind } from '../shared/types'
+import { cachedSettings, getSettings } from './settings'
 
 /** A path set in Settings wins; empty finds the one installed. */
 const harness = createAgentHarness({

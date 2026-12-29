@@ -5,13 +5,13 @@
 //   GET /api/location        the site it is for
 //   GET /api/robots/states   the robots' states in a window (FloorPicks' README, Robot states)
 
-import { safeStorage } from "electron";
-import { promises as fsp } from "fs";
-import { join } from "path";
-import type { FloorPicksInput, FloorPicksTestResult, Location } from "../shared/types";
-import { wallHere } from "../shared/vos";
-import { t } from "../shared/i18n";
-import { errMsg, isRec, paths, readJson, type Rec, writeJson } from "./util";
+import { safeStorage } from 'electron'
+import { promises as fsp } from 'fs'
+import { join } from 'path'
+import type { FloorPicksInput, FloorPicksTestResult, Location } from '../shared/types'
+import { wallHere } from '../shared/vos'
+import { t } from '../shared/i18n'
+import { errMsg, isRec, paths, readJson, type Rec, writeJson } from './util'
 
 /** FloorPicks stops its database after 20 s. */
 const TIMEOUT_MS = 30_000

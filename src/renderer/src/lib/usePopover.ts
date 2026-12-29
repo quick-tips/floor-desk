@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from 'react'
 
 /** Whether a popover is open; a click outside `root` (its button and the popover) or Esc closes it. */
 export function usePopover<T extends HTMLElement>(): {

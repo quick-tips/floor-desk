@@ -1,9 +1,9 @@
-import { History, MapPin, Settings as SettingsIcon } from "lucide-react";
-import { ALL_LOCATIONS, type Settings } from "../../../shared/types";
-import { activeLocationOf, api } from "../lib/hooks";
-import { useNav } from "../lib/nav";
-import { t } from "../lib/i18n";
-import { Button, Empty } from "./ui";
+import { History, MapPin, Settings as SettingsIcon } from 'lucide-react'
+import { ALL_LOCATIONS, type Settings } from '../../../shared/types'
+import { activeLocationOf, api } from '../lib/hooks'
+import { useNav } from '../lib/nav'
+import { t } from '../lib/i18n'
+import { Button, Empty } from './ui'
 
 /**
  * What a page about one location's VOS shows while there is none to ask: every location is shown

@@ -1,8 +1,8 @@
-import { useState } from "react";
-import { ChevronDown, Search } from "lucide-react";
-import { cx, inputSmall, searchInputCls } from "../lib/cls";
-import { usePopover } from "../lib/usePopover";
-import { t } from "../lib/i18n";
+import { useState } from 'react'
+import { ChevronDown, Search } from 'lucide-react'
+import { cx, inputSmall, searchInputCls } from '../lib/cls'
+import { usePopover } from '../lib/usePopover'
+import { t } from '../lib/i18n'
 
 /** An error code to filter by, and how many errors have it. */
 export interface CodeCount {
