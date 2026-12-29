@@ -14,7 +14,7 @@ import {
   type VosRobotLogRequest,
   type VosRobotLogResult
 } from '../../shared/types'
-import { msToWall, wallMsOf } from '../../shared/vos'
+import { wallHere } from '../../shared/vos'
 import * as media from '../media'
 import { downloadRobotLogs } from '../robotLogs'
 import { getSettings, resolveLocation } from '../settings'
@@ -83,8 +83,8 @@ export async function downloadsOf(ids: string[]): Promise<Map<string, PhoneJob>>
 export function jobThumbs(jobId: string, names: string[]): Promise<Record<string, string | null>> {
   const job = jobs.find((j) => j.id === jobId)
   return job && !staging(job) && !job.dumpId && job.mediaFolder
-    ? media.folderThumbsForPhone(job.mediaFolder, names)
-    : media.stagedThumbsForPhone(jobId, names)
+    ? media.folderThumbs(job.mediaFolder, names)
+    : media.stagedThumbs(jobId, names)
 }
 
 /**
@@ -183,7 +183,7 @@ export async function startAnalyze(input: PhoneAnalyzeInput): Promise<PhoneJob> 
 export async function startLogs(input: PhoneLogsInput): Promise<PhoneJob> {
   const settings = await getSettings()
   const minutes = Math.max(1, Math.min(15, Math.round(input.minutes)))
-  const time = msToWall(wallMsOf(new Date(input.at)))
+  const time = wallHere(input.at)
   let auto: AutoAnalysis | undefined
   if (input.analyze) {
     const { template, faultCodes, agent } = input.analyze
@@ -218,17 +218,13 @@ export async function startLogs(input: PhoneLogsInput): Promise<PhoneJob> {
   void (async () => {
     let req: VosRobotLogRequest
     try {
-      const mods = await vos.getLogModules({ ip: input.ip, locationId: input.locationId })
-      const modules = mods.groups.flatMap((g) => g.items.map((i) => i.value))
-      if (!modules.length) throw new Error('VOS lists no log modules for this robot')
+      const target = { ip: input.ip, locationId: input.locationId }
       req = {
-        no: mods.no,
-        ip: input.ip,
-        locationId: input.locationId,
+        ...target,
+        ...(await vos.allLogModules(target)),
         label: job.label,
         at: time,
         minutes,
-        modules,
         key: `phone|${job.id}`,
         analyze: auto
       }

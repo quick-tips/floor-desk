@@ -11,6 +11,7 @@ import type {
   PhoneMethod,
   PhoneResult
 } from '../../shared/phone'
+import { effectiveTypeId } from '../../shared/robotTypes'
 import {
   ALL_LOCATIONS,
   type AnalysisMeta,
@@ -22,7 +23,7 @@ import { getMeta, listAnalyses, readReport } from '../agent'
 import { installedAgents } from '../agents'
 import { getDump, getJobs, getLibrary } from '../library'
 import * as media from '../media'
-import { effectiveTypeId, getRobotTypes } from '../robotTypes'
+import { getRobotTypes } from '../robotTypes'
 import { getSettings } from '../settings'
 import * as vos from '../vos'
 import { cameraFrame, closeCamera, listCameras, openCamera, showCamera } from './camera'
@@ -41,6 +42,20 @@ const camera = z.object({
   src: z.enum(['ipu', 'qrlocation']),
   type: z.number().int().min(1).max(3)
 })
+/** What a download of a robot's logs is asked for with, analyzed or not. */
+const label = z.string().max(80)
+const minutes = z.number().finite().min(1).max(15)
+/** The analysis of the logs it brings. */
+const question = {
+  template: z.enum(['root', 'fault', 'health', 'custom']),
+  question: z.string().max(4000),
+  faultCodes: z.string().max(200),
+  agent: z.enum(['claude', 'agy', 'codex', '']).optional()
+}
+/** Photos and videos are a dump's, or sent for a job's logs. */
+const mediaOwner = { dumpId: dumpId.optional(), jobId: jobId.optional() }
+const hasOneOwner = (p: { dumpId?: string; jobId?: string }): boolean => !p.dumpId !== !p.jobId
+const OWNER_NEEDED = 'Give a dumpId or a jobId'
 
 const schemas = {
   hello: z.object({}),
@@ -82,33 +97,23 @@ const schemas = {
   analyze: z.object({
     locationId,
     ip,
-    label: z.string().max(80),
+    label,
     agoMinutes: z
       .number()
       .finite()
       .min(0)
       .max(7 * 24 * 60),
-    minutes: z.number().finite().min(1).max(15),
-    template: z.enum(['root', 'fault', 'health', 'custom']),
-    question: z.string().max(4000),
-    faultCodes: z.string().max(200),
-    agent: z.enum(['claude', 'agy', 'codex', '']).optional()
+    minutes,
+    ...question
   }),
   'robot.logs': z.object({
     locationId,
     ip,
-    label: z.string().max(80),
+    label,
     at: z.number().int().min(0),
-    minutes: z.number().finite().min(1).max(15),
+    minutes,
     event: z.string().max(2000).optional(),
-    analyze: z
-      .object({
-        template: z.enum(['root', 'fault', 'health', 'custom']),
-        question: z.string().max(4000),
-        faultCodes: z.string().max(200),
-        agent: z.enum(['claude', 'agy', 'codex', '']).optional()
-      })
-      .optional()
+    analyze: z.object(question).optional()
   }),
   jobs: z.object({}),
   'library.jobs': z.object({}),
@@ -124,17 +129,12 @@ const schemas = {
   }),
   dump: z.object({ id: dumpId }),
   'media.thumbs': z
-    .object({
-      dumpId: dumpId.optional(),
-      jobId: jobId.optional(),
-      names: z.array(mediaName).max(12)
-    })
-    .refine((p) => !p.dumpId !== !p.jobId, 'Give a dumpId or a jobId'),
+    .object({ ...mediaOwner, names: z.array(mediaName).max(12) })
+    .refine(hasOneOwner, OWNER_NEEDED),
   'media.view': z.object({ dumpId, name: mediaName }),
   'media.begin': z
     .object({
-      dumpId: dumpId.optional(),
-      jobId: jobId.optional(),
+      ...mediaOwner,
       name: mediaName,
       size: z
         .number()
@@ -143,7 +143,7 @@ const schemas = {
         .max(4 * 1024 ** 3),
       takenAt: z.number().int().min(0).optional()
     })
-    .refine((p) => !p.dumpId !== !p.jobId, 'Give a dumpId or a jobId'),
+    .refine(hasOneOwner, OWNER_NEEDED),
   'media.chunk': z.object({
     uploadId,
     offset: z.number().int().min(0),
@@ -271,8 +271,7 @@ const handlers: Handlers = {
       .slice(0, p.limit ?? 50)
       .map(summaryOf),
   analysis: async (p) => {
-    await listAnalyses()
-    const m = getMeta(p.id)
+    const m = await getMeta(p.id)
     if (!m) throw new Error('No such analysis on this computer')
     return { summary: summaryOf(m), report: await readReport(p.id) }
   },

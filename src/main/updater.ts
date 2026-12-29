@@ -1,7 +1,8 @@
-import { app, BrowserWindow, dialog, net } from 'electron'
+import { app, net } from 'electron'
 import { autoUpdater, type UpdateCheckResult } from 'electron-updater'
 import { isNightlyVersion, type UpdateStatus } from '../shared/types'
 import { runningCount } from './agent'
+import { showMessage } from './dialogs'
 import { getJobs } from './library'
 import { cachedSettings } from './settings'
 import { broadcast, nowIso } from './util'
@@ -179,8 +180,8 @@ async function offerRestart(version: string): Promise<void> {
         : t('{n} running jobs stop (Jobs list).', { n: jobs })
     )
   }
-  const opts = {
-    type: 'info' as const,
+  const clicked = await showMessage({
+    type: 'info',
     buttons: [t('Restart now'), t('Later')],
     defaultId: stops.length ? 1 : 0,
     cancelId: 1,
@@ -189,10 +190,8 @@ async function offerRestart(version: string): Promise<void> {
       ...stops.map((s) => t('Restarting now: {what}', { what: s })),
       t('Later installs it when you close the app.')
     ].join('\n\n')
-  }
-  const w = BrowserWindow.getAllWindows()[0]
-  const r = w ? await dialog.showMessageBox(w, opts) : await dialog.showMessageBox(opts)
-  if (r.response === 0) installUpdate()
+  })
+  if (clicked === 0) installUpdate()
 }
 
 export function initUpdater(): void {

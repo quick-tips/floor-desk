@@ -18,15 +18,9 @@ import {
 } from '../shared/types'
 import { t } from '../shared/i18n'
 import { isTimeZone } from '../shared/timezone'
-import {
-  getSettings,
-  noteVosProject,
-  projectName,
-  saveLocation,
-  setActiveLocation
-} from './settings'
+import { getSettings, noteVosProject, saveLocation, setActiveLocation } from './settings'
 import { broadcast, errMsg, paths, readJson, writeJson } from './util'
-import { readProject, readVosAppLogin, resetSession, sameVosServer, vosAppConfigFiles } from './vos'
+import { detectedAt, readVosAppLogin, resetSession, sameVosServer, vosAppConfigFiles } from './vos'
 
 /** How often the VOS app's config.json is looked at; it is read only when it changed. */
 const CHECK_MS = 15_000
@@ -172,14 +166,7 @@ async function check(atStartup = false): Promise<void> {
     const last = await readJson<Seen | null>(stateFile(), null)
     // The config also changes for other reasons: only a new sign-in is looked at.
     if (last?.signIn === login.signIn) return
-    const project = await readProject(login.server, login.protocol).catch(() => null)
-    const d: VosAppDetected = {
-      server: login.server,
-      protocol: login.protocol,
-      user: login.user,
-      projectCode: project?.code ?? '',
-      name: project ? projectName(project) : login.name
-    }
+    const { detected: d, project } = await detectedAt(login)
     // Kept up to date while turned off too, so turning it on doesn't bring up an old sign-in.
     await writeJson(stateFile(), {
       server: d.server,

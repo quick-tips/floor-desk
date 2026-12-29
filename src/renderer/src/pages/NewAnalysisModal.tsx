@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Play } from 'lucide-react'
 import { ReportLanguageSelect } from '../components/ReportLanguageSelect'
+import { TemplatePicker } from '../components/TemplatePicker'
 import { Badge, Button, Field, Modal } from '../components/ui'
 import { cx, inputCls } from '../lib/cls'
 import { isAgyOrchestrator, resolveAgyChoice } from '@dawnlit/agent-harness/models'
@@ -18,7 +19,7 @@ import { typeOf } from '../lib/robot'
 import { configuredModel, defaultEffort, effortsFor, modelChoices } from '../lib/constants'
 import { t, tj } from '../lib/i18n'
 import type { AnalysisPrefill } from '../lib/nav'
-import { TEMPLATES } from '../lib/templates'
+import { TEMPLATES } from '../../../shared/templates'
 import {
   AGENT_KINDS,
   AGENT_LABELS,
@@ -213,26 +214,13 @@ export default function NewAnalysisModal({
           )}
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-0.5 rounded-[8px] bg-black/[0.06] p-[2px]">
-          {TEMPLATES.map((tpl) => (
-            <button
-              key={tpl.id}
-              type="button"
-              onClick={() => {
-                setTemplate(tpl.id)
-                if (tpl.id !== 'custom') setQuestion(tpl.text)
-              }}
-              className={cx(
-                'rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-[background-color,color,box-shadow]',
-                template === tpl.id
-                  ? 'bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
-                  : 'text-gray-600 hover:text-gray-900'
-              )}
-            >
-              {t(tpl.label)}
-            </button>
-          ))}
-        </div>
+        <TemplatePicker
+          picked={template}
+          onPick={(id, text) => {
+            setTemplate(id)
+            if (text !== undefined) setQuestion(text)
+          }}
+        />
 
         <Field label={t('What should the agent investigate?')}>
           <textarea

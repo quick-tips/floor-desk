@@ -53,6 +53,15 @@ function store(next: Settings): Promise<void> {
   return done
 }
 
+/** Makes `next` the settings: for whoever reads them at once, then on disk, then for the window. */
+async function apply(next: Settings): Promise<void> {
+  cache = next
+  await store(next)
+  setDevToolsEnabled(next.devTools)
+  applyUiLanguage(next)
+  broadcast('settings:changed')
+}
+
 /** Default library folder for a location id (kept separate from the default library folder). */
 function defaultLocationLibraryDir(id: string): string {
   return id === DEFAULT_LOCATION_ID ? paths.defaultLibrary : join(paths.locationLibraries, id)
@@ -280,11 +289,7 @@ export async function saveSettings(patch: Partial<Settings>): Promise<Settings> 
     throw new Error(t('The phone link port must be a whole number from 1024 to 65535'))
   }
   const next: Settings = { ...current, ...rest }
-  cache = next
-  await store(next)
-  setDevToolsEnabled(next.devTools)
-  applyUiLanguage(next)
-  broadcast('settings:changed')
+  await apply(next)
   return next
 }
 
@@ -295,9 +300,7 @@ export async function setActiveLocation(id: string): Promise<Settings> {
   }
   if (current.activeLocationId === id) return current
   const next: Settings = { ...current, activeLocationId: id }
-  cache = next
-  await store(next)
-  broadcast('settings:changed')
+  await apply(next)
   return next
 }
 
@@ -347,9 +350,7 @@ export async function saveLocation(input: Location): Promise<{
     ? current.locations.map((l) => (l.id === id ? saved : l))
     : [...current.locations, saved]
   const next: Settings = { ...current, locations }
-  cache = next
-  await store(next)
-  broadcast('settings:changed')
+  await apply(next)
   return { settings: next, location: saved, vosChanged, libraryDirChanged }
 }
 
@@ -378,13 +379,7 @@ export async function noteVosProject(
     ...(at ? { vosServer: at.server, vosProtocol: at.protocol } : {})
   }
   if (JSON.stringify(next) === JSON.stringify(loc)) return null
-  const saved: Settings = {
-    ...current,
-    locations: current.locations.map((l) => (l.id === id ? next : l))
-  }
-  cache = saved
-  await store(saved)
-  broadcast('settings:changed')
+  await apply({ ...current, locations: current.locations.map((l) => (l.id === id ? next : l)) })
   return next
 }
 
@@ -398,9 +393,7 @@ export async function deleteLocation(
   const fallbackId = locations[0].id
   const activeLocationId = current.activeLocationId === id ? fallbackId : current.activeLocationId
   const next: Settings = { ...current, locations, activeLocationId }
-  cache = next
-  await store(next)
-  broadcast('settings:changed')
+  await apply(next)
   return { settings: next, fallbackId }
 }
 

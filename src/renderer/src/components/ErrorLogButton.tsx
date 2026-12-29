@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from 'react'
 import { AlertTriangle, Check, Download, FolderInput, FolderOpen, Loader2 } from 'lucide-react'
 import type { VosFault, VosRobot } from '../../../shared/types'
 import { errorLogKey } from '../../../shared/vos'
@@ -6,6 +5,7 @@ import { api } from '../lib/hooks'
 import { formatBytes, ipcError } from '../lib/format'
 import { cx } from '../lib/cls'
 import { t, tc } from '../lib/i18n'
+import { storeOf, useStored } from '../lib/store'
 
 // Error-log downloads, shared by the VOS errors page and the dump panel. Kept at module level so a
 // download keeps its state while you switch pages (not across restarts: the file stays in Downloads).
@@ -15,33 +15,23 @@ type DownloadState =
   | { status: 'done'; file: string; bytes: number; added?: boolean }
   | { status: 'error'; error: string }
 
-const states = new Map<string, DownloadState>()
-const listeners = new Set<() => void>()
-
-function set(key: string, s: DownloadState): void {
-  states.set(key, s)
-  listeners.forEach((l) => l())
-}
+const downloads = storeOf<DownloadState | undefined>(undefined)
 
 api.on('vos:download', (key, got, total) => {
-  const s = states.get(key as string)
+  const s = downloads.get(key as string)
   if (s?.status === 'running')
-    set(key as string, { ...s, got: got as number, total: total as number })
+    downloads.set(key as string, { ...s, got: got as number, total: total as number })
 })
-
-function subscribe(l: () => void): () => void {
-  listeners.add(l)
-  return () => listeners.delete(l)
-}
 
 async function start(robot: VosRobot, fault: VosFault, locationId?: string): Promise<void> {
   const key = errorLogKey(robot.vin, fault)
-  if (states.get(key)?.status === 'running') return
-  set(key, { status: 'running', got: 0, total: 0 })
+  if (downloads.get(key)?.status === 'running') return
+  downloads.set(key, { status: 'running', got: 0, total: 0 })
   try {
-    set(key, { status: 'done', ...(await api.vosDownloadErrorLog({ robot, fault, locationId })) })
+    const saved = await api.vosDownloadErrorLog({ robot, fault, locationId })
+    downloads.set(key, { status: 'done', ...saved })
   } catch (e) {
-    set(key, { status: 'error', error: ipcError(e) })
+    downloads.set(key, { status: 'error', error: ipcError(e) })
   }
 }
 
@@ -66,7 +56,7 @@ export default function ErrorLogButton({
   compact?: boolean
 }): React.JSX.Element | null {
   const key = errorLogKey(robot.vin, fault)
-  const s = useSyncExternalStore(subscribe, () => states.get(key))
+  const s = useStored(downloads, key)
   if (fault.logId === undefined) return null
 
   // inside the dump panel's <label> rows: don't let a click toggle the row's checkbox
@@ -129,7 +119,7 @@ export default function ErrorLogButton({
                 )
           }
           onClick={act(() => {
-            set(key, { ...s, added: true })
+            downloads.set(key, { ...s, added: true })
             void api.importPaths([s.file], locationId)
           })}
         >

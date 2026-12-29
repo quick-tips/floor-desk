@@ -3,6 +3,7 @@ import { AlertTriangle } from 'lucide-react'
 import type { VosFault } from '../../../shared/types'
 import { faultSpan, faultStateLabel, msToWall, sameFault, wallToMs } from '../../../shared/vos'
 import { cx } from '../lib/cls'
+import { levelLabel } from '../lib/format'
 import { t, tp } from '../lib/i18n'
 
 // Errors on a time axis: one lane per error code (in order of first occurrence), a bar from each
@@ -475,7 +476,7 @@ function FaultTip({ p }: { p: Placed }): React.JSX.Element {
         <span className="font-mono font-medium text-gray-900">{f.code || t('(no code)')}</span>
         {f.level && (
           <span className="rounded-full bg-black/[0.06] px-1.5 py-[1px] text-[10px] font-medium text-gray-700">
-            {/^\d+$/.test(f.level) ? `L${f.level}` : f.level}
+            {levelLabel(f.level)}
           </span>
         )}
         {state && (

@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { ChevronDown, Search } from 'lucide-react'
-import { cx, inputSmall, searchInputCls } from '../lib/cls'
+import { ChevronDown } from 'lucide-react'
+import { cx, inputSmall } from '../lib/cls'
 import { usePopover } from '../lib/usePopover'
 import { t } from '../lib/i18n'
+import { SearchBox } from './ui'
 
 /** An error code to filter by, and how many errors have it. */
 export interface CodeCount {
@@ -76,19 +77,14 @@ export default function CodeFilter({
           className="mac-popover absolute top-full z-40 mt-1.5 flex max-h-[min(440px,60vh)] flex-col overflow-hidden rounded-[10px] bg-white/[0.98] backdrop-blur-2xl"
         >
           <div className="flex items-center gap-2 border-b border-black/[0.07] p-2">
-            <div className="relative min-w-0 flex-1">
-              <Search
-                size={13}
-                className="pointer-events-none absolute left-2.5 top-2 text-gray-400"
-              />
-              <input
-                autoFocus
-                className={cx(searchInputCls, 'h-7 py-0.5 text-[12px]')}
-                placeholder={t('Code or description')}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-              />
-            </div>
+            <SearchBox
+              size="sm"
+              className="min-w-0 flex-1"
+              autoFocus
+              placeholder={t('Code or description')}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
             <button
               type="button"
               disabled={!picked.length}

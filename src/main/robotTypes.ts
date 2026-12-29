@@ -1,4 +1,5 @@
 import { join } from 'path'
+import { reportDifferences, ruleMatches } from '../shared/robotTypes'
 import { type Dump, LEGACY_SKILL_ID, type RobotType, SKILL_ID } from '../shared/types'
 import { broadcast, exists, paths, readJson, shortId, slugify, writeJson } from './util'
 
@@ -32,9 +33,6 @@ export async function getRobotTypes(): Promise<RobotType[]> {
   await writeJson(migrationsFile(), applied)
   return cache
 }
-
-const reportDifferences = (model: string): string =>
-  `If modules, log formats, fault codes, thresholds or sensors differ from what the skill describes, list them in a "Differences from the skill" section of the report and propose additions for these ${model} notes or for the skill.`
 
 /** Model notes are passed to the agent with every analysis of that robot type. */
 function checkedModelNotes(model: string): string {
@@ -150,40 +148,6 @@ export async function deleteRobotType(id: string): Promise<RobotType[]> {
   return cache
 }
 
-function fieldValue(dump: Pick<Dump, 'robot' | 'path'>, field: string): string | undefined {
-  switch (field) {
-    case 'robot_type_name':
-      return dump.robot.robotTypeName
-    case 'robot_type':
-      return dump.robot.robotType
-    case 'robot_type_code':
-      return dump.robot.robotTypeCode
-    case 'robot_code':
-      return dump.robot.robotCode
-    case 'agv_model':
-      return dump.robot.agvModel
-    case 'path':
-      return dump.path
-    default:
-      return undefined
-  }
-}
-
-export function detectType(dump: Pick<Dump, 'robot' | 'path'>, types: RobotType[]): string | null {
-  for (const t of types) {
-    for (const r of t.rules) {
-      const v = fieldValue(dump, r.field)
-      if (v === undefined) continue
-      try {
-        if (new RegExp(r.pattern, 'i').test(v)) return t.id
-      } catch {
-        // invalid regex - ignore the rule
-      }
-    }
-  }
-  return null
-}
-
-export function effectiveTypeId(dump: Dump): string | null {
-  return dump.overrideTypeId ?? dump.detectedTypeId
-}
+/** The first type with a rule that matches the dump. */
+export const detectType = (dump: Pick<Dump, 'robot' | 'path'>, types: RobotType[]): string | null =>
+  types.find((t) => t.rules.some((r) => ruleMatches(r, dump)))?.id ?? null

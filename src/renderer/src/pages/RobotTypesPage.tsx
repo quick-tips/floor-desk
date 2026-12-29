@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Bot, Plus, Save, ScanSearch, Trash2, X } from 'lucide-react'
+import { effectiveTypeId, ruleMatches } from '../../../shared/robotTypes'
 import { RobotType, RULE_FIELDS } from '../../../shared/types'
 import { usePaneWidth } from '../components/PaneResizer'
 import { Badge, Button, Empty, Field, SettingsCard } from '../components/ui'
-import { cx, inputBase, inputCls } from '../lib/cls'
+import { cx, inputBase, inputCls, rowCls } from '../lib/cls'
 import { api, useLibrary, useRobotTypes } from '../lib/hooks'
 import { useNav } from '../lib/nav'
 import { suggestType, unmatchedModels } from '../lib/robot'
@@ -52,12 +53,12 @@ export default function RobotTypesPage({
   const counts = useMemo(() => {
     const m = new Map<string, number>()
     for (const d of lib.dumps) {
-      const id = d.overrideTypeId ?? d.detectedTypeId
+      const id = effectiveTypeId(d)
       if (id) m.set(id, (m.get(id) ?? 0) + 1)
     }
     return m
   }, [lib.dumps])
-  const unassigned = lib.dumps.filter((d) => !(d.overrideTypeId ?? d.detectedTypeId))
+  const unassigned = lib.dumps.filter((d) => !effectiveTypeId(d))
   const newModels = unmatchedModels(lib.dumps, types)
   const noParams = unassigned.length - newModels.reduce((n, m) => n + m.dumps.length, 0)
 
@@ -89,9 +90,7 @@ export default function RobotTypesPage({
                 onClick={() => go({ page: 'robots', typeId: ty.id })}
                 className={cx(
                   'block w-full rounded-[9px] px-3 py-2.5 text-left transition-colors',
-                  isSelected
-                    ? 'bg-brand-500/[0.12] shadow-[inset_0_0_0_0.5px_rgba(245,108,0,0.18)]'
-                    : 'hover:bg-black/[0.045]'
+                  rowCls(isSelected)
                 )}
               >
                 <div className="flex items-center gap-2">
@@ -198,33 +197,10 @@ function TypeEditor({
   const dirty = JSON.stringify(ty) !== JSON.stringify(initial)
 
   // live preview of which dumps the rules would match
-  const matches = useMemo(() => {
-    const ok = (value: string | undefined, pattern: string): boolean => {
-      if (!value || !pattern) return false
-      try {
-        return new RegExp(pattern, 'i').test(value)
-      } catch {
-        return false
-      }
-    }
-    return lib.dumps.filter((d) =>
-      ty.rules.some((r) => {
-        const v =
-          r.field === 'path'
-            ? d.path
-            : r.field === 'agv_model'
-              ? d.robot.agvModel
-              : r.field === 'robot_type_name'
-                ? d.robot.robotTypeName
-                : r.field === 'robot_type'
-                  ? d.robot.robotType
-                  : r.field === 'robot_type_code'
-                    ? d.robot.robotTypeCode
-                    : d.robot.robotCode
-        return ok(v, r.pattern)
-      })
-    )
-  }, [lib.dumps, ty.rules])
+  const matches = useMemo(
+    () => lib.dumps.filter((d) => ty.rules.some((r) => ruleMatches(r, d))),
+    [lib.dumps, ty.rules]
+  )
 
   const knownValues = useMemo(() => {
     const vals = new Set<string>()

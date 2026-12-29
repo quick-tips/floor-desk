@@ -1,10 +1,10 @@
 // Copying photos and videos into a dump from this computer (Add… on its card, or dropped on the Log
 // dumps page), and what the dump's card shows about it.
 
-import { useSyncExternalStore } from 'react'
 import { api } from './hooks'
 import { ipcError } from './format'
 import { t } from './i18n'
+import { storeOf, useStored } from './store'
 
 export interface AddState {
   busy: boolean
@@ -12,26 +12,14 @@ export interface AddState {
   note: string
 }
 
-const IDLE: AddState = { busy: false, note: '' }
-const states = new Map<string, AddState>()
-const listeners = new Set<() => void>()
-
-function set(dumpId: string, state: AddState): void {
-  states.set(dumpId, state)
-  for (const l of listeners) l()
-}
-
-function subscribe(l: () => void): () => void {
-  listeners.add(l)
-  return () => listeners.delete(l)
-}
+const adding = storeOf<AddState>({ busy: false, note: '' })
 
 /** Copies `paths`, or the ones chosen in a file dialog, into the dump. */
 export async function addMedia(dumpId: string, paths?: string[]): Promise<void> {
-  set(dumpId, { busy: true, note: '' })
+  adding.set(dumpId, { busy: true, note: '' })
   try {
     const r = await api.addDumpMedia(dumpId, paths)
-    set(dumpId, {
+    adding.set(dumpId, {
       busy: false,
       note: r.skipped.length
         ? t('Not added (not a photo or video, or already in this dump): {files}', {
@@ -40,11 +28,9 @@ export async function addMedia(dumpId: string, paths?: string[]): Promise<void> 
         : ''
     })
   } catch (e) {
-    set(dumpId, { busy: false, note: ipcError(e) })
+    adding.set(dumpId, { busy: false, note: ipcError(e) })
   }
 }
 
 /** Whether files are being copied into the dump, and what to tell about the last time. */
-export function useAddState(dumpId: string): AddState {
-  return useSyncExternalStore(subscribe, () => states.get(dumpId) ?? IDLE)
-}
+export const useAddState = (dumpId: string): AddState => useStored(adding, dumpId)

@@ -30,6 +30,15 @@ export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' })
 }
 
+/** What a datetime-local input holds, as "YYYY-MM-DD HH:mm:ss"; '' while it is empty. */
+export function wallOfInput(value: string): string {
+  const wall = value.replace('T', ' ')
+  return wall.length === 16 ? `${wall}:00` : wall.slice(0, 19)
+}
+
+/** An error's level as VOS shows it: "L3", or the word it is. */
+export const levelLabel = (level: string): string => (/^\d+$/.test(level) ? `L${level}` : level)
+
 export function formatDuration(ms: number): string {
   if (!ms) return '—'
   const s = Math.round(ms / 1000)

@@ -5,13 +5,11 @@
 //   GET /api/location        the site it is for
 //   GET /api/robots/states   the robots' states in a window (FloorPicks' README, Robot states)
 
-import { safeStorage } from 'electron'
-import { promises as fsp } from 'fs'
-import { join } from 'path'
 import type { FloorPicksInput, FloorPicksTestResult, Location } from '../shared/types'
 import { wallHere } from '../shared/vos'
 import { t } from '../shared/i18n'
-import { errMsg, isRec, paths, readJson, type Rec, writeJson } from './util'
+import { passwordStore } from './passwords'
+import { errMsg, isRec, type Rec } from './util'
 
 /** FloorPicks stops its database after 20 s. */
 const TIMEOUT_MS = 30_000
@@ -66,44 +64,18 @@ export interface RobotStatesQuery {
   limit: number
 }
 
-// ---------------------------------------------------------------- password (encrypted per location)
+// ---------------------------------------------------------------- password
 
-const credFile = (): string => join(paths.data, 'floorpicks-credentials.json')
-
-async function readCredMap(): Promise<Record<string, string>> {
-  const c = await readJson<{ passwords?: Record<string, string> } | null>(credFile(), null)
-  return isRec(c?.passwords) ? { ...c.passwords } : {}
-}
+const passwords = passwordStore('floorpicks-credentials.json')
 
 /** Saves a location's FloorPicks password encrypted; '' forgets it. */
 export async function setPassword(locationId: string, password: string): Promise<void> {
   if (!locationId) throw new Error(t('Save the location before setting its FloorPicks password'))
-  const map = await readCredMap()
-  if (password) {
-    if (!(await safeStorage.isAsyncEncryptionAvailable())) {
-      throw new Error(t("This computer can't encrypt the password, so it was not saved"))
-    }
-    map[locationId] = (await safeStorage.encryptStringAsync(password)).toString('base64')
-  } else {
-    if (!(locationId in map)) return
-    delete map[locationId]
-  }
-  if (Object.keys(map).length) await writeJson(credFile(), { passwords: map })
-  else await fsp.rm(credFile(), { force: true })
-}
-
-async function readPassword(locationId: string): Promise<string> {
-  const encoded = locationId && (await readCredMap())[locationId]
-  if (!encoded) return ''
-  try {
-    return (await safeStorage.decryptStringAsync(Buffer.from(encoded, 'base64'))).result
-  } catch {
-    return ''
-  }
+  await passwords.set(locationId, password)
 }
 
 export const hasPassword = async (locationId: string): Promise<boolean> =>
-  !!(await readPassword(locationId))
+  !!(await passwords.get(locationId))
 
 // ---------------------------------------------------------------- requests
 
@@ -193,7 +165,7 @@ async function readStates(c: Conn, q: RobotStatesQuery): Promise<RobotStates> {
 /** What the robot system recorded of a location's robots, through its FloorPicks server. */
 export async function getRobotStates(loc: Location, q: RobotStatesQuery): Promise<RobotStates> {
   const { floorPicksServer: server, floorPicksUser: user } = loc
-  return readStates({ server, user, password: await readPassword(loc.id) }, q)
+  return readStates({ server, user, password: await passwords.get(loc.id) }, q)
 }
 
 /** Checks settings not saved yet: that it is FloorPicks, whose, and that it has robot states. */
@@ -201,7 +173,7 @@ export async function testConnection(input: FloorPicksInput): Promise<FloorPicks
   const c: Conn = {
     server: input.server,
     user: input.user.trim(),
-    password: input.password || (await readPassword(input.locationId))
+    password: input.password || (await passwords.get(input.locationId))
   }
   try {
     const { name } = await get(c, '/api/location')

@@ -9,14 +9,14 @@
 // time, can be stopped, and its last report is kept per location.
 
 import { app } from 'electron'
-import { spawn } from 'child_process'
 import { promises as fsp } from 'fs'
 import { join } from 'path'
 import type { Dump, RobotClockResult, TimeZoneReport, VosRobot } from '../shared/types'
 import { parseUtcOffset, ptsTimeZone } from '../shared/timezone'
-import { collectedEpoch, wallHere, wallToMs } from '../shared/vos'
-import { getLibrary, tarBinary } from './library'
+import { collectedEpoch, msToWall, wallHere, wallToMs } from '../shared/vos'
+import { getLibrary } from './library'
 import { getSettings, resolveLocation } from './settings'
+import { extractArchive } from './tar'
 import { broadcast, errMsg, paths, readJson, writeJson } from './util'
 import * as vos from './vos'
 import { t } from '../shared/i18n'
@@ -186,7 +186,7 @@ async function askRobot(
       { dir, stallMs: STALL_MS }
     )
     const out = join(dir, 'files')
-    await extract(file, out)
+    await extractArchive(file, out)
     return { ...(await readBasicInfo(out, askedAt)), checkedAt: askedAt }
   } finally {
     await fsp.rm(dir, { recursive: true, force: true }).catch(() => undefined)
@@ -229,10 +229,7 @@ async function readBasicInfo(
   return {
     timeZone,
     clockOffsetMin: plausible ? offset : parseUtcOffset(timeZone),
-    robotTime:
-      robotWall === null
-        ? undefined
-        : new Date(robotWall).toISOString().slice(0, 19).replace('T', ' ')
+    robotTime: robotWall === null ? undefined : msToWall(robotWall)
   }
 }
 
@@ -250,21 +247,6 @@ async function findParams(dir: string, depth = 0): Promise<string | null> {
     if (found) return found
   }
   return null
-}
-
-function extract(archive: string, dest: string): Promise<void> {
-  return fsp.mkdir(dest, { recursive: true }).then(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const p = spawn(tarBinary(), ['-xf', archive, '-C', dest], { windowsHide: true })
-        let err = ''
-        p.stderr.on('data', (b) => (err = (err + b.toString()).slice(-2000)))
-        p.on('error', reject)
-        p.on('close', (code) =>
-          code === 0 ? resolve() : reject(new Error(err.trim() || `tar exited with ${code}`))
-        )
-      })
-  )
 }
 
 /** A robot not reached through VOS, with what its latest dump in the library says. */

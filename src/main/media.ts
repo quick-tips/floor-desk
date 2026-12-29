@@ -14,9 +14,9 @@ import { Readable } from 'stream'
 import { DUMP_MEDIA_DIR, type DumpMedia, MEDIA_SCHEME, mediaKind } from '../shared/media'
 import type { PhoneMedia } from '../shared/phone'
 import type { Dump } from '../shared/types'
-import { utcOffsetLabel } from '../shared/vos'
+import { utcOffsetLabel, wallHere } from '../shared/vos'
 import { getDump, recountMedia } from './library'
-import { broadcast, exists, isInside, moveFile } from './util'
+import { broadcast, errMsg, exists, isInside, moveFile } from './util'
 import { t, tl } from '../shared/i18n'
 
 const dirOf = (dump: Dump): string => join(dump.path, DUMP_MEDIA_DIR)
@@ -68,7 +68,8 @@ async function fileIn(dir: string, name: string): Promise<string> {
   return file
 }
 
-async function listIn(dir: string): Promise<DumpMedia[]> {
+/** The photos and videos in a folder, oldest first. */
+export async function listFolder(dir: string): Promise<DumpMedia[]> {
   const entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])
   const out: DumpMedia[] = []
   for (const e of entries) {
@@ -83,7 +84,7 @@ async function listIn(dir: string): Promise<DumpMedia[]> {
 
 /** A dump's photos and videos, oldest first. */
 export async function listMedia(dumpId: string): Promise<DumpMedia[]> {
-  return listIn(dirOf(await dumpOf(dumpId)))
+  return listFolder(dirOf(await dumpOf(dumpId)))
 }
 
 /** What the phone is told of a photo or video: where it is on this computer stays here. */
@@ -155,12 +156,10 @@ export async function addMediaFiles(
       added++
     } catch (e) {
       if (added) await changed(dumpId)
-      const error = (e as Error).message
+      const name = basename(f)
       throw new Error(
-        t('Could not copy {name} into {dir}: {error}', { name: basename(f), dir, error }),
-        {
-          cause: e
-        }
+        t('Could not copy {name} into {dir}: {error}', { name, dir, error: errMsg(e) }),
+        { cause: e }
       )
     }
   }
@@ -174,12 +173,10 @@ export async function removeMedia(dumpId: string, name: string): Promise<void> {
   try {
     await shell.trashItem(file)
   } catch (e) {
-    const error = (e as Error).message
+    const trash = t(trashName)
     throw new Error(
-      t('Could not move {name} to {trash}: {error}', { name, trash: t(trashName), error }),
-      {
-        cause: e
-      }
+      t('Could not move {name} to {trash}: {error}', { name, trash, error: errMsg(e) }),
+      { cause: e }
     )
   }
   await changed(dumpId)
@@ -273,7 +270,7 @@ export async function beginUpload(
     await dropStaleParts(dir)
     await fsp.writeFile(part, '')
   } catch (e) {
-    throw new Error(t("Can't add files to {dir}: {error}", { dir, error: (e as Error).message }), {
+    throw new Error(t("Can't add files to {dir}: {error}", { dir, error: errMsg(e) }), {
       cause: e
     })
   }
@@ -406,7 +403,7 @@ async function dropStagedDir(key: string): Promise<void> {
 
 /** The photos and videos staged under `key`, oldest first; [] once they went where they belong. */
 export function listStaged(key: string): Promise<DumpMedia[]> {
-  return listIn(stagedDir(key))
+  return listFolder(stagedDir(key))
 }
 
 /** Some of `key`'s staged photos and videos are still being sent. */
@@ -452,26 +449,11 @@ export async function settleStaged(key: string, to: StagedTarget): Promise<numbe
   return moved
 }
 
-/** The photos and videos in a folder (one of setAsideFolder's), oldest first. */
-export function listFolder(dir: string): Promise<DumpMedia[]> {
-  return listIn(dir)
-}
-
-/** Thumbnails of photos and videos in a folder (one of setAsideFolder's), as thumbsForPhone. */
-export function folderThumbsForPhone(
-  dir: string,
-  names: string[]
-): Promise<Record<string, string | null>> {
-  return thumbsIn(dir, names)
-}
-
 /** Thumbnails of photos and videos staged under `key`, as thumbsForPhone. */
-export function stagedThumbsForPhone(
+export const stagedThumbs = (
   key: string,
   names: string[]
-): Promise<Record<string, string | null>> {
-  return thumbsIn(stagedDir(key), names)
-}
+): Promise<Record<string, string | null>> => folderThumbs(stagedDir(key), names)
 
 /**
  * A folder in Downloads for photos and videos whose logs are no dump there (saved into Downloads,
@@ -573,10 +555,14 @@ export async function thumbsForPhone(
   names: string[]
 ): Promise<Record<string, string | null>> {
   const dump = await getDump(dumpId)
-  return dump ? thumbsIn(dirOf(dump), names) : Object.fromEntries(names.map((n) => [n, null]))
+  return dump ? folderThumbs(dirOf(dump), names) : Object.fromEntries(names.map((n) => [n, null]))
 }
 
-async function thumbsIn(dir: string, names: string[]): Promise<Record<string, string | null>> {
+/** The same for photos and videos in a folder. */
+export async function folderThumbs(
+  dir: string,
+  names: string[]
+): Promise<Record<string, string | null>> {
   const out: Record<string, string | null> = {}
   for (const name of names) {
     const file = await fileIn(dir, name).catch(() => null)
@@ -682,18 +668,16 @@ export function serveMedia(): void {
 
 // ---------------------------------------------------------------- for the agent
 
-const pad = (n: number): string => String(n).padStart(2, '0')
-
 /** "2026-12-09 14:12:03 UTC-6", on this computer's clock. */
 function localTime(iso: string): string {
   const d = new Date(iso)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${utcOffsetLabel(-d.getTimezoneOffset())}`
+  return `${wallHere(d.getTime())} ${utcOffsetLabel(-d.getTimezoneOffset())}`
 }
 
 /** The analysis prompt's section on the photos and videos attached to the dump; none without any. */
 export async function mediaPromptLines(dump: Dump): Promise<string[]> {
   const dir = dirOf(dump)
-  const items = await listIn(dir)
+  const items = await listFolder(dir)
   // the phone may still be sending some, and the user may add more while the agent works
   const more = `The user may add more while you work, from this app or from the FloorPilot phone app: list ${dir} again before you finish report.md, and look at any new photos.`
   if (!items.length) {

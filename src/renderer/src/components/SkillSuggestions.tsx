@@ -10,21 +10,11 @@ import {
 import { api, useAnalyses, useSkillSuggestions } from '../lib/hooks'
 import { timeAgo } from '../lib/format'
 import { useNav } from '../lib/nav'
+import { useCopy } from '../lib/useCopy'
 import { t, tl, tp } from '../lib/i18n'
+import { ConfidenceBadge } from './ConfidenceBadge'
 import { Markdown } from './Markdown'
 import { Badge, Button, Empty } from './ui'
-
-const CONFIDENCE_COLORS: Record<SkillSuggestion['confidence'], string> = {
-  high: '#30a46c',
-  medium: '#ff9f0a',
-  low: '#8e8e93'
-}
-
-const CONFIDENCE_LABELS: Record<SkillSuggestion['confidence'], string> = {
-  high: tl('high confidence'),
-  medium: tl('medium confidence'),
-  low: tl('low confidence')
-}
 
 const STATUS_LABELS: Record<SkillSuggestion['status'], string> = {
   open: tl('open'),
@@ -43,7 +33,7 @@ export function AnalysisSkillSuggestions({
   meta: AnalysisMeta
   suggestions: SkillSuggestion[]
 }): React.JSX.Element {
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useCopy()
   const text = useMemo(
     () => analysisSkillSuggestionsMarkdown(meta, suggestions),
     [meta, suggestions]
@@ -70,12 +60,7 @@ export function AnalysisSkillSuggestions({
           size="sm"
           icon={copied ? <Check size={13} /> : <ClipboardCopy size={13} />}
           title={t('Copy as Markdown, to hand to an agent')}
-          onClick={() => {
-            void navigator.clipboard.writeText(text).then(() => {
-              setCopied(true)
-              setTimeout(() => setCopied(false), 1500)
-            })
-          }}
+          onClick={() => copy(text)}
         >
           {t('Copy')}
         </Button>
@@ -140,7 +125,7 @@ function SuggestionCard({
   const { go } = useNav()
   const [analyses] = useAnalyses()
   const [expanded, setExpanded] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useCopy()
   const existing = useMemo(() => new Set(analyses.map((a) => a.id)), [analyses])
   const long = s.change.split('\n').length > 14 || s.change.length > 1200
 
@@ -168,9 +153,7 @@ function SuggestionCard({
                 {s.file}
               </span>
             )}
-            <Badge color={CONFIDENCE_COLORS[s.confidence]}>
-              {CONFIDENCE_LABELS[s.confidence] ? t(CONFIDENCE_LABELS[s.confidence]) : s.confidence}
-            </Badge>
+            <ConfidenceBadge of={s.confidence} />
             {s.sightings.length > 1 && (
               <Badge color="#0a84ff">
                 {t('{n} analyses ran into it', { n: s.sightings.length })}
@@ -185,12 +168,7 @@ function SuggestionCard({
             variant="ghost"
             icon={copied ? <Check size={12} /> : <ClipboardCopy size={12} />}
             title={t('Copy as Markdown, to hand to an agent that makes the change')}
-            onClick={() => {
-              void navigator.clipboard.writeText(skillSuggestionMarkdown(s)).then(() => {
-                setCopied(true)
-                setTimeout(() => setCopied(false), 1500)
-              })
-            }}
+            onClick={() => copy(skillSuggestionMarkdown(s))}
           >
             {t('Copy')}
           </Button>

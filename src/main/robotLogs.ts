@@ -2,21 +2,22 @@
 // then extraction into the library, the robot's VOS errors (given to the agent) and the analysis.
 // An analysis' agent downloads logs into the library too (downloadIntoLibrary).
 
-import type {
-  AutoAnalysis,
-  Dump,
-  Job,
-  RobotLogStage,
-  VosDownload,
-  VosRobotLogRequest,
-  VosRobotLogResult
+import {
+  type AutoAnalysis,
+  type Dump,
+  type Job,
+  ROBOT_LOG_STAGES,
+  type RobotLogStage,
+  type VosDownload,
+  type VosRobotLogRequest,
+  type VosRobotLogResult
 } from '../shared/types'
 import { createAnalysis } from './agent'
 import { importArchive, runJob, setJobProgress, setJobStep } from './library'
 import { getSettings, resolveLocation } from './settings'
 import { broadcast, errMsg, formatBytes, mainEvents } from './util'
 import * as vos from './vos'
-import { t, tl } from '../shared/i18n'
+import { t } from '../shared/i18n'
 
 /** Runs once the logs are a dump, before its analysis starts; `step` says what it is doing. */
 type OnDump = (dumpId: string, step: (detail: string) => void) => Promise<void>
@@ -26,11 +27,6 @@ export interface RobotLogHooks {
   onDump?: OnDump
   /** Gets the id of the job the download runs as in the jobs list, as it starts. */
   onJob?: (jobId: string) => void
-}
-
-const STAGE_TEXT: Record<RobotLogStage, string> = {
-  extracting: tl('Extracting into the log library…'),
-  analyzing: tl('Starting the analysis…')
 }
 
 /**
@@ -83,7 +79,7 @@ export async function downloadIntoLibrary(
     req,
     label,
     async (saved, job, locationId) => {
-      setJobStep(job, t(STAGE_TEXT.extracting))
+      setJobStep(job, t(ROBOT_LOG_STAGES.extracting))
       return intoLibrary(saved.file, locationId, job)
     },
     onJob
@@ -153,7 +149,7 @@ async function analyze(
   onDump?: OnDump
 ): Promise<VosRobotLogResult> {
   const stage = (s: RobotLogStage): void => {
-    setJobStep(job, t(STAGE_TEXT[s]))
+    setJobStep(job, t(ROBOT_LOG_STAGES[s]))
     broadcast('vos:robotLogs', req.key, s)
   }
   // where the download is now: extracting it can move it to the backup folder

@@ -9,15 +9,41 @@ import { promises as fsp } from 'fs'
 import { join } from 'path'
 import {
   type AgentToolCall,
+  type AgyChoice,
   agyOrchestrator,
+  type AgyOrchestratorRoles,
   agyRule,
-  agyStreamReader
+  agyStreamReader,
+  resolveAgyChoice
 } from '@dawnlit/agent-harness'
+import type { AnalysisMeta, Settings } from '../shared/types'
+import { agents } from './agents'
 import { StreamConverter } from './convert'
 import { AGY_MCP_PLUGIN, AGY_MCP_SERVER, MCP_SERVER } from './mcp/names'
 
 /** agy reads its rules from AGENTS.md; it truncates a rule file above this size. */
 export const AGY_RULE_FILE_LIMIT = 24_000
+
+/** The models an analysis' Orchestrator plans and works with: its own, else Settings'. */
+export const agyRoles = (
+  meta: AnalysisMeta,
+  settings: Settings
+): Required<AgyOrchestratorRoles> => ({
+  planner: meta.agyPlanner || settings.agyPlanner,
+  executor: meta.agyExecutor || settings.agyExecutor
+})
+
+/**
+ * The model and effort an analysis runs with: its own, else Settings'. agy lists which levels each
+ * model takes (cached): a level it does not take is dropped, and a model that must be run at one gets
+ * its default rather than being refused.
+ */
+export async function agyChoice(meta: AnalysisMeta, settings: Settings): Promise<AgyChoice> {
+  const model = meta.model || settings.agyModel
+  const effort = meta.effort || settings.agyEffort
+  const models = model || effort ? await (await agents()).models('agy').catch(() => []) : []
+  return resolveAgyChoice(model, effort, models)
+}
 
 /** Session-only agy settings (`--settings <file>`): permission rules and model roles for this analysis. */
 export function agySessionSettings(
@@ -39,9 +65,10 @@ export function agySessionSettings(
   }
 }
 
-/** The command line for one turn. `model` and `effort` are as resolveAgyChoice gives them. */
+/** The command line for one turn. `model` and `effort` are as agyChoice gives them. */
 export function agyArgs(opts: {
-  dumpPath: string
+  /** The dump, which the agent may read. */
+  dumpPath?: string
   settingsFile: string
   model: string
   effort: string
@@ -55,8 +82,7 @@ export function agyArgs(opts: {
     'stream-json',
     '--output-format',
     'stream-json',
-    '--add-dir',
-    opts.dumpPath,
+    ...(opts.dumpPath ? ['--add-dir', opts.dumpPath] : []),
     '--settings',
     opts.settingsFile
   ]

@@ -5,12 +5,9 @@ import type { PhoneDevice } from '../../../shared/phone'
 import { DEFAULT_PHONE_PORT } from '../../../shared/types'
 import { cx, inputBase } from '../lib/cls'
 import { api, usePhoneLinkStatus } from '../lib/hooks'
-import { Button, Modal, SettingsCard, Toggle } from './ui'
-import { ipcError } from '../lib/format'
-import { dateLocale, t, tj } from '../lib/i18n'
-
-const when = (iso?: string): string =>
-  iso ? new Date(iso).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : ''
+import { Button, Modal, SettingRow, SettingsCard, Toggle } from './ui'
+import { formatDateTime, ipcError } from '../lib/format'
+import { t, tj } from '../lib/i18n'
 
 /**
  * Settings → Phone link: FloorPilot (the companion phone app) works robots through this
@@ -56,37 +53,26 @@ export function PhoneLinkCard(): React.JSX.Element | null {
         "FloorPilot (the companion phone app) works the robots through this computer's VOS login (status, commands, remote control) and starts Download & analyze here, so the report is ready when you are back. A paired phone can also copy the locations' VOS logins, passwords included, to sign in to VOS by itself."
       )}
     >
-      <div className="flex items-center justify-between gap-4 p-4">
-        <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-medium text-gray-900">
-            {t('Let paired phones connect')}
-          </div>
-          <div
-            className={cx(
-              'mt-0.5 text-[11.5px]',
-              st.enabled && !st.listening && st.error ? 'text-amber-700' : 'text-gray-500'
-            )}
-          >
-            {line}
-          </div>
-        </div>
+      <SettingRow
+        title={t('Let paired phones connect')}
+        hint={line}
+        warn={st.enabled && !st.listening && !!st.error}
+      >
         <Toggle
           checked={st.enabled}
           onChange={(v) => void run(() => api.saveSettings({ phoneLink: v }))}
           ariaLabel={t('Phone link')}
         />
-      </div>
+      </SettingRow>
 
-      <div className="flex flex-wrap items-center justify-between gap-4 p-4">
-        <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-medium text-gray-900">{t('Port')}</div>
-          <div className="mt-0.5 text-[11.5px] text-gray-500">
-            {t(
-              'On every network of this computer (default {port}). The first time, Windows asks whether to allow the app on private networks: allow it. On a network Windows calls public, phones cannot connect. On another network than the phone, install Tailscale on both: its address is offered to the phone too.',
-              { port: DEFAULT_PHONE_PORT }
-            )}
-          </div>
-        </div>
+      <SettingRow
+        className="flex-wrap gap-4 p-4"
+        title={t('Port')}
+        hint={t(
+          'On every network of this computer (default {port}). The first time, Windows asks whether to allow the app on private networks: allow it. On a network Windows calls public, phones cannot connect. On another network than the phone, install Tailscale on both: its address is offered to the phone too.',
+          { port: DEFAULT_PHONE_PORT }
+        )}
+      >
         <div className="flex shrink-0 items-center gap-2">
           <input
             className={cx(inputBase, 'w-24 tabular-nums')}
@@ -107,18 +93,18 @@ export function PhoneLinkCard(): React.JSX.Element | null {
             {t('Apply')}
           </Button>
         </div>
-      </div>
+      </SettingRow>
 
       <div className="space-y-3 p-4">
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            <div className="text-[13px] font-medium text-gray-900">{t('Phones')}</div>
-            <div className="mt-0.5 text-[11.5px] text-gray-500">
-              {paired.length
-                ? t('Each has its own key. Forget a phone you no longer use, or one that was lost.')
-                : t('None paired yet.')}
-            </div>
-          </div>
+        <SettingRow
+          className="gap-4"
+          title={t('Phones')}
+          hint={
+            paired.length
+              ? t('Each has its own key. Forget a phone you no longer use, or one that was lost.')
+              : t('None paired yet.')
+          }
+        >
           <Button
             size="sm"
             variant="primary"
@@ -129,7 +115,7 @@ export function PhoneLinkCard(): React.JSX.Element | null {
           >
             {t('Pair a phone')}
           </Button>
-        </div>
+        </SettingRow>
         {paired.map((d) => (
           <DeviceRow key={d.id} d={d} onForget={() => void run(() => api.forgetPhone(d.id))} />
         ))}
@@ -157,15 +143,15 @@ function DeviceRow({ d, onForget }: { d: PhoneDevice; onForget: () => void }): R
       <div className="min-w-0 flex-1">
         <div className="truncate text-[12.5px] font-medium text-gray-900">{d.name}</div>
         <div className="truncate text-[11px] text-gray-500">
-          {t('Paired {when}', { when: when(d.pairedAt) })}
+          {t('Paired {when}', { when: d.pairedAt ? formatDateTime(d.pairedAt) : '' })}
           {d.lastSeenAt &&
             ` · ${
               d.lastAddress
                 ? t('last seen {when} from {address}', {
-                    when: when(d.lastSeenAt),
+                    when: formatDateTime(d.lastSeenAt),
                     address: d.lastAddress
                   })
-                : t('last seen {when}', { when: when(d.lastSeenAt) })
+                : t('last seen {when}', { when: formatDateTime(d.lastSeenAt) })
             }`}
         </div>
       </div>

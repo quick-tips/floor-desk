@@ -2,9 +2,6 @@ import { useMemo, useState } from 'react'
 import {
   AlertTriangle,
   Archive,
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
   Ban,
   Camera,
   CheckCircle2,
@@ -20,7 +17,6 @@ import {
   Play,
   Plus,
   RefreshCw,
-  Search,
   Trash2,
   Upload,
   X,
@@ -33,14 +29,15 @@ import {
   type Location,
   type RobotType
 } from '../../../shared/types'
-import { Badge, Button, Empty } from '../components/ui'
+import { Badge, Button, Empty, SearchBox } from '../components/ui'
 import VosErrorsPanel from '../components/VosErrorsPanel'
 import { usePaneWidth } from '../components/PaneResizer'
+import { SortHeader } from '../components/SortHeader'
 import DumpMediaCard from '../components/DumpMedia'
 import { addMedia } from '../lib/mediaAdd'
 import { mediaKind } from '../../../shared/media'
 import RobotLogsDialog from '../components/RobotLogsDialog'
-import { cx, inputBase, inputCls, searchInputCls } from '../lib/cls'
+import { cx, inputBase, inputCls } from '../lib/cls'
 import {
   activeLocationOf,
   api,
@@ -52,6 +49,7 @@ import {
   useSettings
 } from '../lib/hooks'
 import { formatCollected, formatDate, formatDateTime, timeAgo } from '../lib/format'
+import { effectiveTypeId } from '../../../shared/robotTypes'
 import { utcOffsetLabel } from '../../../shared/vos'
 import {
   type ClockCheck,
@@ -62,6 +60,7 @@ import {
 } from '../../../shared/timezone'
 import { suggestType, typeOf, unmatchedModels } from '../lib/robot'
 import { useNav } from '../lib/nav'
+import { type Sort, useSort } from '../lib/useSort'
 import { dateLocale, t, tj, tl, tp } from '../lib/i18n'
 
 const SOURCE_ICON = {
@@ -94,37 +93,20 @@ const STATUS_TITLE: Record<string, string> = {
   stopped: tl('Stopped')
 }
 
-/** The date the list is sorted by: when the robot's logs were collected, or added to the library. */
-type SortKey = 'collected' | 'added'
-interface Sort {
-  key: SortKey
-  desc: boolean
-}
+/** The dates the list is sorted by: when the robot's logs were collected, or added to the library. */
+const SORT_KEYS = ['collected', 'added'] as const
+type SortKey = (typeof SORT_KEYS)[number]
 
-const SORT_KEY = 'logs.sort'
-const DEFAULT_SORT: Sort = { key: 'collected', desc: true }
-
-/** The sort chosen last time (kept in this computer's browser storage). */
-function loadSort(): Sort {
-  try {
-    const s = JSON.parse(localStorage.getItem(SORT_KEY) ?? 'null')
-    if ((s?.key === 'collected' || s?.key === 'added') && typeof s.desc === 'boolean') return s
-  } catch {
-    // nothing saved, or storage unavailable
-  }
-  return DEFAULT_SORT
-}
-
-function saveSort(s: Sort): void {
-  try {
-    localStorage.setItem(SORT_KEY, JSON.stringify(s))
-  } catch {
-    // the sort just isn't remembered
-  }
-}
+/** What a date column's header says it does; `what` is "when …". */
+const sortTitle = (what: string, k: SortKey, sort: Sort<SortKey>): string =>
+  sort.key !== k
+    ? t('Sort by {what}, newest first', { what })
+    : sort.desc
+      ? t('Sorted by {what}, newest first. Click for oldest first.', { what })
+      : t('Sorted by {what}, oldest first. Click for newest first.', { what })
 
 /** Dumps by the chosen date; ones without it (no collection time in the name) go last. */
-function sortDumps(dumps: Dump[], { key, desc }: Sort): Dump[] {
+function sortDumps(dumps: Dump[], { key, desc }: Sort<SortKey>): Dump[] {
   const dateOf = (d: Dump): string | undefined => (key === 'collected' ? d.collectedAt : d.addedAt)
   return [...dumps].sort((a, b) => {
     const x = dateOf(a)
@@ -142,7 +124,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
   const { go } = useNav()
   const [q, setQ] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
-  const [sort, setSort] = useState(loadSort)
+  const [sort, sortBy] = useSort('logs.sort', SORT_KEYS, { key: 'collected', desc: true })
   const [dragging, setDragging] = useState(false)
   // what is dragged is all photos and videos, and a dump is open to add them to
   const [dragMedia, setDragMedia] = useState(false)
@@ -177,7 +159,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase()
     const shown = locDumps.filter((d) => {
-      const tid = d.overrideTypeId ?? d.detectedTypeId
+      const tid = effectiveTypeId(d)
       if (typeFilter === 'none' && tid) return false
       if (typeFilter !== 'all' && typeFilter !== 'none' && tid !== typeFilter) return false
       if (!needle) return true
@@ -188,13 +170,6 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
     })
     return sortDumps(shown, sort)
   }, [locDumps, q, typeFilter, sort, locById])
-
-  /** The same date again flips the order; another date starts newest first. */
-  const sortBy = (key: SortKey): void => {
-    const next = { key, desc: sort.key === key ? !sort.desc : true }
-    setSort(next)
-    saveSort(next)
-  }
 
   const selected = locDumps.find((d) => d.id === dumpId)
   const analysisCount = useMemo(() => {
@@ -239,18 +214,12 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
           <h1 className="mr-1.5 text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
             {t('Log dumps')}
           </h1>
-          <div className="relative w-60">
-            <Search
-              size={13}
-              className="pointer-events-none absolute left-2.5 top-2.5 text-gray-400"
-            />
-            <input
-              className={cx(searchInputCls, 'h-8 py-1')}
-              placeholder={t('Search IP, robot code, notes…')}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-          </div>
+          <SearchBox
+            className="w-60"
+            placeholder={t('Search IP, robot code, notes…')}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
           <select
             className={cx(inputBase, 'h-8 w-44 shrink-0 py-1')}
             value={typeFilter}
@@ -423,7 +392,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                   <th className="px-2.5 py-2 font-semibold">{t('Robot')}</th>
                   <SortHeader
                     label={t('Collected')}
-                    what={t("when the robot's logs were collected")}
+                    title={sortTitle(t("when the robot's logs were collected"), 'collected', sort)}
                     k="collected"
                     sort={sort}
                     onSort={sortBy}
@@ -438,7 +407,7 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
                   </th>
                   <SortHeader
                     label={t('Added')}
-                    what={t('when the dump was added to the library')}
+                    title={sortTitle(t('when the dump was added to the library'), 'added', sort)}
                     k="added"
                     sort={sort}
                     onSort={sortBy}
@@ -598,49 +567,6 @@ export default function LogsPage({ dumpId }: { dumpId?: string }): React.JSX.Ele
         </div>
       )}
     </div>
-  )
-}
-
-/** A date column's header: click to sort by it, again to flip the order. */
-function SortHeader({
-  label,
-  what,
-  k,
-  sort,
-  onSort
-}: {
-  label: string
-  /** "when …", for the tooltip. */
-  what: string
-  k: SortKey
-  sort: Sort
-  onSort: (k: SortKey) => void
-}): React.JSX.Element {
-  const active = sort.key === k
-  const Icon = !active ? ArrowUpDown : sort.desc ? ArrowDown : ArrowUp
-  return (
-    <th
-      className="px-2.5 py-2 font-semibold"
-      aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : 'none'}
-    >
-      <button
-        className={cx(
-          'inline-flex items-center gap-1 transition-colors hover:text-gray-900',
-          active && 'text-gray-900'
-        )}
-        title={
-          active
-            ? sort.desc
-              ? t('Sorted by {what}, newest first. Click for oldest first.', { what })
-              : t('Sorted by {what}, oldest first. Click for newest first.', { what })
-            : t('Sort by {what}, newest first', { what })
-        }
-        onClick={() => onSort(k)}
-      >
-        {label}
-        <Icon size={11} className={active ? 'text-brand-600' : 'opacity-40'} />
-      </button>
-    </th>
   )
 }
 

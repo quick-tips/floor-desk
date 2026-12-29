@@ -13,7 +13,7 @@ import { addExtraDump, listAnalyses } from '../agent'
 import { getDump, getJobs, getLibrary } from '../library'
 import { downloadIntoLibrary } from '../robotLogs'
 import { errMsg, shortId } from '../util'
-import { getDumpErrors, getLogModules, listRobots } from '../vos'
+import { allLogModules, getDumpErrors, listRobots } from '../vos'
 import { clockNote, type Ctx, oneLine, robotName, robotOf, timeArg } from './context'
 
 /** The most downloads one analysis' agent may start. */
@@ -241,22 +241,17 @@ function start(ctx: Ctx, robot: VosRobot, name: string, at: number, minutes: num
     state: 'running',
     over: Promise.resolve()
   }
-  const { locationId } = ctx.dump
+  const target = { ip: robot.ip, locationId: ctx.dump.locationId }
   f.over = (async () => {
     try {
-      const mods = await getLogModules({ no: robot.no, ip: robot.ip, locationId })
-      const modules = mods.groups.flatMap((g) => g.items.map((i) => i.value))
-      if (!modules.length) throw new Error('VOS lists no log modules for this robot')
       const dump = await downloadIntoLibrary(
         {
-          no: mods.no,
-          ip: robot.ip,
-          locationId,
+          ...target,
+          ...(await allLogModules({ ...target, no: robot.no })),
           label: robot.code || robot.ip || robot.vin,
           // VOS is asked on this computer's clock (see vos.downloadRobotLogs)
           at: wallHere(at),
           minutes,
-          modules,
           key: `agent|${f.id}`
         },
         (jobId) => (f.jobId = jobId)

@@ -9,7 +9,7 @@
 //   GET  /project/info             (no sign-in)              -> {success, data: {projectCode, projectName}}
 // Requests carry the raw token in the Authorization header (no "Bearer").
 
-import { app, safeStorage, session, type Session } from 'electron'
+import { app, session, type Session } from 'electron'
 import { createHash, randomUUID } from 'crypto'
 import { promises as fsp } from 'fs'
 import type { FileHandle } from 'fs/promises'
@@ -51,15 +51,18 @@ import {
   eventTraceMissingText,
   faultInstants,
   faultSpan,
+  msToWall,
   VOS_MARGIN_HOURS,
+  wallAtOffset,
+  wallHere,
   wallMsOf,
   wallToMs
 } from '../shared/vos'
 import type { PhoneVosLogin } from '../shared/phone'
 import { t, tl } from '../shared/i18n'
 import { getDump, onNewDumps, runJob } from './library'
+import { passwordStore } from './passwords'
 import {
-  DEFAULT_LOCATION_ID,
   getSettings,
   normalizeServer,
   noteVosProject,
@@ -111,6 +114,9 @@ interface Conn {
   /** Undefined = use the saved password. */
   password?: string
 }
+
+/** A location's server, as what is kept of it here is keyed (see resetSession). */
+const serverKey = (c: Conn): string => `${c.locationId}|${c.protocol}://${c.server}`
 
 function connFromLocation(s: Settings, locationId?: string): Conn | null {
   const loc = resolveLocation(s, locationId)
@@ -242,60 +248,18 @@ function unwrap(body: unknown, what: string): Rec {
 
 // ---------------------------------------------------------------- credentials & token
 
-const credFile = (): string => join(paths.data, 'vos-credentials.json')
+const passwords = passwordStore('vos-credentials.json')
 
-interface CredStore {
-  /** Legacy single-location encrypted password. */
-  password?: string
-  /** Encrypted passwords keyed by location id. */
-  passwords?: Record<string, string>
-}
-
-async function readCredMap(): Promise<Record<string, string>> {
-  const c = await readJson<CredStore | null>(credFile(), null)
-  if (!c) return {}
-  if (c.passwords && isRec(c.passwords)) {
-    const out: Record<string, string> = {}
-    for (const [k, v] of Object.entries(c.passwords)) {
-      if (typeof v === 'string' && v) out[k] = v
-    }
-    return out
-  }
-  return c.password ? { [DEFAULT_LOCATION_ID]: c.password } : {}
-}
-
+/** Saves a location's VOS password encrypted; '' forgets it. */
 export async function setPassword(locationId: string, password: string): Promise<void> {
   if (!locationId) throw new Error(t('Save the location before setting its VOS password'))
   resetSession(locationId)
-  const map = await readCredMap()
-  if (!password) {
-    delete map[locationId]
-    if (Object.keys(map).length === 0) await fsp.rm(credFile(), { force: true })
-    else await writeJson(credFile(), { passwords: map })
-    return
-  }
-  if (!(await safeStorage.isAsyncEncryptionAvailable())) {
-    throw new Error(t("This computer can't encrypt the password, so it was not saved"))
-  }
-  const encrypted = await safeStorage.encryptStringAsync(password)
-  map[locationId] = encrypted.toString('base64')
-  await writeJson(credFile(), { passwords: map })
+  await passwords.set(locationId, password)
 }
 
 export async function deletePassword(locationId: string): Promise<void> {
   if (!locationId) return
   await setPassword(locationId, '')
-}
-
-async function readPassword(locationId: string): Promise<string | null> {
-  if (!locationId) return null
-  const encoded = (await readCredMap())[locationId]
-  if (!encoded) return null
-  try {
-    return (await safeStorage.decryptStringAsync(Buffer.from(encoded, 'base64'))).result
-  } catch {
-    return null
-  }
 }
 
 const tokens = new Map<string, { value: string; expires: number }>()
@@ -420,7 +384,7 @@ async function passwordFor(
   server: string,
   user: string
 ): Promise<{ password: string; fromVosApp: boolean } | null> {
-  const own = await readPassword(locationId)
+  const own = await passwords.get(locationId)
   if (own) return { password: own, fromVosApp: false }
   const fromApp = await vosAppPassword(server, user)
   return fromApp ? { password: fromApp, fromVosApp: true } : null
@@ -473,7 +437,7 @@ async function login(c: Conn): Promise<string> {
 }
 
 async function getToken(c: Conn, force: boolean): Promise<string> {
-  const key = `${c.locationId}|${c.protocol}://${c.server}|${c.user}|${c.fingerprint}`
+  const key = `${serverKey(c)}|${c.user}|${c.fingerprint}`
   const cached = tokens.get(key)
   if (!force && !c.password && cached && cached.expires > Date.now() + 60e3) {
     return cached.value
@@ -591,7 +555,7 @@ function projectSessionOf(): Session {
  * code is unique to each VOS server: it tells the sites apart, even two whose servers have the same
  * address on their own networks.
  */
-export async function readProject(server: string, protocol: 'https' | 'http'): Promise<VosProject> {
+async function readProject(server: string, protocol: 'https' | 'http'): Promise<VosProject> {
   const host = normalizeServer(server)
   if (!host) throw new Error(t('Enter the VOS server address (host:port)'))
   let res: Response
@@ -698,7 +662,7 @@ export async function refreshLocationProjects(): Promise<void> {
 export async function getStatus(locationId?: string): Promise<VosStatus> {
   const s = await getSettings()
   const loc = resolveLocation(s, locationId)
-  return { hasPassword: !!(await readPassword(loc.id)) }
+  return { hasPassword: !!(await passwords.get(loc.id)) }
 }
 
 /** The VOS app's sign-in, from its config: what VosAppDetected has but the project code. */
@@ -743,18 +707,20 @@ export async function readVosAppLogin(): Promise<VosAppLogin | null> {
   }
 }
 
-/** The VOS app's sign-in with the project its server answers with (code '' when it didn't). */
+/** A sign-in of the VOS app and the project its server answers with (null, code '', when it didn't). */
+export async function detectedAt(
+  login: VosAppLogin
+): Promise<{ detected: VosAppDetected; project: VosProject | null }> {
+  const { server, protocol, user } = login
+  const project = await readProject(server, protocol).catch(() => null)
+  const name = project ? projectName(project) : login.name
+  return { detected: { server, protocol, user, projectCode: project?.code ?? '', name }, project }
+}
+
+/** What the installed VOS app is signed in to, for Locations. */
 export async function detectFromVosApp(): Promise<VosAppDetected | null> {
   const login = await readVosAppLogin()
-  if (!login) return null
-  const project = await readProject(login.server, login.protocol).catch(() => null)
-  return {
-    server: login.server,
-    protocol: login.protocol,
-    user: login.user,
-    projectCode: project?.code ?? '',
-    name: project ? projectName(project) : login.name
-  }
+  return login && (await detectedAt(login)).detected
 }
 
 export async function testConnection(input: VosConnectionInput): Promise<VosTestResult> {
@@ -810,49 +776,43 @@ function toRobot(r: Rec): VosRobot {
   }
 }
 
+/** The robots VOS finds for an IP, robot code or VIN, or a part of one ('': the first ones). */
+async function searchRobots(c: Conn, keyword: string, pageSize = 50): Promise<VosRobot[]> {
+  const b = await call(c, '/faas/sys/getRobotsInfo', { pageNumber: 1, pageSize, keyword })
+  return rowsOf(b).filter(isRec).map(toRobot)
+}
+
 async function findRobot(c: Conn, dump: Dump): Promise<VosRobot | null> {
   const code = dump.robot.robotCode
   const tries: [string, (r: VosRobot) => boolean][] = []
   if (dump.ip) tries.push([dump.ip, (r) => r.ip === dump.ip])
   if (code) tries.push([code, (r) => r.code === code || r.vin === code])
   for (const [keyword, match] of tries) {
-    const b = await call(c, '/faas/sys/getRobotsInfo', { pageNumber: 1, pageSize: 50, keyword })
-    const hit = rowsOf(b)
-      .filter(isRec)
-      .map(toRobot)
-      .find((r) => r.vin && match(r))
+    const hit = (await searchRobots(c, keyword)).find((r) => r.vin && match(r))
     if (hit) return hit
   }
   return null
 }
 
-const pad = (n: number, w = 2): string => String(n).padStart(w, '0')
-
-function localWall(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`
-}
-
 /** VOS time value -> wall time as the VOS client would show it (its local time). */
 function toWall(v: unknown): string | null {
-  if (v === null || v === undefined || v === '') return null
-  if (typeof v === 'number' || (typeof v === 'string' && /^\d{10,13}$/.test(v.trim()))) {
-    const n = Number(v)
-    return localWall(new Date(n < 1e12 ? n * 1000 : n))
-  }
+  const epoch = toEpoch(v)
+  if (epoch !== null) return wallAtOffset(wallMsOf(new Date(epoch)), 0)
   const s = str(v)
-  if (/T/.test(s) && /(Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
-    const d = new Date(s)
-    if (!Number.isNaN(d.getTime())) return localWall(d)
-  }
+  if (!s) return null
   return wallToMs(s) !== null ? s.replace('T', ' ') : s
 }
+
+/** The furthest from 1970 a Date can be, in ms: a bigger number is no time. */
+const MAX_EPOCH = 8.64e15
 
 /** VOS time value -> epoch ms when it is absolute (epoch, or ISO with a zone); null otherwise. */
 function toEpoch(v: unknown): number | null {
   if (v === null || v === undefined || v === '') return null
   if (typeof v === 'number' || (typeof v === 'string' && /^\d{10,13}$/.test(v.trim()))) {
     const n = Number(v)
-    return n < 1e12 ? n * 1000 : n
+    const ms = n < 1e12 ? n * 1000 : n
+    return Math.abs(ms) <= MAX_EPOCH ? ms : null
   }
   const s = str(v)
   if (!/T/.test(s) || !/(Z|[+-]\d{2}:?\d{2})$/i.test(s)) return null
@@ -944,6 +904,9 @@ async function fetchFaults(
  */
 const pageCache = new Map<string, { at: number; body: Rec }>()
 const PAGE_CACHE_MS = 2 * 60e3
+/** What the keys of one robot's pages for one search text start with. */
+const pagesKey = (c: Conn, vin: string, name: string): string =>
+  `${serverKey(c)}|${c.user}|${vin}|${name}|`
 
 async function faultPage(
   c: Conn,
@@ -952,7 +915,7 @@ async function faultPage(
   page: number,
   cache: boolean
 ): Promise<Rec> {
-  const key = `${c.locationId}|${c.protocol}://${c.server}|${c.user}|${vin}|${name}|${page}`
+  const key = pagesKey(c, vin, name) + page
   const hit = cache ? pageCache.get(key) : undefined
   if (hit && Date.now() - hit.at < PAGE_CACHE_MS) return hit.body
   const body = await call(c, '/faas/faultReport/page', {
@@ -1225,15 +1188,7 @@ export async function listAllRobots(locationId?: string): Promise<VosRobot[]> {
 /** Robots VOS lists for a search text (IP, robot code or VIN; '' lists the first ones). */
 export async function listRobots(keyword: string, locationId?: string): Promise<VosRobot[]> {
   const c = connOrThrow(await getSettings(), locationId)
-  const b = await call(c, '/faas/sys/getRobotsInfo', {
-    pageNumber: 1,
-    pageSize: 100,
-    keyword: keyword.trim()
-  })
-  return rowsOf(b)
-    .filter(isRec)
-    .map(toRobot)
-    .filter((r) => r.vin)
+  return (await searchRobots(c, keyword.trim(), 100)).filter((r) => r.vin)
 }
 
 /** A robot's errors active at any point in a time window, newest first. */
@@ -1244,7 +1199,7 @@ export async function getErrorRange(q: VosErrorRangeQuery): Promise<VosErrorRang
   if (from === null || to === null || from >= to) throw new Error('Invalid time window')
   const name = q.keyword?.trim() ?? ''
   if (q.fresh) {
-    const prefix = `${c.locationId}|${c.protocol}://${c.server}|${c.user}|${q.vin}|${name}|`
+    const prefix = pagesKey(c, q.vin, name)
     for (const k of pageCache.keys()) if (k.startsWith(prefix)) pageCache.delete(k)
   }
   const r = await fetchBetween(c, q.vin, from, to, { name, cache: true })
@@ -1317,18 +1272,10 @@ async function doDownload(
     throw new Error(t('No error log id for this row. Refresh the list, then try again.'))
   }
   const c = connOrThrow(await getSettings(), locationId)
-  let no = robot.no ?? fault.robotNo
-  if (no === undefined) {
-    const b = await call(c, '/faas/sys/getRobotsInfo', {
-      pageNumber: 1,
-      pageSize: 50,
-      keyword: robot.vin
-    })
-    no = rowsOf(b)
-      .filter(isRec)
-      .map(toRobot)
-      .find((r) => r.vin === robot.vin)?.no
-  }
+  const no =
+    robot.no ??
+    fault.robotNo ??
+    (await searchRobots(c, robot.vin)).find((r) => r.vin === robot.vin)?.no
   if (no === undefined) {
     throw new Error(
       t('VOS gave no robot number for VIN {vin}, which the download needs', { vin: robot.vin })
@@ -1445,11 +1392,7 @@ const MODULE_GROUPS: Record<number, string> = {
 async function robotNo(c: Conn, r: VosLogTarget): Promise<string | number> {
   if (r.no !== undefined && r.no !== '') return r.no
   if (!r.ip) throw new Error(t('Neither a robot number nor an IP to find the robot in VOS'))
-  const b = await call(c, '/faas/sys/getRobotsInfo', { pageNumber: 1, pageSize: 50, keyword: r.ip })
-  const no = rowsOf(b)
-    .filter(isRec)
-    .map(toRobot)
-    .find((x) => x.ip === r.ip)?.no
+  const no = (await searchRobots(c, r.ip)).find((x) => x.ip === r.ip)?.no
   if (no === undefined)
     throw new Error(t("No robot with IP {ip} in VOS's robot list", { ip: r.ip }))
   return no
@@ -1504,9 +1447,15 @@ export async function getLogModules(target: VosLogTarget): Promise<VosLogModules
   }
 }
 
-const pad2 = (n: number): string => String(n).padStart(2, '0')
-/** wallToMs scale -> "YYYY-MM-DD HH:mm:ss". */
-const wallText = (ms: number): string => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
+/** Every log module a robot offers, to download all its logs; throws when it offers none. */
+export async function allLogModules(
+  target: VosLogTarget
+): Promise<Pick<VosRobotLogRequest, 'no' | 'modules'>> {
+  const { no, groups } = await getLogModules(target)
+  const modules = groups.flatMap((g) => g.items.map((i) => i.value))
+  if (!modules.length) throw new Error('VOS lists no log modules for this robot')
+  return { no, modules }
+}
 
 /**
  * The robot's logs from `minutes` before to `minutes` after `at`, saved into the Downloads folder
@@ -1531,9 +1480,9 @@ export async function downloadRobotLogs(
   }
   const body = {
     nos: [no],
-    startTime: wallText(mid - minutes * 60e3),
-    midTime: wallText(mid),
-    endTime: wallText(mid + minutes * 60e3),
+    startTime: msToWall(mid - minutes * 60e3),
+    midTime: msToWall(mid),
+    endTime: msToWall(mid + minutes * 60e3),
     dirPath: req.modules,
     modules: [...byModule].map(([module_name, sub_module_name]) => ({
       module_name,
@@ -1541,8 +1490,7 @@ export async function downloadRobotLogs(
     })),
     fromTz: Intl.DateTimeFormat().resolvedOptions().timeZone
   }
-  const d = new Date(mid)
-  const stamp = `${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}_${pad2(d.getUTCHours())}${pad2(d.getUTCMinutes())}${pad2(d.getUTCSeconds())}`
+  const stamp = msToWall(mid).replace(/[-:]/g, '').replace(' ', '_')
   // VOS names the file itself (<ip>_<yymmddhhmmss>.tar.gz); this is for an answer without a name
   const fallback = safeFileName(`${req.label}_${stamp}_±${minutes}min.tar.gz`)
   return saveFile(
@@ -1568,7 +1516,8 @@ export async function downloadRobotLogs(
 // Servers older than VOS 1.4.0 have no Event Trace and answer both with HTTP 404; their version:
 //   GET  /faas/sys/program/versions    -> {success, data: {server, agent: [...]}}
 
-const EVENT_PAGE_SIZE = 50
+/** Events VOS is asked for at once. */
+export const EVENT_PAGE_SIZE = 50
 
 /** First VOS server version with the Event Trace. */
 const EVENT_TRACE_SINCE = '1.4.0'
@@ -1577,7 +1526,6 @@ const NO_EVENT_TRACE_RECHECK_MS = 10 * 60e3
 
 /** Servers found without the Event Trace, by `<locationId>|<server>`. */
 const noEventTrace = new Map<string, { at: number; info: VosEventTraceMissing }>()
-const serverKey = (c: Conn): string => `${c.locationId}|${c.protocol}://${c.server}`
 
 /** The VOS server's version (as the VOS app's About shows it); undefined when it doesn't say. */
 async function serverVersionOf(c: Conn): Promise<string | undefined> {
@@ -1971,9 +1919,7 @@ export async function exportEvents(q: VosEventQuery): Promise<VosDownload> {
   const c = connOrThrow(await getSettings(), q.locationId)
   const known = knownNoEventTrace(c)
   if (known) throw new Error(eventTraceMissingText(known, t))
-  const d = new Date()
-  const p2 = (n: number): string => String(n).padStart(2, '0')
-  const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`
+  const stamp = wallHere(Date.now()).replace(/\D/g, '')
   try {
     return await saveFile(
       c,

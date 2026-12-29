@@ -1,6 +1,6 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
-import { cx, inputCls, tagStyle } from '../lib/cls'
+import { AlertTriangle, Search, X } from 'lucide-react'
+import { cx, inputCls, searchInputCls, segmentCls, segmentsCls, tagStyle } from '../lib/cls'
 import { t } from '../lib/i18n'
 import { PromptCtx, type PromptFn } from '../lib/prompt'
 
@@ -81,11 +81,7 @@ export function SegmentedControl<T extends string>({
   ariaLabel?: string
 }): React.JSX.Element {
   return (
-    <div
-      role="tablist"
-      aria-label={ariaLabel}
-      className={cx('inline-flex items-center rounded-[8px] bg-black/[0.06] p-[2px]', className)}
-    >
+    <div role="tablist" aria-label={ariaLabel} className={cx(segmentsCls, className)}>
       {options.map((opt) => {
         const active = opt.value === value
         return (
@@ -97,11 +93,8 @@ export function SegmentedControl<T extends string>({
             title={opt.title}
             onClick={() => onChange(opt.value)}
             className={cx(
-              'inline-flex items-center justify-center gap-1.5 rounded-[6px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow]',
-              size === 'sm' ? 'px-2 py-0.5 text-[11.5px]' : 'px-2.5 py-1 text-[12px]',
-              active
-                ? 'bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
-                : 'text-gray-600 hover:text-gray-900'
+              'inline-flex items-center justify-center gap-1.5 whitespace-nowrap',
+              segmentCls(active, size)
             )}
           >
             {opt.icon}
@@ -109,6 +102,55 @@ export function SegmentedControl<T extends string>({
           </button>
         )
       })}
+    </div>
+  )
+}
+
+/** A search field with its magnifying glass; `sm` is for a row of small controls. */
+export function SearchBox({
+  size = 'md',
+  className,
+  ...input
+}: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'size'> & {
+  size?: 'sm' | 'md'
+}): React.JSX.Element {
+  return (
+    <div className={cx('relative', className)}>
+      <Search
+        size={13}
+        className={cx(
+          'pointer-events-none absolute left-2.5 text-gray-400',
+          size === 'sm' ? 'top-2' : 'top-2.5'
+        )}
+      />
+      <input
+        {...input}
+        className={cx(searchInputCls, size === 'sm' ? 'h-7 py-0.5 text-[12px]' : 'h-8 py-1')}
+      />
+    </div>
+  )
+}
+
+/** What went wrong, in red. `large` is for one among a page's text; `className` has its corners. */
+export function ErrorNote({
+  large,
+  className,
+  children
+}: {
+  large?: boolean
+  className: string
+  children: ReactNode
+}): React.JSX.Element {
+  return (
+    <div
+      className={cx(
+        'selectable flex border border-red-500/20 bg-red-500/[0.06] text-red-700',
+        large ? 'gap-2 px-3.5 py-2.5 text-[13px]' : 'gap-1.5 p-2.5 text-[12px]',
+        className
+      )}
+    >
+      <AlertTriangle size={large ? 15 : 13} className="mt-0.5 shrink-0" />
+      {children}
     </div>
   )
 }
@@ -181,6 +223,39 @@ export function SettingsCard({
       )}
       <div className="mac-card divide-y divide-black/[0.06]">{children}</div>
     </section>
+  )
+}
+
+/** One setting on a SettingsCard: its name and what it does, and its control on the right. */
+export function SettingRow({
+  title,
+  hint,
+  warn,
+  off,
+  className = 'gap-4 p-4',
+  children
+}: {
+  title: ReactNode
+  hint: ReactNode
+  /** The hint says that something is wrong. */
+  warn?: boolean
+  /** Another setting turns this one off. */
+  off?: boolean
+  className?: string
+  children: ReactNode
+}): React.JSX.Element {
+  return (
+    <div className={cx('flex items-center justify-between', className)}>
+      <div className="min-w-0 flex-1">
+        <div className={cx('text-[13px] font-medium', off ? 'text-gray-400' : 'text-gray-900')}>
+          {title}
+        </div>
+        <div className={cx('mt-0.5 text-[11.5px]', warn ? 'text-amber-700' : 'text-gray-500')}>
+          {hint}
+        </div>
+      </div>
+      {children}
+    </div>
   )
 }
 

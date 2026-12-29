@@ -8,6 +8,7 @@ import { cx, inputCls } from '../lib/cls'
 import { ipcError } from '../lib/format'
 import { api } from '../lib/hooks'
 import { t } from '../lib/i18n'
+import { PasswordField } from './PasswordField'
 import { Button, Field, SettingsCard } from './ui'
 
 export function FloorPicksCard({
@@ -88,42 +89,15 @@ export function FloorPicksCard({
               autoComplete="off"
             />
           </Field>
-          <Field
-            label={t('Password')}
-            hint={
-              hasPassword ? (
-                <>
-                  {t('A password is saved for this location (encrypted with {how}).', {
-                    how:
-                      api.platform === 'darwin' ? t('your macOS Keychain') : t('your Windows login')
-                  })}{' '}
-                  <button
-                    type="button"
-                    className="font-medium text-brand-600 hover:underline"
-                    onClick={async () => {
-                      await api.floorPicksSetPassword(location.id, '')
-                      setHasPassword(false)
-                    }}
-                  >
-                    {t('Forget it')}
-                  </button>
-                </>
-              ) : api.platform === 'darwin' ? (
-                t('Saved encrypted in your macOS Keychain when you click Save.')
-              ) : (
-                t('Saved encrypted with your Windows login when you click Save.')
-              )
-            }
-          >
-            <input
-              className={inputCls}
-              type="password"
-              autoComplete="new-password"
-              placeholder={hasPassword ? t('•••••••• (saved)') : ''}
-              value={password}
-              onChange={(e) => onPassword(e.target.value)}
-            />
-          </Field>
+          <PasswordField
+            saved={hasPassword}
+            value={password}
+            onChange={onPassword}
+            onForget={async () => {
+              await api.floorPicksSetPassword(location.id, '')
+              setHasPassword(false)
+            }}
+          />
         </div>
         <Button
           size="sm"

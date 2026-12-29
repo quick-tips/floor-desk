@@ -21,7 +21,7 @@ import {
 } from '../../../shared/types'
 import { cx, inputCls } from '../lib/cls'
 import { api } from '../lib/hooks'
-import { formatBytes, formatDateTime, ipcError } from '../lib/format'
+import { formatBytes, formatDateTime, ipcError, wallOfInput } from '../lib/format'
 import { t, tl } from '../lib/i18n'
 import { ReportLanguageSelect } from './ReportLanguageSelect'
 import { Badge, Button, Field, Modal } from './ui'
@@ -341,10 +341,7 @@ export function TicketDialog({
               step={1}
               className={cx(inputCls, 'tabular-nums')}
               value={form.occurredAt.replace(' ', 'T')}
-              onChange={(e) => {
-                const v = e.target.value.replace('T', ' ')
-                update({ occurredAt: v.length === 16 ? `${v}:00` : v.slice(0, 19) })
-              }}
+              onChange={(e) => update({ occurredAt: wallOfInput(e.target.value) })}
             />
           </Field>
           <Field label={t('Contact name')}>

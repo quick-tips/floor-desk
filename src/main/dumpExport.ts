@@ -1,15 +1,14 @@
-import { spawn } from 'child_process'
 import { promises as fsp } from 'fs'
 import { basename, dirname, join, relative, sep } from 'path'
 import type { Dump, ExportFormat, Job } from '../shared/types'
 import { t } from '../shared/i18n'
-import { DUMP_NAME_RE, runJob, setJobProgress, tarBinary } from './library'
+import { DUMP_NAME_RE, runJob, setJobProgress } from './library'
+import { runTar } from './tar'
 import { exists, formatBytes, shortId } from './util'
 
 /**
- * How bsdtar (the libarchive tar that Windows and macOS bundle) writes each format. Files go in byte
- * for byte either way: the rotated *_gz logs stay gzip, because the skill's scripts and Quicktron's
- * tools read them as .gz.
+ * How tar writes each format. Files go in byte for byte either way: the rotated *_gz logs stay gzip,
+ * because the skill's scripts and Quicktron's tools read them as .gz.
  *
  * tar.gz: gzip at its default level, the format VOS downloads logs in. A 270 MB dump took 3 s
  * (71 MB), a 2.5 GB one 13 s (184 MB; the archive VOS had sent of it was 179 MB).
@@ -66,38 +65,23 @@ async function fileSizes(root: string): Promise<Map<string, number>> {
   return sizes
 }
 
-/** Runs bsdtar writing the archive, reporting progress by the bytes of the files it has added. */
+/** Writes the archive, reporting progress by the bytes of the files it has added (`total` in all). */
 function writeArchive(
   dumpPath: string,
   out: string,
   format: ExportFormat,
   sizes: Map<string, number>,
+  total: number,
   job: Job,
   signal: AbortSignal
 ): Promise<void> {
-  const total = [...sizes.values()].reduce((a, b) => a + b, 0) || 1
   const args = [...FORMAT_ARGS[format], out, '-C', dirname(dumpPath), basename(dumpPath)]
-  return new Promise<void>((resolve, reject) => {
-    const p = spawn(tarBinary(), args, { windowsHide: true, signal })
-    let done = 0
-    let partial = ''
-    let err = ''
-    // -v prints "a <path>" on stderr once each entry is in; other lines are warnings and errors
-    p.stderr.on('data', (b: Buffer) => {
-      const lines = (partial + b.toString()).split(/\r?\n/)
-      partial = lines.pop() ?? ''
-      for (const line of lines) {
-        if (line.startsWith('a ')) {
-          done += sizes.get(line.slice(2).replace(/\\/g, '/')) ?? 0
-          setJobProgress(job, Math.min(0.99, done / total))
-        } else if (line.trim()) err = (err + line + '\n').slice(-4000)
-      }
-    })
-    p.on('error', reject)
-    p.on('close', (code) =>
-      code === 0 ? resolve() : reject(new Error(err.trim() || `tar exited with ${code}`))
-    )
-  })
+  let done = 0
+  const onEntry = (path: string): void => {
+    done += sizes.get(path.replace(/\\/g, '/')) ?? 0
+    setJobProgress(job, Math.min(0.99, done / (total || 1)))
+  }
+  return runTar(args, { signal, onEntry })
 }
 
 /**
@@ -112,15 +96,15 @@ export function exportDump(dump: Dump, dest: string, format: ExportFormat): Prom
     async (job, signal) => {
       const sizes = await fileSizes(dump.path)
       if (!sizes.size) throw new Error(`No files in ${dump.path}`)
+      const input = [...sizes.values()].reduce((a, b) => a + b, 0)
       const tmp = `${dest}.${shortId()}.part`
       try {
-        await writeArchive(dump.path, tmp, format, sizes, job, signal)
+        await writeArchive(dump.path, tmp, format, sizes, input, job, signal)
         await fsp.rename(tmp, dest)
       } finally {
         // a tar just killed (cancel) can hold the file for a moment on Windows
         await fsp.rm(tmp, { force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined)
       }
-      const input = [...sizes.values()].reduce((a, b) => a + b, 0)
       const { size } = await fsp.stat(dest)
       job.label = `Exported ${basename(dest)}: ${formatBytes(size)} from ${formatBytes(input)}`
       job.outputPath = dest

@@ -33,14 +33,15 @@ import {
   resolveReportLanguage,
   skillVersionLabel
 } from '../../../shared/types'
+import { ConfidenceBadge } from '../components/ConfidenceBadge'
 import { ContinueDialog } from '../components/ContinueDialog'
 import { usePaneWidth } from '../components/PaneResizer'
 import { Markdown } from '../components/Markdown'
 import { ReportPane } from '../components/ReportPane'
 import { AnalysisSkillSuggestions } from '../components/SkillSuggestions'
 import { TicketChips, TicketDialog } from '../components/TicketDialog'
-import { Badge, Button, Empty, SegmentedControl } from '../components/ui'
-import { cx, searchInputCls } from '../lib/cls'
+import { Badge, Button, Empty, ErrorNote, SearchBox, SegmentedControl } from '../components/ui'
+import { cx, rowCls } from '../lib/cls'
 import { usePrompt } from '../lib/prompt'
 import {
   activeLocationOf,
@@ -121,18 +122,7 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
           <h1 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
             {t('Analyses')}
           </h1>
-          <div className="relative">
-            <Search
-              size={13}
-              className="pointer-events-none absolute left-2.5 top-2.5 text-gray-400"
-            />
-            <input
-              className={cx(searchInputCls, 'h-8 py-1')}
-              placeholder={t('Search…')}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-          </div>
+          <SearchBox placeholder={t('Search…')} value={q} onChange={(e) => setQ(e.target.value)} />
         </header>
         <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
           {filtered.length === 0 && (
@@ -172,9 +162,7 @@ export default function AnalysesPage({ analysisId }: { analysisId?: string }): R
                 onClick={() => go({ page: 'analyses', analysisId: a.id })}
                 className={cx(
                   'block w-full rounded-[9px] px-3 py-2.5 text-left transition-colors',
-                  isSelected
-                    ? 'bg-brand-500/[0.12] shadow-[inset_0_0_0_0.5px_rgba(245,108,0,0.18)]'
-                    : 'hover:bg-black/[0.045]'
+                  rowCls(isSelected)
                 )}
               >
                 <div className="flex items-center gap-2">
@@ -692,12 +680,6 @@ function AnalysisView({
   )
 }
 
-const CONFIDENCE_COLORS: Record<AnalysisFindings['confidence'], string> = {
-  high: '#30a46c',
-  medium: '#ff9f0a',
-  low: '#8e8e93'
-}
-
 const CATEGORY_LABELS: Record<string, string> = {
   localization: tl('localization'),
   obstacle: tl('obstacle'),
@@ -714,12 +696,6 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 const categoryLabel = (c: string): string =>
   CATEGORY_LABELS[c] ? t(CATEGORY_LABELS[c]) : c.replace(/_/g, ' ')
-
-const CONFIDENCE_LABELS: Record<AnalysisFindings['confidence'], string> = {
-  high: tl('high confidence'),
-  medium: tl('medium confidence'),
-  low: tl('low confidence')
-}
 
 /** The agent's recorded conclusion under the analysis title: codes, fault family, confidence. */
 function FindingsChips({
@@ -740,11 +716,7 @@ function FindingsChips({
         </Badge>
       ))}
       <Badge>{categoryLabel(findings.category)}</Badge>
-      <Badge color={CONFIDENCE_COLORS[findings.confidence]}>
-        {CONFIDENCE_LABELS[findings.confidence]
-          ? t(CONFIDENCE_LABELS[findings.confidence])
-          : findings.confidence}
-      </Badge>
+      <ConfidenceBadge of={findings.confidence} />
     </div>
   )
 }
@@ -875,20 +847,20 @@ function TranscriptRow({ item }: { item: TranscriptItem }): React.JSX.Element | 
             {item.cache && <CacheHit turn={item.cache} first={item.firstRequest} />}
           </div>
           {/* what the agent said went wrong */}
-          {item.isError && item.text && <ErrorBox text={item.text} />}
+          {item.isError && item.text && <ErrorText text={item.text} />}
         </>
       )
     case 'error':
-      return <ErrorBox text={item.text} />
+      return <ErrorText text={item.text} />
   }
 }
 
-function ErrorBox({ text }: { text: string }): React.JSX.Element {
+/** An error as the agent or its CLI worded it, its lines kept. */
+function ErrorText({ text }: { text: string }): React.JSX.Element {
   return (
-    <div className="selectable flex gap-2 rounded-[10px] border border-red-500/20 bg-red-500/[0.06] px-3.5 py-2.5 text-[13px] text-red-700">
-      <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+    <ErrorNote large className="rounded-[10px]">
       <pre className="whitespace-pre-wrap font-sans">{text}</pre>
-    </div>
+    </ErrorNote>
   )
 }
 

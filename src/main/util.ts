@@ -2,6 +2,7 @@ import { app, BrowserWindow } from 'electron'
 import { EventEmitter } from 'events'
 import { constants as fsConstants, promises as fsp } from 'fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'path'
+import type { Readable } from 'stream'
 import { randomBytes } from 'crypto'
 
 export const paths = {
@@ -106,6 +107,21 @@ export type Rec = Record<string, unknown>
 export const isRec = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v)
 
 export const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+/** Hands `onLine` each line a program prints to `out`, trimmed, without the blank ones. */
+export function readLines(out: Readable, onLine: (line: string) => void): void {
+  let buf = ''
+  // decoded as one stream, so a character split between two chunks stays whole
+  out.setEncoding('utf8').on('data', (chunk: string) => {
+    buf += chunk
+    let nl: number
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, nl).trim()
+      buf = buf.slice(nl + 1)
+      if (line) onLine(line)
+    }
+  })
+}
 
 export function nowIso(): string {
   return new Date().toISOString()

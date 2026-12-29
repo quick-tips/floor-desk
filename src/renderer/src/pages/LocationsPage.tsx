@@ -23,8 +23,9 @@ import {
 } from '../../../shared/types'
 import { FloorPicksCard } from '../components/FloorPicksCard'
 import { usePaneWidth } from '../components/PaneResizer'
+import { PasswordField } from '../components/PasswordField'
 import { Badge, Button, Empty, Field, SettingsCard } from '../components/ui'
-import { cx, inputBase, inputCls } from '../lib/cls'
+import { cx, inputBase, inputCls, rowCls } from '../lib/cls'
 import { api, useAnalyses, useLibrary, useSettings } from '../lib/hooks'
 import { useNav } from '../lib/nav'
 import {
@@ -130,9 +131,7 @@ export default function LocationsPage({ locationId }: { locationId?: string }): 
                 onClick={() => go({ page: 'locations', locationId: loc.id })}
                 className={cx(
                   'block w-full rounded-[9px] px-3 py-2.5 text-left transition-colors',
-                  isSelected
-                    ? 'bg-brand-500/[0.12] shadow-[inset_0_0_0_0.5px_rgba(245,108,0,0.18)]'
-                    : 'hover:bg-black/[0.045]'
+                  rowCls(isSelected)
                 )}
               >
                 <div className="flex items-center gap-2">
@@ -533,57 +532,28 @@ function LocationEditor({
                   autoComplete="off"
                 />
               </Field>
-              <Field
-                label={t('Password')}
-                hint={
-                  vosStatus?.hasPassword ? (
-                    <>
-                      {t('A password is saved for this location (encrypted with {how}).', {
-                        how:
-                          api.platform === 'darwin'
-                            ? t('your macOS Keychain')
-                            : t('your Windows login')
-                      })}{' '}
-                      {vosAppPassword && (
-                        <>{t('It is used instead of the one the VOS app saved.')} </>
-                      )}
-                      <button
-                        type="button"
-                        className="font-medium text-brand-600 hover:underline"
-                        onClick={async () => {
-                          await api.vosSetPassword(loc.id, '')
-                          setVosStatus(await api.vosStatus(loc.id))
-                        }}
-                      >
-                        {t('Forget it')}
-                      </button>
-                    </>
-                  ) : vosAppPassword ? (
-                    t(
-                      'Signs in with the password the VOS app saved for this server and user, read from the VOS app each time. Type one here to use another.'
-                    )
-                  ) : api.platform === 'darwin' ? (
-                    t('Saved encrypted in your macOS Keychain when you click Save.')
-                  ) : (
-                    t('Saved encrypted with your Windows login when you click Save.')
-                  )
+              <PasswordField
+                saved={!!vosStatus?.hasPassword}
+                savedNote={
+                  vosAppPassword && <>{t('It is used instead of the one the VOS app saved.')} </>
                 }
-              >
-                <input
-                  className={inputCls}
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder={
-                    vosStatus?.hasPassword
-                      ? t('•••••••• (saved)')
-                      : vosAppPassword
-                        ? t('•••••••• (from the VOS app)')
-                        : ''
-                  }
-                  value={vosPassword}
-                  onChange={(e) => setVosPassword(e.target.value)}
-                />
-              </Field>
+                other={
+                  vosAppPassword
+                    ? {
+                        hint: t(
+                          'Signs in with the password the VOS app saved for this server and user, read from the VOS app each time. Type one here to use another.'
+                        ),
+                        placeholder: t('•••••••• (from the VOS app)')
+                      }
+                    : undefined
+                }
+                value={vosPassword}
+                onChange={setVosPassword}
+                onForget={async () => {
+                  await api.vosSetPassword(loc.id, '')
+                  setVosStatus(await api.vosStatus(loc.id))
+                }}
+              />
             </div>
             <div className="flex items-center gap-3">
               <Button

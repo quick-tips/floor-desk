@@ -8,24 +8,20 @@ import { join } from 'path'
 import {
   type AgentEvent,
   type AgentStreamReader,
-  AGY_NOT_INSTALLED,
   agyOrchestrator,
   agyRule,
   agyStreamReader,
-  CLAUDE_NOT_INSTALLED,
   claudeStreamReader,
-  CODEX_NOT_INSTALLED,
   codexStreamReader,
   killTree,
-  resolveAgyChoice,
   spawnAgent
 } from '@dawnlit/agent-harness'
 import { agentKindOf, type AnalysisMeta } from '../shared/types'
-import { agyInput } from './agy'
-import { agents } from './agents'
+import { executableOf } from './agents'
+import { agyArgs, agyChoice, agyInput, agyRoles } from './agy'
 import { codexArgs } from './codex'
 import { DEFAULT_AGY_DENY, getSettings } from './settings'
-import { writeJson } from './util'
+import { readLines, writeJson } from './util'
 
 export interface OneShot {
   /** The analysis whose agent and model do it. */
@@ -63,11 +59,9 @@ interface Launch {
 
 async function launchFor({ meta, role, prompt, cwd }: OneShot): Promise<Launch> {
   const settings = await getSettings()
-  const harness = await agents()
   const kind = agentKindOf(meta.agent)
+  const exe = await executableOf(kind)
   if (kind === 'codex') {
-    const exe = harness.locate('codex')
-    if (!exe) throw new Error(CODEX_NOT_INSTALLED)
     // Codex reads the role from AGENTS.md; a read-only sandbox and no MCP server leave it no tools
     // that change anything, and the one-shot session is not kept
     await fsp.writeFile(join(cwd, 'AGENTS.md'), role, 'utf8')
@@ -82,40 +76,19 @@ async function launchFor({ meta, role, prompt, cwd }: OneShot): Promise<Launch> 
     return { exe, args, input: prompt, reader, failure: () => reader.error }
   }
   if (kind === 'agy') {
-    const exe = harness.locate('agy')
-    if (!exe) throw new Error(AGY_NOT_INSTALLED)
     await fsp.writeFile(join(cwd, 'AGENTS.md'), role, 'utf8')
     const settingsFile = join(cwd, 'agy-settings.json')
     await writeJson(settingsFile, {
       // the analysis' own roles, like its model: one moved to Gemini models stays on them
-      ...agyOrchestrator({
-        planner: meta.agyPlanner || settings.agyPlanner,
-        executor: meta.agyExecutor || settings.agyExecutor
-      }),
+      ...agyOrchestrator(agyRoles(meta, settings)),
       permissions: {
         allow: [],
         deny: [...DEFAULT_AGY_DENY, agyRule.command(), agyRule.writeFile()]
       }
     })
-    const rawModel = meta.model || settings.agyModel
-    const rawEffort = meta.effort || settings.agyEffort
-    const models = rawModel || rawEffort ? await harness.models('agy').catch(() => []) : []
-    const { model, effort } = resolveAgyChoice(rawModel, rawEffort, models)
-    const args = [
-      '--print=',
-      '--input-format',
-      'stream-json',
-      '--output-format',
-      'stream-json',
-      '--settings',
-      settingsFile
-    ]
-    if (model) args.push('--model', model)
-    if (effort) args.push('--effort', effort)
+    const args = agyArgs({ settingsFile, ...(await agyChoice(meta, settings)) })
     return { exe, args, input: agyInput(prompt), reader: agyStreamReader() }
   }
-  const exe = harness.locate('claude')
-  if (!exe) throw new Error(CLAUDE_NOT_INSTALLED)
   const systemFile = join(cwd, 'system-prompt.md')
   await fsp.writeFile(systemFile, role, 'utf8')
   const args = [
@@ -156,7 +129,6 @@ export async function runOneShot(opts: OneShot): Promise<string> {
     const stop = (): void => killTree(proc)
     signal.addEventListener('abort', stop, { once: true })
     let text = ''
-    let buf = ''
     let stderr = ''
     let result: { text: string; isError: boolean } | null = null
     let lastAssistant = ''
@@ -192,17 +164,7 @@ export async function runOneShot(opts: OneShot): Promise<string> {
     }
 
     proc.on('error', (e) => reject(new Error(`could not start ${launch.exe}: ${e.message}`)))
-    proc.stdout.setEncoding('utf8')
-    proc.stdout.on('data', (chunk: string) => {
-      buf += chunk
-      let nl: number
-      while ((nl = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, nl).trim()
-        buf = buf.slice(nl + 1)
-        if (!line) continue
-        for (const evt of launch.reader.read(line)) onEvent(evt)
-      }
-    })
+    readLines(proc.stdout, (line) => launch.reader.read(line).forEach(onEvent))
     proc.stderr.setEncoding('utf8')
     proc.stderr.on('data', (c: string) => (stderr = (stderr + c).slice(-4000)))
     proc.stdin.on('error', () => undefined)

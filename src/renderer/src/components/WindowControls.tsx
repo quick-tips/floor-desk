@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { msToWall, wallMsOf, wallToMs } from '../../../shared/vos'
 import { Button } from './ui'
-import { cx, inputBase } from '../lib/cls'
+import { cx, inputBase, segmentCls, segmentsCls } from '../lib/cls'
 import { SPANS } from '../lib/window'
 import { t } from '../lib/i18n'
 
@@ -31,22 +31,13 @@ export function WindowControls({
   const spanLabel = found ? t(found) : ''
   return (
     <>
-      <div
-        className="inline-flex items-center rounded-[8px] bg-black/[0.06] p-[2px]"
-        role="group"
-        aria-label={t('Time span')}
-      >
+      <div className={segmentsCls} role="group" aria-label={t('Time span')}>
         {spans.map(([label, s]) => (
           <button
             key={label}
             type="button"
             onClick={() => onSpan(s)}
-            className={cx(
-              'rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium tabular-nums transition-[background-color,color,box-shadow]',
-              span === s
-                ? 'bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
-                : 'text-gray-600 hover:text-gray-900'
-            )}
+            className={cx('tabular-nums', segmentCls(span === s, 'sm'))}
           >
             {t(label)}
           </button>

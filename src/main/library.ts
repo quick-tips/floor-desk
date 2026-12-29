@@ -1,4 +1,3 @@
-import { spawn } from 'child_process'
 import { createHash } from 'crypto'
 import { promises as fsp } from 'fs'
 import { basename, dirname, join, relative, sep } from 'path'
@@ -8,6 +7,7 @@ import { DUMP_MEDIA_DIR, mediaKind } from '../shared/media'
 import { ptsTimeZone } from '../shared/timezone'
 import { detectType, getRobotTypes } from './robotTypes'
 import { getSettings, resolveLocation } from './settings'
+import { extractArchive } from './tar'
 import {
   broadcast,
   errMsg,
@@ -634,34 +634,15 @@ export async function redetect(): Promise<void> {
 
 // ---------------------------------------------------------------- import
 
-export function tarBinary(): string {
-  // Windows and macOS both bundle bsdtar (reads .tar.gz, .zip and .7z, writes .tar.gz and .7z); full paths avoid GNU tar on PATH.
-  if (process.platform === 'win32')
-    return join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
-  return '/usr/bin/tar'
-}
-
 /**
  * Extracts `archive` into `dest` as a job, then (Settings → back up imported archives) moves it to
  * the backup folder. Resolves with the job and the archive's path now.
  */
-async function extractArchive(
-  archive: string,
-  dest: string
-): Promise<{ job: Job; archive: string }> {
+async function extractAsJob(archive: string, dest: string): Promise<{ job: Job; archive: string }> {
   let now = archive
   const label = t('Extracting {name}', { name: basename(archive) })
   const job = await runJob('extract', label, async (job) => {
-    await fsp.mkdir(dest, { recursive: true })
-    await new Promise<void>((resolve, reject) => {
-      const p = spawn(tarBinary(), ['-xf', archive, '-C', dest], { windowsHide: true })
-      let err = ''
-      p.stderr.on('data', (b) => (err = (err + b.toString()).slice(-4000)))
-      p.on('error', reject)
-      p.on('close', (code) =>
-        code === 0 ? resolve() : reject(new Error(err.trim() || `tar exited with ${code}`))
-      )
-    })
+    await extractArchive(archive, dest)
     const l = await load()
     l.extracted[archive.toLowerCase()] = dest
     await save()
@@ -751,7 +732,7 @@ export async function importPaths(items: string[], locationId?: string): Promise
       const dest = await uniqueDest(target.libraryDir, archiveBase(p))
       l.extracted[p.toLowerCase()] = dest
       await save()
-      void extractArchive(p, dest)
+      void extractAsJob(p, dest)
     } else if (st.isDirectory()) {
       unhidePathsUnder(l, p)
       if (isInside(target.libraryDir, p)) {
@@ -796,7 +777,7 @@ export async function importArchive(
     dest = await uniqueDest(target.libraryDir, archiveBase(archive))
     l.extracted[archive.toLowerCase()] = dest
     await save()
-    const r = await extractArchive(archive, dest)
+    const r = await extractAsJob(archive, dest)
     if (r.job.status === 'error')
       throw new Error(
         t('Could not extract {name}: {error}', {

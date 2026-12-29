@@ -1,10 +1,11 @@
-import { BrowserWindow, dialog, shell } from 'electron'
+import { shell } from 'electron'
 import { promises as fsp } from 'fs'
 import { homedir } from 'os'
 import { extname, isAbsolute, join, normalize } from 'path'
 import { fileURLToPath } from 'url'
 import { agentKindOf } from '../shared/types'
 import * as agent from './agent'
+import { showMessage } from './dialogs'
 import * as library from './library'
 import { exists } from './util'
 import { t } from '../shared/i18n'
@@ -90,7 +91,7 @@ function pathOf(target: string): string | null {
 
 /** Where an analysis' relative paths are looked for: its workspace, its skill, its dump, others it read. */
 async function basesOf(analysisId: string | null): Promise<string[]> {
-  const meta = analysisId ? agent.getMeta(analysisId) : undefined
+  const meta = analysisId ? await agent.getMeta(analysisId) : undefined
   if (!meta) return []
   const skills = agent.skillsDirFor(meta.workspace, agentKindOf(meta.agent))
   const skillDirs = await fsp
@@ -181,18 +182,16 @@ export async function openLink(
 ): Promise<void> {
   const p = await resolveLink(analysisId, target)
   if (!p) {
-    const w = BrowserWindow.getFocusedWindow()
     const where = isAbsolute(pathOf(target) ?? '')
       ? t('It may have been moved or deleted.')
       : analysisId
         ? t("Looked in the analysis' workspace, its skill and its dump.")
         : t('Only a full path can be opened from here.')
-    const opts = {
-      type: 'warning' as const,
+    await showMessage({
+      type: 'warning',
       message: t("Couldn't find {target}", { target }),
       detail: where
-    }
-    await (w ? dialog.showMessageBox(w, opts) : dialog.showMessageBox(opts))
+    })
     return
   }
   const isDir = (await fsp.stat(p)).isDirectory()

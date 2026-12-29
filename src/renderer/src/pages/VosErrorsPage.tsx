@@ -8,7 +8,6 @@ import {
   Loader2,
   Network,
   RefreshCw,
-  Search,
   X
 } from 'lucide-react'
 import type { VosErrorRange, VosFault, VosFleetRobot, VosRobot } from '../../../shared/types'
@@ -17,6 +16,7 @@ import {
   faultStateLabel,
   msToWall,
   sameFault,
+  wallHere,
   wallMsOf,
   wallToMs
 } from '../../../shared/vos'
@@ -33,19 +33,13 @@ import ErrorTimeline, {
   COLOR_CLEARED,
   TimelineLegend
 } from '../components/ErrorTimeline'
-import { Button, Empty, SegmentedControl } from '../components/ui'
-import { cx, searchInputCls } from '../lib/cls'
+import { Button, Empty, ErrorNote, SearchBox, SegmentedControl } from '../components/ui'
+import { cx, rowCls } from '../lib/cls'
 import { activeLocationOf, api, useAutoRefresh, useSettings } from '../lib/hooks'
-import { faultEvent, logsRobotOf } from '../lib/robot'
+import { faultEvent, logsRobotOf, ROBOT_STATUS } from '../lib/robot'
 import { ALL_ROBOTS, robotFilter } from '../lib/robotFilter'
-import { ipcError } from '../lib/format'
+import { ipcError, levelLabel } from '../lib/format'
 import { t, tl, tp } from '../lib/i18n'
-
-const STATUS: Record<number, [string, string]> = {
-  0: [tl('offline'), 'bg-gray-300'],
-  1: [tl('online'), 'bg-emerald-500'],
-  2: [tl('under repair'), 'bg-amber-500']
-}
 
 /**
  * A time to mark on a robot's timeline: the dump collection, an event opened from the trace, or an
@@ -107,11 +101,10 @@ export default function VosErrorsPage({
         setNotice(t("VOS's robot list has no robot with IP {ip}.", { ip }))
         return
       }
-      const wall = msToWall(wallMsOf(new Date(time)))
       setSel({
         kind: 'robot',
         robot,
-        focus: { at: wall, label: tl('event'), button: tl('Event time') }
+        focus: { at: wallHere(time), label: tl('event'), button: tl('Event time') }
       })
     } catch (e) {
       setNotice(ipcError(e))
@@ -259,27 +252,18 @@ function RobotPicker({
             onClick={() => setReload((x) => x + 1)}
           />
         </div>
-        <div className="relative">
-          <Search
-            size={13}
-            className="pointer-events-none absolute left-2.5 top-2.5 text-gray-400"
-          />
-          <input
-            className={cx(searchInputCls, 'h-8 py-1')}
-            placeholder={t('IP, robot code or VIN')}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </div>
+        <SearchBox
+          placeholder={t('IP, robot code or VIN')}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
       </header>
       <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
         <button
           onClick={onFleet}
           className={cx(
             'flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left transition-colors',
-            fleet
-              ? 'bg-brand-500/[0.12] shadow-[inset_0_0_0_0.5px_rgba(245,108,0,0.18)]'
-              : 'hover:bg-black/[0.045]'
+            rowCls(fleet)
           )}
         >
           <span
@@ -307,12 +291,7 @@ function RobotPicker({
 
         <div className="my-1.5 border-t border-black/[0.06]" />
 
-        {error && (
-          <div className="selectable flex gap-1.5 rounded-[8px] border border-red-500/20 bg-red-500/[0.06] p-2.5 text-[12px] text-red-700">
-            <AlertTriangle size={13} className="mt-0.5 shrink-0" />
-            {error}
-          </div>
-        )}
+        {error && <ErrorNote className="rounded-[8px]">{error}</ErrorNote>}
         {robots === null && busy && (
           <p className="flex items-center gap-1.5 p-2.5 text-[12px] text-gray-500">
             <Loader2 size={12} className="animate-spin text-brand-500" />{' '}
@@ -325,7 +304,7 @@ function RobotPicker({
           </p>
         )}
         {robots?.map((r) => {
-          const [statusLabel, dot] = STATUS[r.status ?? -1] ?? ['', '']
+          const [statusLabel, dot] = ROBOT_STATUS[r.status ?? -1] ?? ['', '']
           const isSelected = selected?.vin === r.vin
           return (
             <button
@@ -333,9 +312,7 @@ function RobotPicker({
               onClick={() => onSelect(r)}
               className={cx(
                 'block w-full rounded-[8px] px-2.5 py-2 text-left transition-colors',
-                isSelected
-                  ? 'bg-brand-500/[0.12] shadow-[inset_0_0_0_0.5px_rgba(245,108,0,0.18)]'
-                  : 'hover:bg-black/[0.045]'
+                rowCls(isSelected)
               )}
             >
               <div className="flex items-center gap-2 text-[13px]">
@@ -478,10 +455,9 @@ function FleetEvents({
       </div>
 
       {(notice || robotsError) && (
-        <div className="selectable mx-4 mt-3 flex gap-1.5 rounded-[9px] border border-red-500/20 bg-red-500/[0.06] p-2.5 text-[12px] text-red-700">
-          <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+        <ErrorNote className="mx-4 mt-3 rounded-[9px]">
           {notice || t('Robot list: {error}', { error: robotsError })}
-        </div>
+        </ErrorNote>
       )}
 
       <EventTrace
@@ -616,7 +592,7 @@ function ErrorHistory({
             "The robot's own logs around a time you pick (default: {default}), as Robot Logs → Download; optionally analyzed as soon as they arrive",
             { default: focus ? t('the {label} time', { label: t(focus.label) }) : t('now') }
           )}
-          onClick={() => setLogs({ at: focus?.at ?? msToWall(wallMsOf(new Date())) })}
+          onClick={() => setLogs({ at: focus?.at ?? wallHere(Date.now()) })}
         >
           {t('Download logs')}
         </Button>
@@ -656,18 +632,14 @@ function ErrorHistory({
         </WindowControls>
         {view !== 'events' && (
           <form
-            className="relative w-56"
+            className="w-56"
             onSubmit={(e) => {
               e.preventDefault()
               setKeyword(search.trim())
             }}
           >
-            <Search
-              size={13}
-              className="pointer-events-none absolute left-2.5 top-2 text-gray-400"
-            />
-            <input
-              className={cx(searchInputCls, 'h-7 py-0.5 text-[12px]')}
+            <SearchBox
+              size="sm"
               placeholder={t('Search errors (Enter)')}
               value={search}
               onChange={(e) => {
@@ -699,12 +671,7 @@ function ErrorHistory({
         )
       ) : (
         <>
-          {error && (
-            <div className="selectable mx-4 mt-3 flex gap-1.5 rounded-[9px] border border-red-500/20 bg-red-500/[0.06] p-2.5 text-[12px] text-red-700">
-              <AlertTriangle size={13} className="mt-0.5 shrink-0" />
-              {error}
-            </div>
-          )}
+          {error && <ErrorNote className="mx-4 mt-3 rounded-[9px]">{error}</ErrorNote>}
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pb-1 pt-2.5 text-[11.5px] text-gray-500">
             <span className="flex items-center gap-1.5 tabular-nums">
@@ -834,7 +801,7 @@ function SelectedError({
           {f.duration && <span className="text-gray-500 tabular-nums">{f.duration}</span>}
           {f.level && (
             <span className="rounded-full bg-black/[0.06] px-1.5 py-[1px] text-[10px] font-medium text-gray-700">
-              {/^\d+$/.test(f.level) ? `L${f.level}` : f.level}
+              {levelLabel(f.level)}
             </span>
           )}
           {state && (
@@ -920,9 +887,7 @@ function ErrorTable({
               {f.code || '—'}
             </td>
             <td className="px-2.5 py-2 text-gray-700">{f.desc}</td>
-            <td className="px-2.5 py-2 text-gray-600">
-              {f.level && (/^\d+$/.test(f.level) ? `L${f.level}` : f.level)}
-            </td>
+            <td className="px-2.5 py-2 text-gray-600">{levelLabel(f.level)}</td>
             <td
               className={cx(
                 'px-2.5 py-2 font-medium',

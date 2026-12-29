@@ -169,19 +169,18 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
     setTimeout(() => setStatus(''), 2500)
   }, [dirty, info, openPath, content])
 
+  /** Whether the open file can be left: nothing is unsaved in it, or that may go. */
+  const canLeave = async (): Promise<boolean> =>
+    !dirty ||
+    api.confirm(
+      t('Discard unsaved changes to {file}?', { file: openPath }),
+      undefined,
+      t('Discard')
+    )
+
   const switchTo = async (rel: string): Promise<void> => {
     setView('file')
-    if (rel === openPath) return
-    if (
-      dirty &&
-      !(await api.confirm(
-        t('Discard unsaved changes to {file}?', { file: openPath }),
-        undefined,
-        t('Discard')
-      ))
-    )
-      return
-    await openFile(rel)
+    if (rel !== openPath && (await canLeave())) await openFile(rel)
   }
 
   const toggleDir = (dir: string): void => {
@@ -209,15 +208,7 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
   )
 
   const importFolder = async (): Promise<void> => {
-    if (
-      dirty &&
-      !(await api.confirm(
-        t('Discard unsaved changes to {file}?', { file: openPath }),
-        undefined,
-        t('Discard')
-      ))
-    )
-      return
+    if (!(await canLeave())) return
     const p = await api.pickFolder(
       t('Choose a folder for {id} (containing SKILL.md)', { id: SKILL_ID })
     )

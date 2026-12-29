@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  AlertTriangle,
-  FileJson,
-  History,
-  Loader2,
-  Play,
-  RefreshCw,
-  Settings as SettingsIcon
-} from 'lucide-react'
+import { FileJson, History, Loader2, Play, RefreshCw, Settings as SettingsIcon } from 'lucide-react'
 import type { Dump, VosErrors, VosFault, VosRobot } from '../../../shared/types'
 import {
   collectedEpoch,
@@ -21,11 +13,11 @@ import {
   VOS_MARGIN_HOURS,
   wallMsOf
 } from '../../../shared/vos'
-import { Button, SegmentedControl } from './ui'
+import { Button, ErrorNote, SegmentedControl } from './ui'
 import ErrorLogButton from './ErrorLogButton'
 import { cx, inputCls } from '../lib/cls'
 import { api, locationById, useSettings } from '../lib/hooks'
-import { ipcError, timeAgo } from '../lib/format'
+import { ipcError, levelLabel, timeAgo } from '../lib/format'
 import { useNav } from '../lib/nav'
 import { t } from '../lib/i18n'
 
@@ -242,10 +234,9 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
       )}
 
       {data?.error && (
-        <div className="mb-2 flex gap-1.5 rounded-[8px] border border-red-500/20 bg-red-500/[0.06] p-2.5 text-[12px] text-red-700">
-          <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+        <ErrorNote className="mb-2 rounded-[8px]">
           <div className="min-w-0 flex-1">
-            <div className="selectable">{data.error}</div>
+            <div>{data.error}</div>
             {data.faults.length > 0 && (
               <div className="mt-0.5 text-red-600">{t('Showing the errors fetched before.')}</div>
             )}
@@ -258,7 +249,7 @@ export default function VosErrorsPanel({ dump }: { dump: Dump }): React.JSX.Elem
               </button>
             )}
           </div>
-        </div>
+        </ErrorNote>
       )}
 
       {(notMatched || editVin) && (
@@ -475,7 +466,7 @@ function FaultRow({
           <span className="flex-1" />
           {f.level && (
             <span className="rounded-full bg-black/[0.05] px-1.5 py-[1px] text-[10px] font-medium text-gray-600">
-              {/^\d+$/.test(f.level) ? `L${f.level}` : f.level}
+              {levelLabel(f.level)}
             </span>
           )}
           {state && (

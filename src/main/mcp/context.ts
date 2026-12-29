@@ -3,7 +3,7 @@
 
 import type { AnalysisMeta, Dump, Settings, VosRobot } from '../../shared/types'
 import { type RobotClock, robotClock } from '../../shared/vos'
-import { getMeta, listAnalyses } from '../agent'
+import { getMeta } from '../agent'
 import { getDump } from '../library'
 import { getSettings } from '../settings'
 import { fetchDumpErrors, getDumpErrors } from '../vos'
@@ -16,8 +16,7 @@ export interface Ctx {
 }
 
 export async function contextOf(analysisId: string): Promise<Ctx> {
-  await listAnalyses()
-  const meta = getMeta(analysisId)
+  const meta = await getMeta(analysisId)
   if (!meta) throw new Error('This analysis was deleted.')
   const dump = await getDump(meta.dumpId)
   if (!dump) throw new Error(`The dump ${meta.dumpName} is no longer in the library.`)

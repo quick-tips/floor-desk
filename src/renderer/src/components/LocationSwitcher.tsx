@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo } from 'react'
 import { Check, ChevronsUpDown, Globe, MapPin, SlidersHorizontal } from 'lucide-react'
 import { ALL_LOCATIONS, type Dump, type Settings } from '../../../shared/types'
 import { cx } from '../lib/cls'
 import { activeLocationOf, api } from '../lib/hooks'
 import { useNav } from '../lib/nav'
+import { usePopover } from '../lib/usePopover'
 import { t } from '../lib/i18n'
 
 /**
@@ -18,24 +19,7 @@ export default function LocationSwitcher({
   dumps: Dump[]
 }): React.JSX.Element {
   const { go } = useNav()
-  const [open, setOpen] = useState(false)
-  const rootRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onPointer = (e: MouseEvent): void => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    window.addEventListener('mousedown', onPointer)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', onPointer)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  const { root, open, setOpen } = usePopover<HTMLDivElement>()
 
   const counts = useMemo(() => {
     const m = new Map<string, number>()
@@ -54,11 +38,11 @@ export default function LocationSwitcher({
   }
 
   return (
-    <div ref={rootRef} className="relative px-2.5 pb-3">
+    <div ref={root} className="relative px-2.5 pb-3">
       <button
         type="button"
         disabled={!settings}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setOpen(!open)}
         title={isAll ? t('Showing all locations') : t('Active location: {name}', { name: label })}
         className={cx(
           'flex w-full items-center gap-2 rounded-[8px] border px-2.5 py-1.5 text-left text-[12.5px] transition-[background-color,border-color,box-shadow]',

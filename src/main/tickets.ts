@@ -237,9 +237,7 @@ function faultTime(meta: AnalysisMeta, dump: Dump | undefined): string {
 async function subject(
   id: string
 ): Promise<{ meta: AnalysisMeta; dump?: Dump; location?: Location }> {
-  await agent.listAnalyses() // loads them, if nothing has yet
-  const meta = agent.getMeta(id)
-  if (!meta) throw new Error(t('Analysis not found'))
+  const meta = await agent.metaOf(id)
   const dump = await getDump(meta.dumpId)
   // the location itself, never another standing in for it: the ticket goes to its project
   const { locations } = await getSettings()
@@ -380,7 +378,7 @@ export async function submitTicket(id: string, input: TicketInput): Promise<Anal
     submitting.set(id, new AbortController())
     tell({ step: 'submitting' })
     const ticket = await create(server, location, input, attachments)
-    await agent.setTickets(id, [...(agent.getMeta(id)?.tickets ?? []), ticket])
+    await agent.setTickets(id, [...((await agent.getMeta(id))?.tickets ?? []), ticket])
     return ticket
   } catch (e) {
     if (abort.signal.aborted) {
@@ -459,7 +457,7 @@ async function create(
 
 /** Reads where the analysis' tickets stand now; one the server doesn't answer for stays as it was. */
 export async function refreshTickets(id: string): Promise<void> {
-  const tickets = agent.getMeta(id)?.tickets
+  const tickets = (await agent.getMeta(id))?.tickets
   if (!tickets?.length) return
   const server = await ticketServer()
   const statuses = new Map<number, string>()
@@ -470,7 +468,7 @@ export async function refreshTickets(id: string): Promise<void> {
     if (status) statuses.set(ticketId, status)
   }
   // read again: one may have been submitted meanwhile
-  const now = agent.getMeta(id)?.tickets ?? []
+  const now = (await agent.getMeta(id))?.tickets ?? []
   const next = now.map((k) => ({ ...k, status: statuses.get(k.ticketId) ?? k.status }))
   if (next.some((k, i) => k.status !== now[i].status)) await agent.setTickets(id, next)
 }

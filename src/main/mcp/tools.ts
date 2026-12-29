@@ -30,7 +30,7 @@ import {
   getSkillSuggestion,
   listSkillSuggestions
 } from '../skillSuggestions'
-import { getDumpErrors, getErrorRange, getEvents, getFleetErrors } from '../vos'
+import { EVENT_PAGE_SIZE, getDumpErrors, getErrorRange, getEvents, getFleetErrors } from '../vos'
 import { errMsg } from '../util'
 import { clockNote, contextOf, type Ctx, oneLine, robotName, robotOf, timeArg } from './context'
 import { fetchRobotLogs, findDumps, MAX_FETCHES, MAX_MINUTES } from './otherDumps'
@@ -56,8 +56,7 @@ from the report.`
 
 /** Rows a list tool returns unless asked for more. */
 const DEFAULT_LIMIT = 200
-/** VOS's event trace page size (see vos.ts). */
-const EVENT_PAGE = 50
+
 /** Characters of a report read_report returns. */
 const MAX_REPORT_CHARS = 40_000
 
@@ -185,7 +184,7 @@ async function eventsIn(
       others = p.others
     }
     events.push(...p.events)
-    if (p.events.length < (p.pageSize || EVENT_PAGE) || events.length >= p.total) break
+    if (p.events.length < (p.pageSize || EVENT_PAGE_SIZE) || events.length >= p.total) break
   }
   return { events: events.slice(0, limit), total, faults, others }
 }
@@ -384,7 +383,7 @@ async function fleetFaults(
     )
   ]
 
-  const placed = starts.filter((o) => e2ok(o.x) && e2ok(o.y))
+  const placed = starts.filter((o) => isNumber(o.x) && isNumber(o.y))
   const cell = Math.max(0.1, args.cell_m ?? 2) * 1000
   const cells = new Map<
     string,
@@ -409,7 +408,7 @@ async function fleetFaults(
         `- x ${g.cx * cell}..${(g.cx + 1) * cell}, y ${g.cy * cell}..${(g.cy + 1) * cell}: ${g.n} on ${g.robots.size} robot(s), last ${ctx.clock.format(g.last)}`
     )
   )
-  if (e2ok(args.near_x) && e2ok(args.near_y)) {
+  if (isNumber(args.near_x) && isNumber(args.near_y)) {
     const radius = Math.max(0.1, args.radius_m ?? 1) * 1000
     const near = placed.filter((o) => Math.hypot(o.x - args.near_x!, o.y - args.near_y!) <= radius)
     lines.push(
@@ -421,7 +420,7 @@ async function fleetFaults(
   return lines.join('\n')
 }
 
-const e2ok = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v)
+const isNumber = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v)
 
 // ---------------------------------------------------------------- earlier analyses
 
@@ -533,8 +532,7 @@ async function searchAnalyses(
 }
 
 async function reportOf(ctx: Ctx, id: string): Promise<string> {
-  await listAnalyses()
-  const a = getMeta(id.trim())
+  const a = await getMeta(id.trim())
   if (!a) throw new Error(`No analysis ${id}. search_analyses and robot_history list their ids.`)
   const report = await readReport(a.id)
   const f = findingsLine(a.findings)
@@ -928,7 +926,7 @@ export function registerTools(server: McpServer, analysisId: string): void {
           cause: args.cause.trim(),
           category: args.category,
           confidence: args.confidence,
-          ...(e2ok(args.position_x) && e2ok(args.position_y)
+          ...(isNumber(args.position_x) && isNumber(args.position_y)
             ? { position: { x: args.position_x, y: args.position_y } }
             : {}),
           ...(args.qr?.trim() ? { qr: args.qr.trim() } : {}),

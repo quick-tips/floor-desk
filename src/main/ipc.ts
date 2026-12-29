@@ -1,5 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import { promises as fsp } from 'fs'
+import { app, ipcMain, shell } from 'electron'
 import { join } from 'path'
 import {
   type AgentKind,
@@ -7,6 +6,7 @@ import {
   type ContinueChoice,
   type FloorPicksInput,
   type Location,
+  type NewAnalysisInput,
   type ReportLanguage,
   type RobotType,
   type Settings,
@@ -22,6 +22,7 @@ import {
   type VosRobotLogRequest
 } from '../shared/types'
 import * as agent from './agent'
+import * as dialogs from './dialogs'
 import * as dumpExport from './dumpExport'
 import * as floorMap from './floorMap'
 import * as floorPicks from './floorPicks'
@@ -51,10 +52,6 @@ import * as timeZoneCheck from './timeZoneCheck'
 import * as updater from './updater'
 import { errMsg } from './util'
 import { t } from '../shared/i18n'
-
-function win(): BrowserWindow | undefined {
-  return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
-}
 
 export function registerIpc(): void {
   const h = ipcMain.handle.bind(ipcMain)
@@ -95,36 +92,24 @@ export function registerIpc(): void {
     }
   })
   h('dialog:folder', async (_e, title?: string) => {
-    const w = win()
-    const opts = { title: title ?? t('Choose a folder'), properties: ['openDirectory' as const] }
-    const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
-    return r.canceled ? null : r.filePaths[0]
+    const [folder] = await dialogs.pickPaths({
+      title: title ?? t('Choose a folder'),
+      properties: ['openDirectory']
+    })
+    return folder ?? null
   })
-  h('dialog:archives', async () => {
-    const w = win()
-    const opts = {
+  h('dialog:archives', () =>
+    dialogs.pickPaths({
       title: t('Choose log archives'),
-      properties: ['openFile' as const, 'multiSelections' as const],
+      properties: ['openFile', 'multiSelections'],
       filters: [
         { name: t('Log archives'), extensions: ['gz', 'tgz', '7z', 'zip', 'tar', 'xz', 'bz2'] }
       ]
-    }
-    const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
-    return r.canceled ? [] : r.filePaths
-  })
-  h('dialog:confirm', async (_e, message: string, detail?: string, okLabel?: string) => {
-    const w = win()
-    const opts = {
-      type: 'question' as const,
-      buttons: [okLabel ?? t('OK'), t('Cancel')],
-      defaultId: 0,
-      cancelId: 1,
-      message,
-      detail
-    }
-    const r = w ? await dialog.showMessageBox(w, opts) : await dialog.showMessageBox(opts)
-    return r.response === 0
-  })
+    })
+  )
+  h('dialog:confirm', (_e, message: string, detail?: string, okLabel?: string) =>
+    dialogs.confirm(message, detail, okLabel)
+  )
   h('shell:openPath', async (_e, p: string) => {
     await shell.openPath(p)
   })
@@ -169,8 +154,7 @@ export function registerIpc(): void {
     const dump = await library.getDump(id)
     if (!dump) return null
     const format = (await getSettings()).exportFormat
-    const w = win()
-    const opts = {
+    const file = await dialogs.pickSavePath({
       title: t('Export {name} as {format}', { name: dump.name, format }),
       defaultPath: join(app.getPath('downloads'), dumpExport.archiveName(dump, format)),
       // one extension each, the last: exportPath gives a name left as ".gz" its ".tar.gz"
@@ -179,31 +163,25 @@ export function registerIpc(): void {
           ? { name: t('7z archive'), extensions: ['7z'] }
           : { name: t('tar.gz archive'), extensions: ['gz'] }
       ]
-    }
-    const r = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts)
-    if (r.canceled || !r.filePath) return null
-    const dest = await dumpExport.exportPath(r.filePath, format)
+    })
+    if (!file) return null
+    const dest = await dumpExport.exportPath(file, format)
     void dumpExport.exportDump(dump, dest, format)
     return dest
   })
   // ---- a dump's photos and videos
   h('media:list', (_e, dumpId: string) => media.listMedia(dumpId))
   h('media:add', async (_e, dumpId: string, paths?: string[]) => {
-    let files = paths
-    if (!files) {
-      const w = win()
-      const opts = {
+    const files =
+      paths ??
+      (await dialogs.pickPaths({
         title: t('Add photos and videos to this log dump'),
-        properties: ['openFile' as const, 'multiSelections' as const],
+        properties: ['openFile', 'multiSelections'],
         filters: [
           { name: t('Photos and videos'), extensions: [...PHOTO_EXTENSIONS, ...VIDEO_EXTENSIONS] }
         ]
-      }
-      const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
-      if (r.canceled) return { added: 0, skipped: [] }
-      files = r.filePaths
-    }
-    return media.addMediaFiles(dumpId, files)
+      }))
+    return files.length ? media.addMediaFiles(dumpId, files) : { added: 0, skipped: [] }
   })
   h('media:remove', (_e, dumpId: string, name: string) => media.removeMedia(dumpId, name))
   h('media:openFolder', (_e, dumpId: string) => media.openMediaFolder(dumpId))
@@ -249,7 +227,7 @@ export function registerIpc(): void {
   )
   h('vos:events', (_e, q: VosEventQuery) => vos.getEvents(q))
   h('vos:exportEvents', (_e, q: VosEventQuery) => vos.exportEvents(q))
-  h('vos:logModules', (_e, t: VosLogTarget) => vos.getLogModules(t))
+  h('vos:logModules', (_e, target: VosLogTarget) => vos.getLogModules(target))
   // followed for the phone too, which can take photos and videos for the logs meanwhile
   h('vos:downloadRobotLogs', (_e, req: VosRobotLogRequest) => downloadFromWindow(req))
 
@@ -269,8 +247,8 @@ export function registerIpc(): void {
 
   // ---- robot types
   h('robotTypes:get', () => robotTypes.getRobotTypes())
-  h('robotTypes:save', async (_e, t: RobotType) => {
-    const r = await robotTypes.saveRobotType(t)
+  h('robotTypes:save', async (_e, type: RobotType) => {
+    const r = await robotTypes.saveRobotType(type)
     await library.redetect()
     return r
   })
@@ -292,14 +270,11 @@ export function registerIpc(): void {
   h('skill:import', (_e, src: string, overwrite: boolean) => skill.importSkill(src, overwrite))
   h('skill:installToClaude', (_e, overwrite: boolean) => skill.linkSkillToClaude(overwrite))
   h('skill:export', async () => {
-    const w = win()
-    const opts = {
+    const [folder] = await dialogs.pickPaths({
       title: t('Export "{id}" into folder', { id: SKILL_ID }),
-      properties: ['openDirectory' as const, 'createDirectory' as const]
-    }
-    const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
-    if (r.canceled || !r.filePaths[0]) return null
-    return skill.exportSkillTo(r.filePaths[0])
+      properties: ['openDirectory', 'createDirectory']
+    })
+    return folder ? skill.exportSkillTo(folder) : null
   })
   h('skill:scripts', () => skill.listSkillScripts())
   h('skill:runScript', (_e, rel: string, args: string[]) => skill.runSkillScript(rel, args))
@@ -313,7 +288,7 @@ export function registerIpc(): void {
   // ---- analyses
   h('analyses:list', () => agent.listAnalyses())
   h('analyses:get', (_e, id: string) => agent.getAnalysis(id))
-  h('analyses:create', (_e, input) => agent.createAnalysis(input))
+  h('analyses:create', (_e, input: NewAnalysisInput) => agent.createAnalysis(input))
   h('analyses:send', (_e, id: string, text: string) => agent.sendFollowUp(id, text))
   h('analyses:stop', (_e, id: string) => agent.stopAnalysis(id))
   h('analyses:continue', (_e, id: string, opts?: { gemini?: boolean; with?: ContinueChoice }) =>
@@ -328,44 +303,22 @@ export function registerIpc(): void {
   h('analyses:report', (_e, id: string) => agent.readReport(id))
   h('analyses:exportReport', async (_e, id: string, lang?: string) => {
     const report = lang ? await translate.readTranslation(id, lang) : await agent.readReport(id)
-    const meta = agent.getMeta(id)
+    const meta = await agent.getMeta(id)
     if (!report || !meta) return null
-    const w = win()
-    const opts = {
-      title: t('Save report'),
-      defaultPath: `${meta.dumpName} - ${meta.title}${lang ? ` (${lang})` : ''}.md`.replace(
-        /[<>:"/\\|?*]/g,
-        '_'
-      ),
-      filters: [{ name: 'Markdown', extensions: ['md'] }]
-    }
-    const r = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts)
-    if (r.canceled || !r.filePath) return null
-    await fsp.writeFile(r.filePath, report, 'utf8')
-    return r.filePath
+    const name = `${meta.dumpName} - ${meta.title}${lang ? ` (${lang})` : ''}`
+    return dialogs.saveMarkdown(t('Save report'), name, report)
   })
   h('analyses:exportSkillSuggestions', async (_e, id: string) => {
-    const meta = agent.getMeta(id)
-    const text = meta
-      ? analysisSkillSuggestionsMarkdown(meta, await skillSuggestions.listSkillSuggestions())
-      : null
-    if (!meta || !text) return null
-    const w = win()
-    const opts = {
-      title: t('Save skill suggestions'),
-      defaultPath: `${meta.dumpName} - ${meta.title} - skill suggestions.md`.replace(
-        /[<>:"/\\|?*]/g,
-        '_'
-      ),
-      filters: [{ name: 'Markdown', extensions: ['md'] }]
-    }
-    const r = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts)
-    if (r.canceled || !r.filePath) return null
-    await fsp.writeFile(r.filePath, text, 'utf8')
-    return r.filePath
+    const meta = await agent.getMeta(id)
+    if (!meta) return null
+    const all = await skillSuggestions.listSkillSuggestions()
+    const text = analysisSkillSuggestionsMarkdown(meta, all)
+    if (!text) return null
+    const name = `${meta.dumpName} - ${meta.title} - skill suggestions`
+    return dialogs.saveMarkdown(t('Save skill suggestions'), name, text)
   })
   h('analyses:openWorkspace', async (_e, id: string) => {
-    const meta = agent.getMeta(id)
+    const meta = await agent.getMeta(id)
     if (meta) await shell.openPath(meta.workspace)
   })
   h('analyses:previewPrompt', (_e, dumpId: string, kind: AgentKind, reportLanguage?: string) =>
@@ -376,15 +329,12 @@ export function registerIpc(): void {
   h('tickets:setup', (_e, id: string) => tickets.ticketSetup(id))
   h('tickets:rewrite', (_e, id: string, input: TicketRewriteInput) => rewriteDescription(id, input))
   h('tickets:cancelRewrite', (_e, id: string) => cancelRewrite(id))
-  h('tickets:pickFiles', async () => {
-    const w = win()
-    const opts = {
+  h('tickets:pickFiles', () =>
+    dialogs.pickPaths({
       title: t('Attach files to the ticket'),
-      properties: ['openFile' as const, 'multiSelections' as const]
-    }
-    const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
-    return r.canceled ? [] : r.filePaths
-  })
+      properties: ['openFile', 'multiSelections']
+    })
+  )
   h('tickets:submit', (_e, id: string, input: TicketInput) => tickets.submitTicket(id, input))
   h('tickets:cancel', (_e, id: string) => tickets.cancelTicket(id))
   h('tickets:refresh', (_e, id: string) => tickets.refreshTickets(id))

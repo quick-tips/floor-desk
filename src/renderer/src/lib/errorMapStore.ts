@@ -2,11 +2,11 @@
 // robot's timeline from the map and coming back finds the same errors, filters and view, and a read
 // under way goes on meanwhile.
 
-import { useSyncExternalStore } from 'react'
 import type { FloorMap, VosErrorMap } from '../../../shared/types'
 import { ipcError } from './format'
 import { api } from './hooks'
 import { ALL_ROBOTS, type RobotPick } from './robotFilter'
+import { storeOf, useStored } from './store'
 import { HOUR } from './window'
 
 interface ErrorsState {
@@ -45,29 +45,6 @@ export interface ErrorMapPrefs {
   selected: string | null
 }
 
-interface Store<T> {
-  get: (id: string) => T
-  set: (id: string, patch: Partial<T>) => void
-  subscribe: (listener: () => void) => () => void
-}
-
-function storeOf<T>(initial: T): Store<T> {
-  const states = new Map<string, T>()
-  const listeners = new Set<() => void>()
-  const get = (id: string): T => states.get(id) ?? initial
-  return {
-    get,
-    set: (id, patch) => {
-      states.set(id, { ...get(id), ...patch })
-      listeners.forEach((l) => l())
-    },
-    subscribe: (l) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    }
-  }
-}
-
 const errors = storeOf<ErrorsState>({ data: null, reading: null, error: '' })
 const floors = storeOf<FloorState>({ floor: undefined, reading: false, error: '' })
 const prefs = storeOf<ErrorMapPrefs>({
@@ -82,14 +59,10 @@ const prefs = storeOf<ErrorMapPrefs>({
 /** The part of the floor last on screen, by location; none = the whole floor. */
 export const mapViews = new Map<string, MapView>()
 
-function useStore<T>(store: Store<T>, id: string): T {
-  return useSyncExternalStore(store.subscribe, () => store.get(id))
-}
-
-export const useErrorMapPrefs = (locationId: string): ErrorMapPrefs => useStore(prefs, locationId)
-export const setErrorMapPrefs = prefs.set
-export const useMapErrors = (locationId: string): ErrorsState => useStore(errors, locationId)
-export const useFloorMap = (locationId: string): FloorState => useStore(floors, locationId)
+export const useErrorMapPrefs = (locationId: string): ErrorMapPrefs => useStored(prefs, locationId)
+export const setErrorMapPrefs = prefs.patch
+export const useMapErrors = (locationId: string): ErrorsState => useStored(errors, locationId)
+export const useFloorMap = (locationId: string): FloorState => useStored(floors, locationId)
 
 /** The VOS server each location's errors and floor map come from (see sameServer). */
 const servers = new Map<string, string>()
@@ -105,7 +78,9 @@ const reads = new Map<string, symbol>()
 api.on('vos:errorMapProgress', (id, done, all) => {
   const { reading } = errors.get(id as string)
   if (reading) {
-    errors.set(id as string, { reading: { ...reading, done: done as number, all: all as number } })
+    errors.patch(id as string, {
+      reading: { ...reading, done: done as number, all: all as number }
+    })
   }
 })
 
@@ -113,9 +88,9 @@ api.on('vos:errorMapProgress', (id, done, all) => {
 export function readErrors(locationId: string, from: number, to: number, fresh = false): void {
   const mine = Symbol(locationId)
   reads.set(locationId, mine)
-  errors.set(locationId, { reading: { from, to, done: 0, all: 0 }, error: '' })
+  errors.patch(locationId, { reading: { from, to, done: 0, all: 0 }, error: '' })
   const finish = (patch: Partial<ErrorsState>): void => {
-    if (reads.get(locationId) === mine) errors.set(locationId, { ...patch, reading: null })
+    if (reads.get(locationId) === mine) errors.patch(locationId, { ...patch, reading: null })
   }
   api
     .vosErrorMap({ locationId, from, to, fresh })
@@ -143,12 +118,12 @@ const FLOOR_MAX_AGE_MS = 24 * HOUR
 export async function readFloorMap(locationId: string, ip?: string): Promise<void> {
   if (floors.get(locationId).reading) return
   const server = servers.get(locationId)
-  floors.set(locationId, { reading: true, error: '' })
+  floors.patch(locationId, { reading: true, error: '' })
   const patch = await api.vosReadFloorMap(locationId, ip).then(
     (floor) => ({ floor }),
     (e) => ({ error: ipcError(e) })
   )
-  if (servers.get(locationId) === server) floors.set(locationId, { ...patch, reading: false })
+  if (servers.get(locationId) === server) floors.patch(locationId, { ...patch, reading: false })
 }
 
 /** The kept floor map at once, then a newer one from a robot when there is none or it is old. */
@@ -156,7 +131,7 @@ export async function needFloorMap(locationId: string): Promise<void> {
   const { floor, reading } = floors.get(locationId)
   if (floor || reading) return
   const kept = await api.vosFloorMap(locationId).catch(() => null)
-  floors.set(locationId, { floor: kept })
+  floors.patch(locationId, { floor: kept })
   if (!kept || Date.now() - kept.readAt > FLOOR_MAX_AGE_MS) await readFloorMap(locationId)
 }
 
@@ -169,7 +144,7 @@ export function sameServer(locationId: string, server: string): void {
   if (last === undefined || last === server) return
   reads.delete(locationId)
   mapViews.delete(locationId)
-  errors.set(locationId, { data: null, reading: null, error: '' })
-  floors.set(locationId, { floor: undefined, reading: false, error: '' })
-  prefs.set(locationId, { pick: ALL_ROBOTS, codes: [], selected: null })
+  errors.patch(locationId, { data: null, reading: null, error: '' })
+  floors.patch(locationId, { floor: undefined, reading: false, error: '' })
+  prefs.patch(locationId, { pick: ALL_ROBOTS, codes: [], selected: null })
 }

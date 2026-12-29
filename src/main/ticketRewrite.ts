@@ -9,7 +9,7 @@ import {
   type TicketRewriteInput
 } from '../shared/types'
 import { t } from '../shared/i18n'
-import { analysisDir, getMeta, listAnalyses, readReport } from './agent'
+import { analysisDir, metaOf, readReport } from './agent'
 import { runOneShot } from './oneShot'
 import { broadcast, errMsg } from './util'
 
@@ -76,9 +76,7 @@ export async function rewriteDescription(
   id: string,
   input: TicketRewriteInput
 ): Promise<string | null> {
-  await listAnalyses() // loads them, if nothing has yet
-  const meta = getMeta(id)
-  if (!meta) throw new Error(t('Analysis not found'))
+  const meta = await metaOf(id)
   const description = input.description.trim()
   const idea = input.idea.trim()
   const lang = resolveReportLanguage(input.language)

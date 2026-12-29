@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
   Check,
   CheckCircle2,
   CircleStop,
@@ -31,11 +28,14 @@ import {
   zoneOffsetMin
 } from '../../../shared/timezone'
 import { utcOffsetLabel } from '../../../shared/vos'
+import { SortHeader } from '../components/SortHeader'
 import { Button, Empty } from '../components/ui'
 import { cx, inputBase } from '../lib/cls'
 import { api, useSettings } from '../lib/hooks'
 import { ipcError, timeAgo } from '../lib/format'
 import { useNav } from '../lib/nav'
+import { useCopy } from '../lib/useCopy'
+import { type Sort, useSort } from '../lib/useSort'
 import { dateLocale, t, tc, tj, tl } from '../lib/i18n'
 
 /** Shown with t(). */
@@ -51,33 +51,20 @@ interface Row {
 }
 
 /** What the table is sorted by: the robot (by IP, else robot code), or the result. */
-type SortKey = 'robot' | 'result'
-/** `desc` flips the key's own order: highest IP first, or matches first. */
-interface Sort {
-  key: SortKey
-  desc: boolean
-}
+const SORT_KEYS = ['robot', 'result'] as const
+type SortKey = (typeof SORT_KEYS)[number]
 
-const SORT_STORE = 'timeZones.sort'
-const DEFAULT_SORT: Sort = { key: 'robot', desc: false }
-
-/** The sort chosen last time (kept in this computer's browser storage). */
-function loadSort(): Sort {
-  try {
-    const s = JSON.parse(localStorage.getItem(SORT_STORE) ?? 'null')
-    if ((s?.key === 'robot' || s?.key === 'result') && typeof s.desc === 'boolean') return s
-  } catch {
-    // nothing saved, or storage unavailable
-  }
-  return DEFAULT_SORT
-}
-
-function saveSort(s: Sort): void {
-  try {
-    localStorage.setItem(SORT_STORE, JSON.stringify(s))
-  } catch {
-    // the sort just isn't remembered
-  }
+/** What a column's header says it does: `order` is the column's own order, and the flipped one. */
+function sortTitle(
+  label: string,
+  order: [string, string],
+  k: SortKey,
+  sort: Sort<SortKey>
+): string {
+  const what = label.toLowerCase()
+  if (sort.key !== k) return t('Sort by {what}, {order}', { what, order: order[0] })
+  const [first, flipped] = sort.desc ? [order[1], order[0]] : order
+  return t('Sorted by {what}, {first}. Click for {flipped}.', { what, first, flipped })
 }
 
 /**
@@ -111,7 +98,7 @@ function compareRobots(a: RobotClockResult, b: RobotClockResult): number {
 }
 
 /** By result: most in need of attention first, the biggest gap first; ties by robot. */
-function sortRows(rows: Row[], { key, desc }: Sort): Row[] {
+function sortRows(rows: Row[], { key, desc }: Sort<SortKey>): Row[] {
   const dir = desc ? -1 : 1
   return [...rows].sort((a, b) => {
     if (key === 'result') {
@@ -142,15 +129,8 @@ export default function TimeZonesPage(): React.JSX.Element {
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState('')
   const [onlyProblems, setOnlyProblems] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const [sort, setSort] = useState(loadSort)
-
-  /** The same column again flips the order; another column starts in its own order. */
-  const sortBy = (key: SortKey): void => {
-    const next = { key, desc: sort.key === key ? !sort.desc : false }
-    setSort(next)
-    saveSort(next)
-  }
+  const { copied, copy } = useCopy(2000)
+  const [sort, sortBy] = useSort('timeZones.sort', SORT_KEYS, { key: 'robot', desc: false })
 
   const locId = loc?.id
   const reload = useCallback(() => {
@@ -216,7 +196,7 @@ export default function TimeZonesPage(): React.JSX.Element {
   const running = !!report?.running
   const site = rows.find((x) => x.check.status !== 'unknown')?.check
 
-  const copy = (): void => {
+  const copyTable = (): void => {
     const head = [
       'IP',
       t('Robot code'),
@@ -241,10 +221,7 @@ export default function TimeZonesPage(): React.JSX.Element {
         r.checkedAt ? new Date(r.checkedAt).toLocaleString(dateLocale()) : ''
       ].join('\t')
     )
-    void navigator.clipboard.writeText([head.join('\t'), ...lines].join('\n')).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    })
+    copy([head.join('\t'), ...lines].join('\n'))
   }
 
   if (!settings) return <div className="p-6 text-[13px] text-gray-500">{t('Loading…')}</div>
@@ -277,7 +254,7 @@ export default function TimeZonesPage(): React.JSX.Element {
           <Button
             size="sm"
             icon={copied ? <Check size={13} /> : <Copy size={13} />}
-            onClick={copy}
+            onClick={copyTable}
             title={t('Copy the table (tab-separated, pastes into a spreadsheet)')}
           >
             {copied ? t('Copied') : t('Copy')}
@@ -379,11 +356,16 @@ export default function TimeZonesPage(): React.JSX.Element {
                 <tr>
                   <SortHeader
                     label={t('Robot')}
+                    title={sortTitle(
+                      t('Robot'),
+                      [t('lowest IP first'), t('highest IP first')],
+                      'robot',
+                      sort
+                    )}
                     k="robot"
                     sort={sort}
                     onSort={sortBy}
                     className="px-4"
-                    order={[t('lowest IP first'), t('highest IP first')]}
                   />
                   <th className="px-2.5 py-2 font-semibold">VOS</th>
                   <th
@@ -400,10 +382,15 @@ export default function TimeZonesPage(): React.JSX.Element {
                   </th>
                   <SortHeader
                     label={t('Result')}
+                    title={sortTitle(
+                      t('Result'),
+                      [t('problems first'), t('matches first')],
+                      'result',
+                      sort
+                    )}
                     k="result"
                     sort={sort}
                     onSort={sortBy}
-                    order={[t('problems first'), t('matches first')]}
                   />
                   <th className="px-2.5 py-2 font-semibold">{t('Checked')}</th>
                   <th className="w-10 px-2.5 py-2 pr-4" />
@@ -424,54 +411,6 @@ export default function TimeZonesPage(): React.JSX.Element {
         </div>
       )}
     </div>
-  )
-}
-
-/** A column header that sorts the table: click to sort by it, again to flip the order. */
-function SortHeader({
-  label,
-  k,
-  sort,
-  onSort,
-  order,
-  className
-}: {
-  label: string
-  k: SortKey
-  sort: Sort
-  onSort: (k: SortKey) => void
-  /** The column's own order and the flipped one, for the tooltip. */
-  order: [string, string]
-  className?: string
-}): React.JSX.Element {
-  const active = sort.key === k
-  const Icon = !active ? ArrowUpDown : sort.desc ? ArrowDown : ArrowUp
-  const [first, flipped] = active && sort.desc ? [order[1], order[0]] : order
-  return (
-    <th
-      className={cx('px-2.5 py-2 font-semibold', className)}
-      aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : 'none'}
-    >
-      <button
-        className={cx(
-          'inline-flex items-center gap-1 transition-colors hover:text-gray-900',
-          active && 'text-gray-900'
-        )}
-        title={
-          active
-            ? t('Sorted by {what}, {first}. Click for {flipped}.', {
-                what: label.toLowerCase(),
-                first,
-                flipped
-              })
-            : t('Sort by {what}, {order}', { what: label.toLowerCase(), order: order[0] })
-        }
-        onClick={() => onSort(k)}
-      >
-        {label}
-        <Icon size={11} className={active ? 'text-brand-600' : 'opacity-40'} />
-      </button>
-    </th>
   )
 }
 

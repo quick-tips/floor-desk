@@ -1,4 +1,4 @@
-import { cx, inputSmall } from '../lib/cls'
+import { cx, inputSmall, segmentCls, segmentsCls } from '../lib/cls'
 import { api } from '../lib/hooks'
 import type { RobotFilter, RobotPick } from '../lib/robotFilter'
 import { t, tp } from '../lib/i18n'
@@ -33,20 +33,11 @@ export default function RobotFilters({
     <>
       {f.allKinds.length > 0 &&
         (f.allKinds.length <= 6 ? (
-          <div
-            className="inline-flex items-center rounded-[8px] bg-black/[0.06] p-[2px]"
-            role="group"
-            aria-label={t('Bot kind')}
-          >
+          <div className={segmentsCls} role="group" aria-label={t('Bot kind')}>
             <button
               type="button"
               onClick={() => pickKind('', false)}
-              className={cx(
-                'rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium transition-[background-color,color,box-shadow]',
-                f.kinds.length === 0
-                  ? 'bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
-                  : 'text-gray-600 hover:text-gray-900'
-              )}
+              className={segmentCls(f.kinds.length === 0, 'sm')}
             >
               {t('All kinds')}
             </button>
@@ -64,10 +55,8 @@ export default function RobotFilters({
                   )}
                   onClick={(e) => pickKind(k, e.ctrlKey || e.metaKey)}
                   className={cx(
-                    'flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium tabular-nums transition-[background-color,color,box-shadow]',
-                    on
-                      ? 'bg-white text-brand-700 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
-                      : 'text-gray-600 hover:text-gray-900'
+                    'flex items-center gap-1 tabular-nums',
+                    segmentCls(on, 'sm', 'text-brand-700')
                   )}
                 >
                   <span className="font-mono">{k}</span>

@@ -19,6 +19,7 @@ import {
   frontmatterVersion,
   nextVersion,
   parseFrontmatter,
+  renamedSkillMd,
   versionOfText,
   withVersion
 } from './skillVersion'
@@ -271,15 +272,8 @@ async function syncLegacyFrontmatterName(dir: string): Promise<void> {
   const md = join(dir, 'SKILL.md')
   if (!(await exists(md))) return
   const text = await fsp.readFile(md, 'utf8')
-  const m = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---\s*(?:\r?\n|$))/.exec(text)
-  if (!m) return
-  const nextFm = m[2].replace(
-    new RegExp(`^(name:[ \\t]*)${LEGACY_SKILL_ID}([ \\t]*\\r?)$`, 'm'),
-    `$1${SKILL_ID}$2`
-  )
-  if (nextFm !== m[2]) {
-    await fsp.writeFile(md, m[1] + nextFm + m[3] + text.slice(m[0].length), 'utf8')
-  }
+  const next = renamedSkillMd(text, LEGACY_SKILL_ID, SKILL_ID)
+  if (next !== text) await fsp.writeFile(md, next, 'utf8')
 }
 
 /** Deterministic content hash of all non-skipped files under a skill folder. */
@@ -298,6 +292,19 @@ async function dirHash(dir: string): Promise<string | null> {
   return h.digest('hex')
 }
 
+/** Copies a skill folder, without what SKIP_DIRS names. */
+const copySkill = (src: string, dst: string): Promise<void> =>
+  fsp.cp(src, dst, {
+    recursive: true,
+    filter: (s) => !s.split(/[\\/]/).some((part) => SKIP_DIRS.has(part))
+  })
+
+/** Removes the folder at `dst`, or the link there: never the folder a link points to. */
+async function clearPlace(dst: string): Promise<void> {
+  if (await isLink(dst)) await fsp.unlink(dst)
+  else await fsp.rm(dst, { recursive: true, force: true })
+}
+
 /** Replace the contents of `dst` with `src`, keeping `dst` itself in place (preserves links). */
 async function replaceSkillContents(src: string, dst: string): Promise<void> {
   await fsp.mkdir(dst, { recursive: true })
@@ -305,10 +312,7 @@ async function replaceSkillContents(src: string, dst: string): Promise<void> {
     if (SKIP_DIRS.has(e.name)) continue
     await fsp.rm(join(dst, e.name), { recursive: true, force: true })
   }
-  await fsp.cp(src, dst, {
-    recursive: true,
-    filter: (s) => !s.split(/[\\/]/).some((part) => SKIP_DIRS.has(part))
-  })
+  await copySkill(src, dst)
 }
 
 export async function initSkill(): Promise<SkillInfo> {
@@ -352,14 +356,9 @@ export async function exportSkillTo(destParent: string): Promise<string> {
   const dst = join(destParent, SKILL_ID)
   // Exporting onto the skill folder itself, or onto a link to it, would delete the skill.
   if (await samePlace(dst, src)) return dst
-  if (await isLink(dst))
-    await fsp.unlink(dst) // remove the link only, never the folder it points to
-  else await fsp.rm(dst, { recursive: true, force: true })
+  await clearPlace(dst)
   await fsp.mkdir(destParent, { recursive: true })
-  await fsp.cp(src, dst, {
-    recursive: true,
-    filter: (s) => !s.split(/[\\/]/).some((part) => SKIP_DIRS.has(part))
-  })
+  await copySkill(src, dst)
   return dst
 }
 
@@ -375,12 +374,10 @@ export async function linkSkillToClaude(
   const destParent = claudeSkillsDir()
   const dst = join(destParent, SKILL_ID)
   if (await samePlace(dst, src)) return { ok: true, path: dst } // already linked
-  const link = await isLink(dst)
-  if (link || (await exists(dst))) {
-    if (!overwrite) return { ok: false, exists: true, path: dst }
-    if (link) await fsp.unlink(dst)
-    else await fsp.rm(dst, { recursive: true, force: true })
-  }
+  // a link whose folder is gone does not "exist", but is in the way
+  if (!overwrite && ((await isLink(dst)) || (await exists(dst))))
+    return { ok: false, exists: true, path: dst }
+  await clearPlace(dst)
   await fsp.mkdir(destParent, { recursive: true })
   await fsp.symlink(src, dst, process.platform === 'win32' ? 'junction' : 'dir')
   return { ok: true, path: dst }
@@ -395,10 +392,7 @@ export async function installSkillInto(target: string): Promise<SkillVersion | n
   if (!(await skillExists())) return null
   const dst = join(target, SKILL_ID)
   await fsp.mkdir(target, { recursive: true })
-  await fsp.cp(skillDir(), dst, {
-    recursive: true,
-    filter: (s) => !s.split(/[\\/]/).some((part) => SKIP_DIRS.has(part))
-  })
+  await copySkill(skillDir(), dst)
   return skillVersionOf(dst)
 }
 

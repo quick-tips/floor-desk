@@ -1,3 +1,4 @@
+import { effectiveTypeId, reportDifferences } from '../../../shared/robotTypes'
 import {
   type Dump,
   type RobotType,
@@ -5,7 +6,14 @@ import {
   type VosFault,
   type VosRobot
 } from '../../../shared/types'
-import { tp } from './i18n'
+import { tl, tp } from './i18n'
+
+/** VOS's robot status: what it is called (shown with t()) and its dot's colour. */
+export const ROBOT_STATUS: Record<number, [label: string, dot: string]> = {
+  0: [tl('offline'), 'bg-gray-300'],
+  1: [tl('online'), 'bg-emerald-500'],
+  2: [tl('under repair'), 'bg-amber-500']
+}
 
 /** A robot to download logs from: its VOS number and/or IP (the number is looked up by IP). */
 export interface LogsRobot {
@@ -13,7 +21,7 @@ export interface LogsRobot {
   ip?: string
   /** Robot code or IP, for the title and the file name. */
   label: string
-  /** VOS's status: 0 offline, 1 online, 2 under repair. */
+  /** See ROBOT_STATUS. */
   status?: number
 }
 
@@ -28,7 +36,7 @@ export function faultEvent(robot: VosRobot, f: VosFault): string {
 
 /** The dump's effective robot type: manual override first, then auto-detection. */
 export function typeOf(d: Dump, types: RobotType[]): RobotType | undefined {
-  const id = d.overrideTypeId ?? d.detectedTypeId
+  const id = effectiveTypeId(d)
   return types.find((t) => t.id === id)
 }
 
@@ -105,7 +113,7 @@ export function suggestType(
     ],
     notes: [
       `The diagnosis skill (${SKILL_ID}) has not been checked against ${m.model} yet.`,
-      `If modules, log formats, fault codes, thresholds or sensors differ from what the skill describes, list them in a "Differences from the skill" section of the report and propose additions for these ${m.model} notes or for the skill.`
+      reportDifferences(m.model)
     ].join('\n')
   }
 }

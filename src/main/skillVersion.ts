@@ -73,6 +73,14 @@ export function withVersion(text: string, version: string): string | null {
   return m[1] + fm + m[3] + text.slice(m[0].length)
 }
 
+/** SKILL.md text with its `name: <from>` made `to`; unchanged when it goes by another name. */
+export function renamedSkillMd(text: string, from: string, to: string): string {
+  const m = FRONTMATTER_RE.exec(text)
+  if (!m) return text
+  const fm = m[2].replace(new RegExp(`^(name:[ \\t]*)${from}([ \\t]*\\r?)$`, 'm'), `$1${to}$2`)
+  return m[1] + fm + m[3] + text.slice(m[0].length)
+}
+
 /**
  * The SKILL.md text to write when `next` replaces `previous` (the copy on disk). A version the
  * user raised by hand is kept; otherwise the version becomes one past the one on disk. Going from

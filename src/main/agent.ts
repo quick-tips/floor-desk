@@ -2,10 +2,7 @@ import type { ChildProcessWithoutNullStreams } from 'child_process'
 import { appendFileSync, promises as fsp } from 'fs'
 import { join, sep } from 'path'
 import {
-  AGY_NOT_INSTALLED,
   agyRoleName,
-  CLAUDE_NOT_INSTALLED,
-  CODEX_NOT_INSTALLED,
   codexStreamReader,
   isAgyOrchestrator,
   killTree,
@@ -39,18 +36,20 @@ import {
 import {
   AGY_RULE_FILE_LIMIT,
   agyArgs,
+  agyChoice,
   agyConverter,
   agyInput,
+  agyRoles,
   agySessionSettings,
   writeAgyPlugin
 } from './agy'
-import { agents } from './agents'
+import { agents, executableOf } from './agents'
 import { CODEX_RULE_FILE_LIMIT, codexArgs, codexConverter } from './codex'
 import { DUMP_NAME_RE, getDump, getLibrary } from './library'
 import { mediaPromptLines } from './media'
 import { AGY_MCP_SERVER, MCP_SERVER } from './mcp/names'
 import { openMcpRun } from './mcp/server'
-import { effectiveTypeId, getRobotTypes } from './robotTypes'
+import { getRobotTypes } from './robotTypes'
 import { getSettings } from './settings'
 import { installSkillInto, skillVersionOf } from './skill'
 import {
@@ -63,24 +62,35 @@ import {
   wallAtOffset,
   wallHere
 } from '../shared/vos'
+import { effectiveTypeId } from '../shared/robotTypes'
 import { clockCheck, hoursText, siteClocks, siteClockText } from '../shared/timezone'
 import { getDumpErrors } from './vos'
-import { broadcast, exists, isInside, nowIso, paths, readJson, shortId, writeJson } from './util'
+import {
+  broadcast,
+  errMsg,
+  exists,
+  isInside,
+  nowIso,
+  paths,
+  readJson,
+  readLines,
+  shortId,
+  writeJson
+} from './util'
 import { t } from '../shared/i18n'
 
 const running = new Map<string, { proc: ChildProcessWithoutNullStreams; stopped: boolean }>()
 const metas = new Map<string, AnalysisMeta>()
 let loaded = false
 
-const dirOf = (id: string): string => join(paths.analyses, id)
 /** An analysis' folder (meta, events, workspace, translations). */
-export const analysisDir = dirOf
-const metaFile = (id: string): string => join(dirOf(id), 'meta.json')
-const eventsFile = (id: string): string => join(dirOf(id), 'events.jsonl')
-const promptFile = (id: string): string => join(dirOf(id), 'system-prompt.md')
-const agySettingsFile = (id: string): string => join(dirOf(id), 'agy-settings.json')
+export const analysisDir = (id: string): string => join(paths.analyses, id)
+const metaFile = (id: string): string => join(analysisDir(id), 'meta.json')
+const eventsFile = (id: string): string => join(analysisDir(id), 'events.jsonl')
+const promptFile = (id: string): string => join(analysisDir(id), 'system-prompt.md')
+const agySettingsFile = (id: string): string => join(analysisDir(id), 'agy-settings.json')
 /** Claude Code's --mcp-config: the app's MCP server, at this run's URL. */
-const mcpConfigFile = (id: string): string => join(dirOf(id), 'mcp.json')
+const mcpConfigFile = (id: string): string => join(analysisDir(id), 'mcp.json')
 
 /** Analyses created before agy support ran on Claude Code. */
 const agentOf = (m: AnalysisMeta): AgentKind => agentKindOf(m.agent)
@@ -88,13 +98,6 @@ const agentOf = (m: AnalysisMeta): AgentKind => agentKindOf(m.agent)
 /** Where each agent CLI loads workspace skills from: agy and Codex share .agents/skills. */
 export const skillsDirFor = (workspace: string, agent: AgentKind): string =>
   agent === 'claude' ? join(workspace, '.claude', 'skills') : join(workspace, '.agents', 'skills')
-
-/** What each agent says when it is not installed. */
-const NOT_INSTALLED: Record<AgentKind, string> = {
-  claude: CLAUDE_NOT_INSTALLED,
-  agy: AGY_NOT_INSTALLED,
-  codex: CODEX_NOT_INSTALLED
-}
 
 /**
  * agy and Codex have no system-prompt flag: each reads AGENTS.md in the working directory (agy as an
@@ -133,14 +136,13 @@ function reportHeading(report: string): string | null {
   return null
 }
 
+/** The report the agent wrote; null when it wrote none (yet). */
+const reportOf = (meta: AnalysisMeta): Promise<string | null> =>
+  fsp.readFile(join(meta.workspace, 'report.md'), 'utf8').catch(() => null)
+
 /** After a turn: whether there is a report, and, while the title is a placeholder, its heading. */
 async function syncReport(meta: AnalysisMeta): Promise<void> {
-  let report: string | null = null
-  try {
-    report = await fsp.readFile(join(meta.workspace, 'report.md'), 'utf8')
-  } catch {
-    // no report yet
-  }
+  const report = await reportOf(meta)
   meta.hasReport = report !== null
   if (meta.titleAuto && report) meta.title = reportHeading(report) ?? meta.title
 }
@@ -186,39 +188,41 @@ export async function listAnalyses(): Promise<AnalysisMeta[]> {
   return [...metas.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
-/** Update stored locationId for analyses belonging to one dump (when the dump changes location). */
-export async function updateDumpLocation(dumpId: string, locationId: string): Promise<void> {
+/** An analysis, or undefined when there is none with this id. */
+export async function getMeta(id: string): Promise<AnalysisMeta | undefined> {
   await loadAll()
-  let changed = false
-  for (const m of metas.values()) {
-    if (m.dumpId === dumpId && m.locationId !== locationId) {
-      m.locationId = locationId
-      await writeJson(metaFile(m.id), m)
-      changed = true
-    }
-  }
-  if (changed) broadcast('analyses:changed')
+  return metas.get(id)
 }
 
-/** Reassign analyses from a deleted location to the fallback location. */
-export async function reassignLocation(fromId: string, toId: string): Promise<void> {
-  await loadAll()
-  let changed = false
-  for (const m of metas.values()) {
-    if (m.locationId === fromId) {
-      m.locationId = toId
-      await writeJson(metaFile(m.id), m)
-      changed = true
-    }
-  }
-  if (changed) broadcast('analyses:changed')
+/** An analysis the window asks for; throws when it is gone. */
+export async function metaOf(id: string): Promise<AnalysisMeta> {
+  const meta = await getMeta(id)
+  if (!meta) throw new Error(t('Analysis not found'))
+  return meta
 }
+
+/** Moves the analyses that `match` to a location; it is no change to them (updatedAt stays). */
+async function moveTo(locationId: string, match: (m: AnalysisMeta) => boolean): Promise<void> {
+  const moved = (await listAnalyses()).filter((m) => match(m) && m.locationId !== locationId)
+  for (const m of moved) {
+    m.locationId = locationId
+    await writeJson(metaFile(m.id), m)
+  }
+  if (moved.length) broadcast('analyses:changed')
+}
+
+/** A dump was moved to another location: its analyses go along. */
+export const updateDumpLocation = (dumpId: string, locationId: string): Promise<void> =>
+  moveTo(locationId, (m) => m.dumpId === dumpId)
+
+/** A location was deleted: its analyses go to another one. */
+export const reassignLocation = (fromId: string, toId: string): Promise<void> =>
+  moveTo(toId, (m) => m.locationId === fromId)
 
 export async function getAnalysis(
   id: string
 ): Promise<{ meta: AnalysisMeta; events: AnalysisEvent[] } | null> {
-  await loadAll()
-  const meta = metas.get(id)
+  const meta = await getMeta(id)
   if (!meta) return null
   let events: AnalysisEvent[] = []
   try {
@@ -244,8 +248,7 @@ export async function getAnalysis(
 
 /** Adds a dump to those the analysis' agent read besides its own. */
 export async function addExtraDump(id: string, dump: Dump, fetched = false): Promise<void> {
-  await loadAll()
-  const m = metas.get(id)
+  const m = await getMeta(id)
   if (!m || m.dumpId === dump.id) return
   const known = m.extraDumps?.find((d) => d.dumpId === dump.id)
   if (known && (known.fetched || !fetched)) return
@@ -565,11 +568,9 @@ async function writeRules(
 
 // ---------------------------------------------------------------- lifecycle
 
-function newAnalysisId(): string {
-  const d = new Date()
-  const pad = (n: number): string => String(n).padStart(2, '0')
-  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}-${shortId()}`
-}
+/** "20261209-141203-a1b2c3": when it was started, then a random part. */
+const newAnalysisId = (): string =>
+  `${wallHere(Date.now()).replace(/[-:]/g, '').replace(' ', '-')}-${shortId()}`
 
 export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisMeta> {
   await loadAll()
@@ -583,7 +584,7 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
   const id = newAnalysisId()
   const kind = agentKindOf(input.agent)
   const reportLanguage = normalizeReportLanguage(input.reportLanguage ?? settings.reportLanguage)
-  const workspace = join(dirOf(id), 'workspace')
+  const workspace = join(analysisDir(id), 'workspace')
   await fsp.mkdir(workspace, { recursive: true })
   const skillVersion = await installSkillInto(skillsDirFor(workspace, kind))
   const systemPrompt = await buildSystemPrompt(
@@ -627,9 +628,7 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
 }
 
 export async function sendFollowUp(id: string, text: string): Promise<void> {
-  await loadAll()
-  const meta = metas.get(id)
-  if (!meta) throw new Error(t('Analysis not found'))
+  const meta = await metaOf(id)
   if (running.has(id)) throw new Error(t('The agent is still working on the previous message'))
   await runTurn(meta, text)
 }
@@ -647,9 +646,7 @@ export async function continueAnalysis(
   id: string,
   opts: { gemini?: boolean; with?: ContinueChoice } = {}
 ): Promise<void> {
-  await loadAll()
-  const meta = metas.get(id)
-  if (!meta) throw new Error(t('Analysis not found'))
+  const meta = await metaOf(id)
   if (running.has(id) || meta.status === 'running')
     throw new Error(t('The agent is still working on the previous message'))
   if (meta.status !== 'stopped' && meta.status !== 'error')
@@ -697,8 +694,7 @@ function runsOn(meta: AnalysisMeta, settings: Settings): string {
   const effort = meta.effort || saved.effort
   let what: string
   if (kind === 'agy' && (!model || isAgyOrchestrator(model))) {
-    const planner = meta.agyPlanner || settings.agyPlanner
-    const executor = meta.agyExecutor || settings.agyExecutor
+    const { planner, executor } = agyRoles(meta, settings)
     what =
       planner || executor
         ? `Orchestrator (planner ${planner || "agy's choice"}, executor ${executor || "agy's choice"})`
@@ -723,7 +719,7 @@ async function applyChoice(
 ): Promise<string | null> {
   const from = agentOf(meta)
   const to = agentKindOf(choice.agent)
-  if (to !== from && !(await agents()).locate(to)) throw new Error(NOT_INSTALLED[to])
+  if (to !== from) await executableOf(to)
   // first, so that an analysis it fails for stays as it was
   const prompt = to === from ? null : await handOver(meta, from, to, events, before)
   meta.model = choice.model.trim()
@@ -749,11 +745,7 @@ async function handOver(
   const dump = await getDump(meta.dumpId)
   if (!dump) throw new Error(t('Log dump not found - rescan the library'))
   const fromSkills = skillsDirFor(meta.workspace, from)
-  const skillId = (await exists(join(fromSkills, SKILL_ID, 'SKILL.md')))
-    ? SKILL_ID
-    : (await exists(join(fromSkills, LEGACY_SKILL_ID, 'SKILL.md')))
-      ? LEGACY_SKILL_ID
-      : null
+  const [skillId] = await installedSkills(meta.workspace, from)
   let skill: SkillVersion | null = null
   if (skillId) {
     const target = join(skillsDirFor(meta.workspace, to), skillId)
@@ -790,11 +782,7 @@ async function moveToGemini(meta: AnalysisMeta): Promise<void> {
   if (agentOf(meta) !== 'agy') throw new Error(t('Only an agy analysis runs on Gemini models'))
   const settings = await getSettings()
   const models = await (await agents()).models('agy').catch((e: unknown) => {
-    throw new Error(
-      t('agy did not list its models: {error}', {
-        error: e instanceof Error ? e.message : String(e)
-      })
-    )
+    throw new Error(t('agy did not list its models: {error}', { error: errMsg(e) }))
   })
   const first = models.find((m) => isGeminiModel(m.id))
   const { model } = resolveAgyChoice(
@@ -809,8 +797,7 @@ async function moveToGemini(meta: AnalysisMeta): Promise<void> {
     meta.effort = first.efforts.includes('high') ? 'high' : ''
   } else {
     // the Orchestrator, or agy's own choice of model, which can be one: its roles are what changes
-    const planner = meta.agyPlanner || settings.agyPlanner
-    const executor = meta.agyExecutor || settings.agyExecutor
+    const { planner, executor } = agyRoles(meta, settings)
     const gemini = [executor, planner].find(isGeminiRole) ?? agyRoleName(models, first?.id ?? '')
     if (!gemini) throw new Error(t('agy lists no Gemini model to continue on'))
     if (!isGeminiRole(planner)) meta.agyPlanner = gemini
@@ -844,8 +831,7 @@ function claudeEvents(line: string): AnalysisEvent[] {
 }
 
 async function claudeLaunch(meta: AnalysisMeta, text: string, settings: Settings): Promise<Launch> {
-  const exe = (await agents()).locate('claude')
-  if (!exe) throw new Error(CLAUDE_NOT_INSTALLED)
+  const exe = await executableOf('claude')
   const mcp = await openMcpRun(meta.id)
   try {
     // rewritten every turn: the URL is this run's own
@@ -889,31 +875,26 @@ async function claudeLaunch(meta: AnalysisMeta, text: string, settings: Settings
 }
 
 async function agyLaunch(meta: AnalysisMeta, text: string, settings: Settings): Promise<Launch> {
-  const harness = await agents()
-  const exe = harness.locate('agy')
-  if (!exe) throw new Error(AGY_NOT_INSTALLED)
+  const exe = await executableOf('agy')
   const mcp = await openMcpRun(meta.id)
   try {
     // rewritten every turn so changed permission rules apply to follow-ups too, and the plugin
     // that hands agy the app's MCP server carries this run's own URL
     await writeJson(
       agySettingsFile(meta.id),
-      agySessionSettings(await dumpFolders(meta, settings), settings.agyAllow, settings.agyDeny, {
-        planner: meta.agyPlanner || settings.agyPlanner,
-        executor: meta.agyExecutor || settings.agyExecutor
-      })
+      agySessionSettings(
+        await dumpFolders(meta, settings),
+        settings.agyAllow,
+        settings.agyDeny,
+        agyRoles(meta, settings)
+      )
     )
     await writeAgyPlugin(meta.workspace, mcp.url)
   } catch (e) {
     mcp.close()
     throw e
   }
-  const rawModel = meta.model || settings.agyModel
-  const rawEffort = meta.effort || settings.agyEffort
-  // agy lists which levels each model takes (cached): a level it does not take is dropped, and a
-  // model that must be run at one gets its default rather than being refused
-  const models = rawModel || rawEffort ? await harness.models('agy').catch(() => []) : []
-  const { model, effort } = resolveAgyChoice(rawModel, rawEffort, models)
+  const { model, effort } = await agyChoice(meta, settings)
   const hint = [model, effort && `(${effort})`].filter(Boolean).join(' ')
   const converter = agyConverter(hint, await installedSkills(meta.workspace, 'agy'))
   return {
@@ -932,8 +913,7 @@ async function agyLaunch(meta: AnalysisMeta, text: string, settings: Settings): 
 }
 
 async function codexLaunch(meta: AnalysisMeta, text: string, settings: Settings): Promise<Launch> {
-  const exe = (await agents()).locate('codex')
-  if (!exe) throw new Error(CODEX_NOT_INSTALLED)
+  const exe = await executableOf('codex')
   // the app's MCP server is given on the command line, at this run's URL
   const mcp = await openMcpRun(meta.id)
   const model = meta.model || settings.codexModel
@@ -1008,10 +988,7 @@ async function runTurn(meta: AnalysisMeta, text: string, continued?: ContinuedMa
   try {
     launch = await LAUNCH[kind](meta, text, settings)
   } catch (e) {
-    await failTurn(
-      meta,
-      `Could not prepare the ${label} run: ${e instanceof Error ? e.message : e}`
-    )
+    await failTurn(meta, `Could not prepare the ${label} run: ${errMsg(e)}`)
     return
   }
   const { exe, args } = launch
@@ -1023,7 +1000,7 @@ async function runTurn(meta: AnalysisMeta, text: string, continued?: ContinuedMa
     proc = spawnAgent(exe, args, { cwd: meta.workspace })
   } catch (e) {
     launch.close()
-    await failTurn(meta, `Could not start ${label} (${exe}): ${e instanceof Error ? e.message : e}`)
+    await failTurn(meta, `Could not start ${label} (${exe}): ${errMsg(e)}`)
     return
   }
   const entry = { proc, stopped: false }
@@ -1037,21 +1014,12 @@ async function runTurn(meta: AnalysisMeta, text: string, continued?: ContinuedMa
     )
   })
 
-  let buf = ''
   let stderr = ''
   let sawResult = false
-  proc.stdout.setEncoding('utf8')
-  proc.stdout.on('data', (chunk: string) => {
-    buf += chunk
-    let nl: number
-    while ((nl = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, nl).trim()
-      buf = buf.slice(nl + 1)
-      if (!line) continue
-      for (const evt of launch.convert(line)) {
-        if (evt.type === 'result') sawResult = true
-        void handleEvent(meta, evt)
-      }
+  readLines(proc.stdout, (line) => {
+    for (const evt of launch.convert(line)) {
+      if (evt.type === 'result') sawResult = true
+      void handleEvent(meta, evt)
     }
   })
   proc.stderr.setEncoding('utf8')
@@ -1162,12 +1130,12 @@ export async function stopAnalysis(id: string): Promise<void> {
 export async function deleteAnalysis(id: string): Promise<void> {
   await stopAnalysis(id)
   metas.delete(id)
-  await fsp.rm(dirOf(id), { recursive: true, force: true })
+  await fsp.rm(analysisDir(id), { recursive: true, force: true })
   broadcast('analyses:changed')
 }
 
 export async function renameAnalysis(id: string, title: string): Promise<void> {
-  const m = metas.get(id)
+  const m = await getMeta(id)
   if (!m || !title.trim()) return
   m.title = title.trim()
   // the user's own title: the report heading no longer replaces it
@@ -1176,23 +1144,13 @@ export async function renameAnalysis(id: string, title: string): Promise<void> {
 }
 
 export async function readReport(id: string): Promise<string | null> {
-  const m = metas.get(id)
-  if (!m) return null
-  try {
-    return await fsp.readFile(join(m.workspace, 'report.md'), 'utf8')
-  } catch {
-    return null
-  }
-}
-
-export function getMeta(id: string): AnalysisMeta | undefined {
-  return metas.get(id)
+  const m = await getMeta(id)
+  return m ? reportOf(m) : null
 }
 
 /** The agent's conclusion in fields (the record_findings tool); replaces the last one. */
 export async function setFindings(id: string, findings: AnalysisFindings): Promise<void> {
-  await loadAll()
-  const m = metas.get(id)
+  const m = await getMeta(id)
   if (!m) throw new Error('Analysis not found')
   m.findings = findings
   await saveMeta(m)
@@ -1200,7 +1158,7 @@ export async function setFindings(id: string, findings: AnalysisFindings): Promi
 
 /** The tickets submitted from an analysis (tickets.ts); replaces the list. */
 export async function setTickets(id: string, tickets: AnalysisTicket[]): Promise<void> {
-  const m = metas.get(id)
+  const m = await getMeta(id)
   if (!m) return
   m.tickets = tickets
   await saveMeta(m)

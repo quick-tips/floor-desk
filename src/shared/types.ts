@@ -406,6 +406,12 @@ export interface AutoAnalysis {
 /** What happens after the bytes arrive, for a download with `analyze`. */
 export type RobotLogStage = 'extracting' | 'analyzing'
 
+/** Shown with t() while it lasts. */
+export const ROBOT_LOG_STAGES: Record<RobotLogStage, string> = {
+  extracting: tl('Extracting into the log library…'),
+  analyzing: tl('Starting the analysis…')
+}
+
 export interface VosRobotLogResult extends VosDownload {
   /** The analysis started (with `analyze`). */
   analysisId?: string

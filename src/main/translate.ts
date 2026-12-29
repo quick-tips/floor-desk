@@ -7,13 +7,12 @@ import { promises as fsp } from 'fs'
 import { join } from 'path'
 import {
   agentKindOf,
-  type AnalysisMeta,
   type ReportLanguage,
   type ReportTranslation,
   type ReportTranslations,
   type TranslationEvent
 } from '../shared/types'
-import { analysisDir, getMeta, listAnalyses, readReport } from './agent'
+import { analysisDir, metaOf, readReport } from './agent'
 import { runOneShot } from './oneShot'
 import { broadcast, errMsg, nowIso, readJson, writeJson } from './util'
 import { t } from '../shared/i18n'
@@ -51,13 +50,6 @@ const hash = (s: string): string => createHash('sha256').update(s, 'utf8').diges
 
 function emit(id: string, evt: TranslationEvent): void {
   broadcast('analysis:translation', id, evt)
-}
-
-async function metaOf(id: string): Promise<AnalysisMeta> {
-  await listAnalyses() // loads the analyses on first use
-  const meta = getMeta(id)
-  if (!meta) throw new Error('Analysis not found')
-  return meta
 }
 
 export async function listTranslations(id: string): Promise<ReportTranslations> {

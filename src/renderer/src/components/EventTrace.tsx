@@ -8,14 +8,13 @@ import {
   Info,
   Loader2,
   MapPin,
-  Search,
   UserRound
 } from 'lucide-react'
 import type { VosDownload, VosEvent, VosEventKind, VosEventPage } from '../../../shared/types'
-import { eventTraceMissingText, msToWall, wallMsOf } from '../../../shared/vos'
-import { Button } from './ui'
+import { eventTraceMissingText, wallHere } from '../../../shared/vos'
+import { Button, ErrorNote, SearchBox } from './ui'
 import RobotLogsDialog from './RobotLogsDialog'
-import { cx, inputBase, searchInputCls, tagStyle } from '../lib/cls'
+import { cx, inputBase, tagStyle } from '../lib/cls'
 import { api } from '../lib/hooks'
 import { formatBytes, ipcError } from '../lib/format'
 import { t, tl, tp } from '../lib/i18n'
@@ -61,9 +60,9 @@ const SOURCES: [Source, string, string][] = [
   ['HARDWARE', tl('Hardware events'), tl('Hardware action')]
 ]
 
-const pad = (n: number, w = 2): string => String(n).padStart(w, '0')
-/** Epoch ms -> this machine's local "YYYY-MM-DD HH:mm:ss". */
-const localWall = (t: number): string => msToWall(wallMsOf(new Date(t)))
+/** The milliseconds of an instant, as they follow its time: ".042". */
+const msOf = (epoch: number): string =>
+  `.${String(new Date(epoch).getMilliseconds()).padStart(3, '0')}`
 
 /** Repeats of the same VOS operation on one robot, back to back, become one node (as VOS does). */
 function merge(events: VosEvent[]): VosEvent[] {
@@ -267,7 +266,7 @@ export default function EventTrace({
     for (const p of pages ?? []) for (const e of p.events) byId.set(e.id, e)
     // merged in time order (as VOS does), then shown newest first
     const list = merge([...byId.values()].sort((a, b) => a.time - b.time)).reverse()
-    const walls = list.map((ev) => (ev.time ? localWall(ev.time) : ''))
+    const walls = list.map((ev) => (ev.time ? wallHere(ev.time) : ''))
     return list.map((ev, i) => {
       const day = walls[i].slice(0, 10)
       return { ev, wall: walls[i], day, newDay: !!day && day !== walls[i - 1]?.slice(0, 10) }
@@ -320,15 +319,14 @@ export default function EventTrace({
           ))}
         </select>
         <form
-          className="relative w-56"
+          className="w-56"
           onSubmit={(e) => {
             e.preventDefault()
             setBehavior(text.trim())
           }}
         >
-          <Search size={13} className="pointer-events-none absolute left-2.5 top-2 text-gray-400" />
-          <input
-            className={cx(searchInputCls, 'h-7 py-0.5 text-[12px]')}
+          <SearchBox
+            size="sm"
             placeholder={t('{what} (Enter)', { what: placeholder && t(placeholder) })}
             value={text}
             onChange={(e) => {
@@ -397,12 +395,7 @@ export default function EventTrace({
         {ips === null && (
           <p className="py-4 text-[13px] text-gray-500">{t('No robot matches these filters.')}</p>
         )}
-        {res?.error && (
-          <div className="selectable mt-3 flex gap-1.5 rounded-[9px] border border-red-500/20 bg-red-500/[0.06] p-2.5 text-[12px] text-red-700">
-            <AlertTriangle size={13} className="mt-0.5 shrink-0" />
-            {res.error}
-          </div>
-        )}
+        {res?.error && <ErrorNote className="mt-3 rounded-[9px]">{res.error}</ErrorNote>}
         {!res && loading && (
           <p className="flex items-center gap-1.5 py-4 text-[12px] text-gray-500">
             <Loader2 size={12} className="animate-spin text-brand-500" />{' '}
@@ -458,9 +451,7 @@ export default function EventTrace({
                         <span className="rounded-full border border-black/[0.08] bg-white px-2.5 py-0.5 text-center shadow-2xs tabular-nums">
                           <span className="block font-mono text-[11.5px] font-semibold text-gray-800">
                             {wall.slice(11, 19)}
-                            <span className="font-normal text-gray-400">
-                              .{pad(new Date(ev.time).getMilliseconds(), 3)}
-                            </span>
+                            <span className="font-normal text-gray-400">{msOf(ev.time)}</span>
                           </span>
                         </span>
                       </div>
@@ -600,7 +591,7 @@ function EventCard({
         <RobotLogsDialog
           robot={{ ip: ev.robotIp, label: ev.robotCode || ev.robotIp }}
           locationId={locationId}
-          at={localWall(ev.time)}
+          at={wallHere(ev.time)}
           faultCodes={ev.kind === 'fault' || ev.kind === 'faultEnd' ? ev.behavior : ''}
           event={describe(ev, tag, json === undefined ? content : '')}
           onClose={() => setLogsOpen(false)}
@@ -621,7 +612,7 @@ function describe(ev: VosEvent, tag: string, text: string): string {
     detail && `(${detail.length > 200 ? `${detail.slice(0, 200)}…` : detail})`,
     ev.kind === 'operation' && ev.operator && `by ${ev.operator}`,
     `on ${ev.robotCode || ev.robotIp}`,
-    `at ${localWall(ev.time)}.${pad(new Date(ev.time).getMilliseconds(), 3)}`,
+    `at ${wallHere(ev.time)}${msOf(ev.time)}`,
     ev.duration && `lasting ${ev.duration}`,
     ev.x && ev.y && `at position ${ev.x}, ${ev.y} mm`
   ]

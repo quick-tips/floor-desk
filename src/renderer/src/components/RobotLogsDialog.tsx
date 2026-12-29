@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   AlertTriangle,
@@ -8,29 +8,32 @@ import {
   Image,
   Loader2,
   Play,
-  ScrollText,
-  Search
+  ScrollText
 } from 'lucide-react'
+import { robotLogsAnalysis, type TemplateId, TEMPLATES } from '../../../shared/templates'
 import {
+  AGENT_KINDS,
   AGENT_LABELS,
   type AgentKind,
   normalizeReportLanguage,
+  ROBOT_LOG_STAGES,
   type RobotLogStage,
   type VosLogModules,
   type VosRobot,
   type VosRobotLogRequest,
   type VosRobotLogResult
 } from '../../../shared/types'
-import { msToWall, wallMsOf, wallToMs } from '../../../shared/vos'
+import { msToWall, wallHere, wallToMs } from '../../../shared/vos'
 import { ReportLanguageSelect } from './ReportLanguageSelect'
-import { Button, Field, Modal } from './ui'
-import { cx, inputBase, inputCls, searchInputCls } from '../lib/cls'
+import { TemplatePicker } from './TemplatePicker'
+import { Button, Field, Modal, SearchBox } from './ui'
+import { cx, inputBase, inputCls } from '../lib/cls'
 import { api, locationById, useSettings } from '../lib/hooks'
-import { formatBytes, ipcError } from '../lib/format'
+import { formatBytes, ipcError, wallOfInput } from '../lib/format'
 import { useNav } from '../lib/nav'
-import { type LogsRobot, logsRobotOf } from '../lib/robot'
-import { robotLogsAnalysis, type TemplateId, TEMPLATES } from '../lib/templates'
-import { t, tl } from '../lib/i18n'
+import { type LogsRobot, logsRobotOf, ROBOT_STATUS } from '../lib/robot'
+import { storeOf, useStored } from '../lib/store'
+import { t } from '../lib/i18n'
 
 // Runs are kept at module level, so a download (and the analysis after it) goes on, and shows its
 // state again, after the dialog is closed and reopened for the same robot and time.
@@ -40,44 +43,32 @@ type Run =
   | { state: 'done'; result: VosRobotLogResult }
   | { state: 'error'; error: string }
 
-const runs = new Map<string, Run>()
-const listeners = new Set<() => void>()
-
-function setRun(key: string, r: Run): void {
-  runs.set(key, r)
-  listeners.forEach((l) => l())
-}
-
-function subscribe(l: () => void): () => void {
-  listeners.add(l)
-  return () => listeners.delete(l)
-}
+const runs = storeOf<Run | undefined>(undefined)
 
 api.on('vos:download', (key, got, total) => {
   const r = runs.get(key as string)
   if (r?.state === 'busy')
-    setRun(key as string, { ...r, got: got as number, total: total as number })
+    runs.set(key as string, { ...r, got: got as number, total: total as number })
 })
 
 api.on('vos:robotLogs', (key, stage) => {
   const r = runs.get(key as string)
-  if (r?.state === 'busy') setRun(key as string, { ...r, stage: stage as RobotLogStage })
+  if (r?.state === 'busy') runs.set(key as string, { ...r, stage: stage as RobotLogStage })
 })
 
 async function startRun(req: VosRobotLogRequest): Promise<VosRobotLogResult | null> {
   if (runs.get(req.key)?.state === 'busy') return null
-  setRun(req.key, { state: 'busy', got: 0, total: 0, analyze: !!req.analyze })
+  runs.set(req.key, { state: 'busy', got: 0, total: 0, analyze: !!req.analyze })
   try {
     const result = await api.vosDownloadRobotLogs(req)
-    setRun(req.key, { state: 'done', result })
+    runs.set(req.key, { state: 'done', result })
     return result
   } catch (e) {
-    setRun(req.key, { state: 'error', error: ipcError(e) })
+    runs.set(req.key, { state: 'error', error: ipcError(e) })
     return null
   }
 }
 
-const nowWall = (): string => msToWall(wallMsOf(new Date()))
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 /**
@@ -109,7 +100,7 @@ export default function RobotLogsDialog({
   const loc = locationById(settings, locationId)
   const { go } = useNav()
   const [robot, setRobot] = useState<LogsRobot | null>(fixed ?? null)
-  const [time, setTime] = useState(() => (at ?? nowWall()).slice(0, 19))
+  const [time, setTime] = useState(() => (at ?? wallHere(Date.now())).slice(0, 19))
   const [minutes, setMinutes] = useState(15)
   // the modules answer remembers which robot it is for, so a changed robot never shows stale ones
   const [loaded, setLoaded] = useState<{
@@ -134,7 +125,7 @@ export default function RobotLogsDialog({
   const key = robot
     ? `logs|${locationId ?? ''}|${robot.ip || robot.no || robot.label}|${time}|${minutes}`
     : ''
-  const run = useSyncExternalStore(subscribe, () => (key ? runs.get(key) : undefined))
+  const run = useStored(runs, key)
   const busy = run?.state === 'busy'
 
   // a finished Download & analyze opens its analysis, unless the dialog was closed meanwhile
@@ -290,8 +281,8 @@ export default function RobotLogsDialog({
                 className={cx(inputBase, 'w-60 tabular-nums')}
                 value={time.replace(' ', 'T')}
                 onChange={(e) => {
-                  const v = e.target.value.replace('T', ' ')
-                  if (v) setTime(v.length === 16 ? `${v}:00` : v.slice(0, 19))
+                  const v = wallOfInput(e.target.value)
+                  if (v) setTime(v)
                 }}
               />
               <Button
@@ -299,7 +290,7 @@ export default function RobotLogsDialog({
                 variant="secondary"
                 disabled={locked}
                 title={t("This computer's time now")}
-                onClick={() => setTime(nowWall())}
+                onClick={() => setTime(wallHere(Date.now()))}
               >
                 {t('Now')}
               </Button>
@@ -418,27 +409,14 @@ export default function RobotLogsDialog({
               {event}
             </p>
           )}
-          <div className="inline-flex flex-wrap items-center gap-0.5 rounded-[8px] bg-black/[0.06] p-[2px]">
-            {TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.id}
-                type="button"
-                disabled={locked}
-                onClick={() => {
-                  setTemplate(tpl.id)
-                  if (tpl.id !== 'custom') setQuestion(tpl.text)
-                }}
-                className={cx(
-                  'rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-[background-color,color,box-shadow]',
-                  template === tpl.id
-                    ? 'bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
-                    : 'text-gray-600 hover:text-gray-900'
-                )}
-              >
-                {t(tpl.label)}
-              </button>
-            ))}
-          </div>
+          <TemplatePicker
+            picked={template}
+            disabled={locked}
+            onPick={(id, text) => {
+              setTemplate(id)
+              if (text !== undefined) setQuestion(text)
+            }}
+          />
           <textarea
             className={cx(inputCls, 'h-20 resize-y')}
             aria-label={t('What should the agent investigate?')}
@@ -466,7 +444,7 @@ export default function RobotLogsDialog({
                 value={agent}
                 onChange={(e) => setAgentChoice(e.target.value as AgentKind)}
               >
-                {(Object.keys(AGENT_LABELS) as AgentKind[]).map((k) => (
+                {AGENT_KINDS.map((k) => (
                   <option key={k} value={k}>
                     {AGENT_LABELS[k]}
                   </option>
@@ -488,17 +466,6 @@ export default function RobotLogsDialog({
   )
 }
 
-const STATUS: Record<number, [string, string]> = {
-  0: [tl('offline'), 'bg-gray-300'],
-  1: [tl('online'), 'bg-emerald-500'],
-  2: [tl('under repair'), 'bg-amber-500']
-}
-
-const STAGE_TEXT: Record<RobotLogStage, string> = {
-  extracting: tl('Extracting into the log library…'),
-  analyzing: tl('Starting the analysis…')
-}
-
 function Status({
   run,
   locationId
@@ -510,7 +477,7 @@ function Status({
   if (!run) return null
   if (run.state === 'busy') {
     const text = run.stage
-      ? t(STAGE_TEXT[run.stage])
+      ? t(ROBOT_LOG_STAGES[run.stage])
       : run.got
         ? run.total
           ? t('{got} of {total}', { got: formatBytes(run.got), total: formatBytes(run.total) })
@@ -659,16 +626,12 @@ function RobotSearch({
 
   return (
     <Field label={t('Robot')} group>
-      <div className="relative">
-        <Search size={13} className="pointer-events-none absolute left-2.5 top-2.5 text-gray-400" />
-        <input
-          autoFocus
-          className={cx(searchInputCls, 'h-8 py-1')}
-          placeholder={t('IP, robot code or VIN')}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-      </div>
+      <SearchBox
+        autoFocus
+        placeholder={t('IP, robot code or VIN')}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
       <div className="max-h-44 overflow-y-auto rounded-[9px] border border-black/[0.08] bg-white">
         {error && <p className="selectable p-2.5 text-[12px] text-red-600">{error}</p>}
         {!robots && loading && (
@@ -690,8 +653,8 @@ function RobotSearch({
           >
             {r.status !== undefined && (
               <span
-                className={cx('h-2 w-2 shrink-0 rounded-full', STATUS[r.status]?.[1])}
-                title={STATUS[r.status] ? t(STATUS[r.status][0]) : undefined}
+                className={cx('h-2 w-2 shrink-0 rounded-full', ROBOT_STATUS[r.status]?.[1])}
+                title={ROBOT_STATUS[r.status] ? t(ROBOT_STATUS[r.status][0]) : undefined}
               />
             )}
             <span className="font-mono font-medium text-gray-900">{r.code || r.vin}</span>

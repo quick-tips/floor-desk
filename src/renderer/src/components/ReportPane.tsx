@@ -21,8 +21,8 @@ import {
   type TranslationEvent
 } from '../../../shared/types'
 import { Markdown } from './Markdown'
-import { Button, Empty } from './ui'
-import { cx, inputBase } from '../lib/cls'
+import { Button, Empty, ErrorNote } from './ui'
+import { cx, inputBase, segmentCls, segmentsCls } from '../lib/cls'
 import { api } from '../lib/hooks'
 import { usePrompt } from '../lib/prompt'
 import { ipcError, timeAgo } from '../lib/format'
@@ -31,6 +31,10 @@ import { t, tj } from '../lib/i18n'
 /** The language last picked for reading reports; opened first when an analysis has it. */
 const PREF_KEY = 'rla.reportLanguage'
 const OTHER = '__other'
+
+/** Whether there is a translation to show for a language, finished or on its way. */
+const isThere = (s: ReportTranslations, code: string): boolean =>
+  s.items.some((tr) => tr.code === code) || s.running?.code === code
 
 export function ReportPane({
   meta,
@@ -55,7 +59,7 @@ export function ReportPane({
     setState(s)
     if (s.running) setLive(s.running.text)
     // a translation that failed or was deleted is no longer there to show
-    setView((v) => (v && !s.items.some((t) => t.code === v) && s.running?.code !== v ? '' : v))
+    setView((v) => (isThere(s, v) ? v : ''))
   }, [meta.id])
 
   // Load saved translations on open (selecting the preferred language once) and when report.md changes.
@@ -68,16 +72,12 @@ export function ReportPane({
       if (prefAppliedFor.current !== meta.id) {
         prefAppliedFor.current = meta.id
         const pref = localStorage.getItem(PREF_KEY)
-        if (
-          pref &&
-          pref !== origCode &&
-          (s.items.some((t) => t.code === pref) || s.running?.code === pref)
-        ) {
+        if (pref && pref !== origCode && isThere(s, pref)) {
           setView(pref)
           return
         }
       }
-      setView((v) => (v && !s.items.some((t) => t.code === v) && s.running?.code !== v ? '' : v))
+      setView((v) => (isThere(s, v) ? v : ''))
     })
     return () => {
       alive = false
@@ -134,33 +134,19 @@ export function ReportPane({
   }
 
   const pickTarget = async (value: string): Promise<void> => {
-    if (!value) return
+    let lang = REPORT_LANGUAGES.find((l) => l.code === value) ?? null
     if (value === OTHER) {
-      const name = (
-        await prompt(t('Translate report'), {
-          label: t('Language (in English, e.g. Polish)'),
-          okLabel: t('Translate')
-        })
-      )?.trim()
-      const lang = resolveReportLanguage(name)
-      if (!lang) return
-      if (lang.code === origCode) {
-        choose('')
-        return
-      }
-      const have = state.items.find((t) => t.code === lang.code)
-      if (have && !have.stale) choose(lang.code)
-      else await start(lang)
-      return
+      const name = await prompt(t('Translate report'), {
+        label: t('Language (in English, e.g. Polish)'),
+        okLabel: t('Translate')
+      })
+      lang = resolveReportLanguage(name?.trim())
     }
-    if (value === origCode) {
-      choose('')
-      return
-    }
-    const lang = REPORT_LANGUAGES.find((l) => l.code === value)
     if (!lang) return
-    const have = state.items.find((t) => t.code === value)
-    if (have && !have.stale) choose(value)
+    const { code } = lang
+    const have = state.items.find((tr) => tr.code === code)
+    if (code === origCode) choose('')
+    else if (have && !have.stale) choose(code)
     else await start(lang)
   }
 
@@ -189,7 +175,7 @@ export function ReportPane({
     <div className="space-y-3.5">
       <div className="flex flex-wrap items-center gap-1.5">
         {hasTabs ? (
-          <div className="inline-flex flex-wrap items-center rounded-[8px] bg-black/[0.06] p-[2px]">
+          <div className={cx(segmentsCls, 'flex-wrap')}>
             <LangPill
               active={!view}
               onClick={() => choose('')}
@@ -320,10 +306,9 @@ export function ReportPane({
       </div>
 
       {error && (
-        <div className="selectable flex gap-2 rounded-[10px] border border-red-500/20 bg-red-500/[0.06] px-3.5 py-2.5 text-[13px] text-red-700">
-          <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+        <ErrorNote large className="rounded-[10px]">
           <span>{error}</span>
-        </div>
+        </ErrorNote>
       )}
 
       {runningHere && (
@@ -398,12 +383,7 @@ function LangPill({
       type="button"
       onClick={onClick}
       title={title}
-      className={cx(
-        'inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-[background-color,color,box-shadow]',
-        active
-          ? 'bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)]'
-          : 'text-gray-600 hover:text-gray-900'
-      )}
+      className={cx('inline-flex items-center gap-1.5', segmentCls(active))}
     >
       {children}
     </button>
