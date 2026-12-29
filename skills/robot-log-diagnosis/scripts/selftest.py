@@ -5,8 +5,8 @@
 
 Runs the scripts on the dumps of those incidents (named in DUMPS below) and checks that each
 output contains the expected facts (regexes), that the script exits 0 and prints no traceback.
-The dumps are looked up by folder name in --library (default: the FloorDesk library,
-%APPDATA%/robot-log-analyzer/library); missing dumps are skipped, not failed. Exit code 1 when a
+The dumps are looked up by the end of their folder name in --library (default: the FloorDesk
+library, %APPDATA%/robot-log-analyzer/library); missing dumps are skipped, not failed. Exit code 1 when a
 check fails. Run it after changing a script, and add a check for each new finding a script
 should keep producing. About 2 min.
 """
@@ -21,6 +21,7 @@ sys.path.insert(
 
 import argparse
 import concurrent.futures
+import glob
 import re
 import subprocess
 import tempfile
@@ -28,94 +29,93 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# case -> dump folder names (first one found in the library is used)
+# case -> dump folder names (first one found in the library is used). Only their end, the last number of
+# the robot's address and the time: this repository is public, so no robot addresses here.
 DUMPS = {
     "ref": [
-        "172.25.40.133_261122112400",
-        "172.25.40.133_261122112500",
+        "133_261122112400",
+        "133_261122112500",
     ],  # MOC002301 arc turn (M5)
-    "c56": ["172.25.40.165_261123132022"],  # QSH000007 bin take (C56)
-    "m5": ["172.25.40.149_261117064500"],  # MOC002102 CE loop + homing (M5)
+    "c56": ["165_261123132022"],  # QSH000007 bin take (C56)
+    "m5": ["149_261117064500"],  # MOC002102 CE loop + homing (M5)
     "m100_143": [
-        "10.0.2.143_261127114700"
+        "143_261127114700"
     ],  # silent stall: MoveL 5093-5096 never started (M100)
     "m100_131": [
-        "10.0.2.131_261128092933"
+        "131_261128092933"
     ],  # silent stall: stuck at 98.07% + no link drop (M100)
     "m100_154": [
-        "10.0.2.154_261128093620"
+        "154_261128093620"
     ],  # MOC002520 obstacle EMC dynamic side-entry (M100)
     "m100_111": [
-        "10.0.2.111_261130091920"
+        "111_261130091920"
     ],  # MOC002521 bumper edge stuck pressed, 4 power cycles (M100)
     "m100_119": [
-        "10.0.2.119_261128101833"
+        "119_261128101833"
     ],  # MOC002520 by the robot's own rack after a guardrail hit (M100)
     "m5f_vision": [
-        "10.158.72.105_261207175829"
+        "105_261207175829"
     ],  # NAV050067 + NAV030022 down-camera check before a rotation, MCU refused the fix (M5F)
     "m5f_estop": [
-        "10.158.72.114_261208190644"
+        "114_261208190644"
     ],  # 700 s warn-level NAV020003 standstill, then MOC002520 from the e-stop button (M5F)
     "m5f_contactor": [
-        "10.158.72.128_261208222504"
+        "128_261208222504"
     ],  # MOC002224 at the end while offline, power cut without shutdown (M5F)
     "m5f_snag": [
-        "10.158.72.114_261208235230"
+        "114_261208235230"
     ],  # NAV050067 after a slot snag; future-dated files from a clock jump; serial garbage in mcu_logger (M5F)
     "m5f_515": [
-        "10.158.72.114_261210182737"
+        "114_261210182737"
     ],  # MOC002515: pulled off its line by a rack snag after an empty pick (M5F)
     "m5f_plc": [
-        "10.158.72.101_261209115320"
+        "101_261209115320"
     ],  # NAV060097 remote e-stop from the site safety PLC, warn level (M5F)
     "m5f_stuck": [
-        "10.158.72.105_261211174022"
+        "105_261211174022"
     ],  # stuck after a remote e-stop: QSH000001 / QSH000005, MOC002520 filtered for hours (M5F)
     "c56v": [
-        "10.158.72.135_261209181656"
+        "135_261209181656"
     ],  # NAV070021 vacuum lost during the pull-back (C56 vacuum variant)
     "c56v_34": [
-        "10.158.72.134_261210192134"
+        "134_261210192134"
     ],  # NAV070021 again; robot unregistered itself after its registration check (C56 vacuum)
     "c56v_35": [
-        "10.158.72.135_261211105821"
+        "135_261211105821"
     ],  # NAV070107 seven times on one order, two slow arm homings (C56 vacuum)
     "c56v_102": [
-        "10.158.72.132_261228151051"
+        "132_261228151051"
     ],  # NAV070102: the slot was empty, the side camera shows it (C56 vacuum)
     "c56v_107": [
-        "10.158.72.133_261218102641"
+        "133_261218102641"
     ],  # NAV070107: load sensor lost the bin on the way; no filtered CAN changes in nav_qcan (C56 vacuum)
     "c56v_late": [
-        "10.158.72.135_261211053550"
+        "135_261211053550"
     ],  # downloaded days later: the logs asked for were gone, the firmware updated (C56 vacuum)
     "m5f_drag": [
-        "10.158.72.124_261216090511"
+        "124_261216090511"
     ],  # MOC002202: a wheel that drags; serial garbage in the MCU error lines (M5F)
     "m5f_hidden": [
-        "10.158.72.105_261218182422"
+        "105_261218182422"
     ],  # QSH000007 only: MOC002520 filtered by a stale remote-stop flag (M5F)
     "m5f_masked": [
-        "10.158.72.128_261218172154"
+        "128_261218172154"
     ],  # MOC002224: drives without power, MOC002102 masked since the boot (M5F)
-    "m5f_power": [
-        "10.158.72.123_261215191256"
-    ],  # power lost while driving, no code (M5F)
+    "m5f_power": ["123_261215191256"],  # power lost while driving, no code (M5F)
     "m5f_loop": [
-        "10.158.72.114_261228121500"
+        "114_261228121500"
     ],  # two robots evading each other for a quarter of an hour, no code (M5F)
     "m5f_charge": [
-        "10.158.72.106_261216224916"
+        "106_261216224916"
     ],  # NAV030041 + NAV030007: moved back 22 mm from one charger (M5F)
     "m5f_reset": [
-        "10.158.72.101_261216095036"
+        "101_261216095036"
     ],  # offline by itself: PLC RESET with no START after a remote stop (M5F)
     "m100_nan": [
-        "10.0.2.114_261201145300"
+        "114_261201145300"
     ],  # MOC002515: NaN in the planner until the restart (M100)
     "m100_shoved": [
-        "10.0.2.137_261201225700"
+        "137_261201225700"
     ],  # bumper pressed by something that pushed the standing robot; waits with a masked code (M100)
 }
 
@@ -882,17 +882,12 @@ def default_libraries():
 def find_dump(libraries, names):
     for lib in libraries:
         for n in names:
-            p = os.path.join(lib, n)
-            if os.path.isdir(p):
-                return p
             # also allow one level of site subfolders under an explicit --library
-            try:
-                for sub in sorted(os.listdir(lib)):
-                    sp = os.path.join(lib, sub, n)
-                    if os.path.isdir(sp):
-                        return sp
-            except OSError:
-                pass
+            for sub in ("", "*"):
+                hits = glob.glob(os.path.join(glob.escape(lib), sub, "*." + n))
+                for p in sorted(hits):
+                    if os.path.isdir(p):
+                        return p
     return None
 
 
@@ -943,7 +938,7 @@ def main():
     )
     ap.add_argument(
         "--library",
-        help="folder holding the dumps (by folder name; default: library + libraries/*)",
+        help="folder holding the dumps (default: library + libraries/*)",
     )
     ap.add_argument("--only", help="comma list of cases: " + ",".join(DUMPS))
     ap.add_argument(

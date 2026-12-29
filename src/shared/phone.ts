@@ -285,7 +285,7 @@ export interface PhonePathMap {
 /** A log dump in this computer's library, as FloorPilot lists it. */
 export interface PhoneDump {
   id: string
-  /** Folder name, e.g. 172.25.40.133_261122112400 */
+  /** Folder name, e.g. 10.0.0.15_261122112400 */
   name: string
   locationId: string
   ip?: string

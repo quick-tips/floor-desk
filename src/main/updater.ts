@@ -8,7 +8,7 @@ import { broadcast, nowIso } from "./util";
 import { t } from "../shared/i18n";
 
 /**
- * The installed app updates itself from this private repository's GitHub releases, which
+ * The installed app updates itself from this repository's GitHub releases, which
  * `npm run release` publishes (README → Updates), and with Settings → Updates → Nightly builds on,
  * from the nightlies `npm run nightly` publishes as prereleases too. It reads them with the
  * read-only token the build took from MAIN_VITE_UPDATE_TOKEN in .env.

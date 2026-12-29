@@ -29,7 +29,7 @@ const MODULE_DIRS = new Set([
   'qslam_m'
 ])
 const ARCHIVE_RE = /\.(tar\.gz|tgz|tar\.xz|tar\.bz2|tar|7z|zip)$/i
-/** A folder named by the robot's IP and collection time, e.g. 172.25.40.133_261122112500. */
+/** A folder named by the robot's IP and collection time, e.g. 10.0.0.15_261122112500. */
 export const DUMP_NAME_RE = /^(\d{1,3}(?:\.\d{1,3}){3})_(\d{12})$/
 const MAX_DEPTH = 6
 
@@ -396,7 +396,7 @@ async function routedIp(root: string): Promise<string | undefined> {
   const [routes, ifconfig] = await Promise.all(
     ['wifi.log', 'ifconfig.log'].map((f) => fsp.readFile(join(root, f), 'utf8').catch(() => ''))
   )
-  // Destination Gateway Genmask Flags Metric Ref Use Iface, e.g. "0.0.0.0 172.25.40.1 0.0.0.0 UG 0 0 0 ethUSB0"
+  // Destination Gateway Genmask Flags Metric Ref Use Iface, e.g. "0.0.0.0 10.0.0.1 0.0.0.0 UG 0 0 0 ethUSB0"
   const iface = routes
     .split(/\r?\n/)
     .map((line) => line.trim().split(/\s+/))

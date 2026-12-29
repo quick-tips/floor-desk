@@ -16,7 +16,8 @@ against the old version no longer fit (1.1.0 -> 2.0.0).
 - a new failure mode or root cause -> a playbook `playbook_<family>.md` (add it to the Playbooks
   table in `SKILL.md`), with a short entry under its *Seen in the fleet*: robot model, firmware,
   what happened and which script shows each fact. No IP addresses, site, map or robot names, VINs or
-  dump folder names there; the selftest keeps the dump names it needs;
+  dump folder names there, as the repository is public; the selftest names its dumps by the end of
+  their folder name only (`133_261122112400`);
 - a fault in an **unverified** playbook seen in a dump for the first time -> confirm or correct its
   steps and mapping, and mark what is now verified;
 - what is normal or different on one robot model -> `models.md`;

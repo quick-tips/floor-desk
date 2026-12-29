@@ -236,7 +236,7 @@ async function readBasicInfo(
   }
 }
 
-/** "10.0.2.131_261201102529" -> yy, mm, dd, hh, mm, ss */
+/** "10.0.0.15_261201102529" -> yy, mm, dd, hh, mm, ss */
 const FOLDER_TIME = /^\d{1,3}(?:\.\d{1,3}){3}_(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/
 
 /** The folder holding params-v9.json: the package root or a folder up to two levels down. */

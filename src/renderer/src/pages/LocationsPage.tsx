@@ -470,7 +470,7 @@ function LocationEditor({
                 </select>
                 <input
                   className={cx(inputCls, 'font-mono')}
-                  placeholder="192.168.54.162:11015"
+                  placeholder="192.168.1.10:11015"
                   value={loc.vosServer}
                   onChange={(e) => set('vosServer', e.target.value)}
                 />

@@ -40,7 +40,7 @@ export interface Location {
   name: string
   /** Folder that dumps added for this location are copied or extracted into. */
   libraryDir: string
-  /** VOS (Vehicle Operation Suit) server as host:port, e.g. 192.168.54.162:11015. Empty = not used. */
+  /** VOS (Vehicle Operation Suit) server as host:port, e.g. 192.168.1.10:11015. Empty = not used. */
   vosServer: string
   /**
    * The VOS server's project code (GET /project/info), unique to each VOS server: the location's
@@ -528,7 +528,7 @@ export type DumpIpSource = 'name' | 'logsFolder' | 'ifconfig' | 'pm2'
 
 export interface Dump {
   id: string
-  /** Folder name, e.g. 172.25.40.133_261122112400 */
+  /** Folder name, e.g. 10.0.0.15_261122112400 */
   name: string
   /** Dump root: the folder holding params-v9.json (or the module folders). */
   path: string

@@ -2,7 +2,7 @@
 name: robot-log-diagnosis
 description: Diagnose Quicktron AGV/AMR robot log dumps - folders named like <ip>_<yymmddhhmmss> that contain nav_client/, nav_process/, mcu_logger/, camera_server_ipu/, fusion_server/ and params-v9.json. Use whenever the user asks to investigate, triage or review robot logs, find the root cause of a robot stop or fault code (MOC/NAV/CAM/QSH/UWB/OBS), or write an incident report from such logs - lost localization (MOC002301, NAV060060), QR/barcode read problems, obstacle stops and lidar timeouts (NAV0200xx, MOC002520), bumper / safety edges (MOC002521, NAV060064), remote or safety-PLC stops and a robot stuck or offline after one (NAV060097, QSH000001, QSH000005), failed arm/lift/tray actions and C56 workbin sensor codes (QSH000007/8, NAV05xxxx, NAV07xxxx), camera and vision faults (NAV040001, NAV030004, NAV030022, CAM), motor driver, voltage or charging faults (MOC0021xx/0022xx, NAV030007), trajectory tracking errors (MOC0025xx), stops with no code (silent stalls, sudden power loss, robots circling), and manual recovery.
 metadata:
-  version: "1.4.1"
+  version: "1.4.2"
 ---
 
 # Quicktron AGV log diagnosis

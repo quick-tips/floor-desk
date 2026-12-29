@@ -114,7 +114,7 @@ function groupClocks(robots: { name: string; offsetMin?: number }[]): SiteClocks
   return { groups, total, majority }
 }
 
-/** IPs in numeric order (10.0.2.9 before 10.0.2.10), other names after them. */
+/** IPs in numeric order (10.0.0.9 before 10.0.0.10), other names after them. */
 function compareIp(a: string, b: string): number {
   const pa = a.split('.').map(Number)
   const pb = b.split('.').map(Number)

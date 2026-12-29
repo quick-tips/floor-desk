@@ -92,7 +92,7 @@ function severity({ r, check, settingOff }: Row): number {
 const gap = ({ check }: Row): number =>
   check.status === 'unknown' ? 0 : Math.abs(check.robotMin - check.siteMin)
 
-/** Robots by IP in numeric order (10.0.2.9 before 10.0.2.10), then robot code. */
+/** Robots by IP in numeric order (10.0.0.9 before 10.0.0.10), then robot code. */
 function compareRobots(a: RobotClockResult, b: RobotClockResult): number {
   const n = (ip?: string): number[] | null => {
     const p = ip?.split('.').map(Number)
