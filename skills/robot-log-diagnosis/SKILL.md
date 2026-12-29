@@ -2,7 +2,7 @@
 name: robot-log-diagnosis
 description: Diagnose Quicktron AGV/AMR robot log dumps - folders named like <ip>_<yymmddhhmmss> that contain nav_client/, nav_process/, mcu_logger/, camera_server_ipu/, fusion_server/ and params-v9.json. Use whenever the user asks to investigate, triage or review robot logs, find the root cause of a robot stop or fault code (MOC/NAV/CAM/QSH/UWB/OBS), or write an incident report from such logs - lost localization (MOC002301, NAV060060), QR/barcode read problems, obstacle stops and lidar timeouts (NAV0200xx, MOC002520), bumper / safety edges (MOC002521, NAV060064), remote or safety-PLC stops and a robot stuck or offline after one (NAV060097, QSH000001, QSH000005), failed arm/lift/tray actions and C56 workbin sensor codes (QSH000007/8, NAV05xxxx, NAV07xxxx), camera and vision faults (NAV040001, NAV030004, NAV030022, CAM), motor driver, voltage or charging faults (MOC0021xx/0022xx, NAV030007), trajectory tracking errors (MOC0025xx), stops with no code (silent stalls, sudden power loss, robots circling), and manual recovery.
 metadata:
-  version: "1.4.2"
+  version: "1.4.3"
 ---
 
 # Quicktron AGV log diagnosis
@@ -189,10 +189,12 @@ Read the playbook for the fault family before zooming in (they are in `reference
   nav_default does (`errors code changed new errors:[...]`). Power cycles are in nav_default
   (`roboot [Restart]`), not always in `last_reboot.log`; a start without one is a power cut or a crash.
 - VOS Error History records err-level codes only: a warn code (NAV060097 remote stop, a long
-  NAV020003) never shows there. VOS Event Trace operation times are on the server's clock, often a
-  minute off the robot's (report.py prints the difference). A VOS "fault recovered"
-  with no operation in the trace does not mean the robot was freed or resumed: do not use "no new
-  errors afterwards" to rule out a cause, as nothing is recorded while it stands offline.
+  NAV020003) never shows there. The robot system's own record of its robots has them, and their
+  pauses, for every robot (`robot_states` in the FloorDesk app, where the site has it). VOS Event
+  Trace operation times are on the server's clock, often a minute off the robot's (report.py prints
+  the difference). A VOS "fault recovered" with no operation in the trace does not mean the robot
+  was freed or resumed: do not use "no new errors afterwards" to rule out a cause, as nothing is
+  recorded while it stands offline.
 - The Lua scripts `params.py signal` / `script` show may not be what runs: some firmware handles
   the CE buttons and remote e-stop in built-in code (nav_default `nav_script.cc`). Trust the logs.
 - A module folder does not prove the hardware: `sick_nano` on an M100 only logged connection

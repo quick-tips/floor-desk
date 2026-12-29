@@ -88,8 +88,10 @@ The RCS sends the robot aside for another one (`jobSn DEADLOCK_*`), then back to
 of the way. No code and no stall, as the robot moves all the time. report.py reports it when 12 or
 more such jobs follow each other with no work between (seen: 54 in 15 min, and 221 in 84 min between
 two spots a few metres apart; at most 10 in a row on the healthy robots). The robot is not at fault:
-find the other robot (VOS Event Trace of all robots at that time, the point it is sent to), move one
-of them by hand, and take the points and times to the RCS side.
+find the other robot, move one of them by hand, and take the points and times to the RCS side. The
+robot system's record of all robots names it (`robot_states` in the FloorDesk app, job `DEADLOCK`):
+the two have far more of these jobs than any other robot (109 each in one hour, the next one 6).
+Without it, look in the VOS Event Trace of all robots at that time, by the point it is sent to.
 
 ## Recovery SOP & vendor escalation
 

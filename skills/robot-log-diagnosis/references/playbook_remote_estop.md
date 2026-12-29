@@ -20,7 +20,10 @@ may show nothing: a robot that stopped ten times in a day can show 0 faults ther
    the RCS sends RECOVER. `online.py` shows the RESET's offline as robot-side, not an operator's.
 3. **The cause is outside the robot.** Stops at many positions, and while idle, point to a site
    zone event: ask the site which zone or gate tripped. Several robots stopped in the same minute =
-   one PLC zone; the VOS Event Trace of all robots shows who was handled at the time.
+   one PLC zone. The robot system's record of all robots (`robot_states` in the FloorDesk app) shows
+   it at a glance: `PAUSE` on many robots within a second (31 within 0.5 s at one site), then
+   NAV060097 and `UNREGISTERED`, from RESET to START, on the few that report the stop (3 of those
+   31). Without it, the VOS Event Trace of all robots shows who was handled at the time.
 4. **Pressed too early.** A RESET or START before `SafeStopSS1InAct` was pressed while the PLC still
    held the stop. nav_default can then log no new `RemoteEMCStop` edge (the PLC dropped the input for
    less than 0.5 s), and START clears NAV060097 although the stop is still there: trust

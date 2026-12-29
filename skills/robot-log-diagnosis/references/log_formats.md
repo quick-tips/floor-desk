@@ -250,6 +250,12 @@ codes without vendor text.
   start times come from the robot and match. An incident time taken from a VOS operation is often
   the recovery, not the fault. VOS Error History has err-level codes only: a warn code such as
   NAV060097 or a long NAV020003 never shows there.
+- **Robot system times** (its record of the robots' states, `robot_states` in the FloorDesk app) are
+  on its server's clock. At one site the robots ran 0-56 s behind it (23 dumps), about 2 s more each
+  day until a robot's clock was set again. The exact difference: a job's first line in nav_client
+  action_handle (`jobSn`; not the first job in the log, which may have begun before it) and the start
+  of its `BUSY` state there are the same moment. On one dump this put a pause within 0.02 s of the
+  robot's own `intervene:PAUSE` line.
 - **Site photos and videos** attached to a dump (FloorDesk `_media`) can show what the logs cannot:
   a load hanging off a rack, a bin sticking out. A VOS "fault recovered" with no operation in the
   Event Trace does not mean the robot was freed or resumed work.
