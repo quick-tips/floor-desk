@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState } from "react";
 
 /** Copies text to the clipboard; `copied` is true for `ms` after, for a check mark on the button. */
 export function useCopy(ms = 1500): { copied: boolean; copy: (text: string) => void } {

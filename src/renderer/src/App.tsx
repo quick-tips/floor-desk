@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { getLanguage, resolveUiLanguage, setLanguage } from '../../shared/i18n'
+import { useEffect, useMemo, useState } from "react";
+import { getLanguage, resolveUiLanguage, setLanguage } from "../../shared/i18n";
 import {
   Bot,
   Clock3,
@@ -10,26 +10,26 @@ import {
   ScrollText,
   Settings as SettingsIcon,
   Sparkles
-} from 'lucide-react'
-import { PromptProvider } from './components/ui'
-import LocationSwitcher from './components/LocationSwitcher'
-import { usePaneWidth } from './components/PaneResizer'
-import VosAppPromptCard from './components/VosAppPromptCard'
-import { cx } from './lib/cls'
-import { AnalysisPrefill, NavCtx, Route, ToolId } from './lib/nav'
-import { api, useAnalyses, useJobs, useLibrary, useRobotTypes, useSettings } from './lib/hooks'
-import { unmatchedModels } from './lib/robot'
-import { t, tl } from './lib/i18n'
-import LogsPage from './pages/LogsPage'
-import AnalysesPage from './pages/AnalysesPage'
-import SkillPage from './pages/SkillPage'
-import RobotTypesPage from './pages/RobotTypesPage'
-import LocationsPage from './pages/LocationsPage'
-import SettingsPage from './pages/SettingsPage'
-import NewAnalysisModal from './pages/NewAnalysisModal'
-import VosErrorsPage from './pages/VosErrorsPage'
-import ErrorMapPage from './pages/ErrorMapPage'
-import TimeZonesPage from './pages/TimeZonesPage'
+} from "lucide-react";
+import { PromptProvider } from "./components/ui";
+import LocationSwitcher from "./components/LocationSwitcher";
+import { usePaneWidth } from "./components/PaneResizer";
+import VosAppPromptCard from "./components/VosAppPromptCard";
+import { cx } from "./lib/cls";
+import { AnalysisPrefill, NavCtx, Route, ToolId } from "./lib/nav";
+import { api, useAnalyses, useJobs, useLibrary, useRobotTypes, useSettings } from "./lib/hooks";
+import { unmatchedModels } from "./lib/robot";
+import { t, tl } from "./lib/i18n";
+import LogsPage from "./pages/LogsPage";
+import AnalysesPage from "./pages/AnalysesPage";
+import SkillPage from "./pages/SkillPage";
+import RobotTypesPage from "./pages/RobotTypesPage";
+import LocationsPage from "./pages/LocationsPage";
+import SettingsPage from "./pages/SettingsPage";
+import NewAnalysisModal from "./pages/NewAnalysisModal";
+import VosErrorsPage from "./pages/VosErrorsPage";
+import ErrorMapPage from "./pages/ErrorMapPage";
+import TimeZonesPage from "./pages/TimeZonesPage";
 
 /** A sidebar entry: a page, or (with `tool`) one of the Tools pages. */
 type NavItem = { page: Route['page']; label: string; icon: React.ReactNode; tool?: ToolId }

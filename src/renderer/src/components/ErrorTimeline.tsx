@@ -222,7 +222,7 @@ export default function ErrorTimeline({
           className="flex shrink-0 items-end px-4 pb-1 text-[11px] font-medium text-gray-500"
           style={{ width: LABEL_W }}
         >
-          {lanes.length} error code{lanes.length === 1 ? '' : 's'}
+          {tp(lanes.length, '{n} error code', '{n} error codes')}
         </div>
         <div
           ref={plotRef}
@@ -308,7 +308,7 @@ export default function ErrorTimeline({
             })}
             {buckets.max > 0 && (
               <span className="absolute right-0 top-1 text-[10px] text-gray-400 tabular-nums">
-                max {buckets.max}
+                {t('max {n}', { n: buckets.max })}
               </span>
             )}
           </div>

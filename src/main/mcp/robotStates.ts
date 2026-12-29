@@ -7,11 +7,11 @@
 // through a dump. A window is therefore read longer at both ends, and the agent is told how to find
 // the difference.
 
-import { wallAtOffset } from '../../shared/vos'
-import { getRobotStates, type RobotState } from '../floorPicks'
-import { getDumpErrors } from '../vos'
-import { type Ctx, robotOf } from './context'
-import { findInVos } from './otherDumps'
+import { wallAtOffset } from "../../shared/vos";
+import { getRobotStates, type RobotState } from "../floorPicks";
+import { getDumpErrors } from "../vos";
+import { type Ctx, robotOf } from "./context";
+import { findInVos } from "./otherDumps";
 
 /** Read before and after the window, as the clocks differ. */
 const CLOCK_SLACK_MS = 120_000

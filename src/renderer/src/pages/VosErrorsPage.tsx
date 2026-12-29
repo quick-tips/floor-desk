@@ -1,45 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Activity,
-  AlertTriangle,
-  Download,
-  GanttChart,
-  List,
-  Loader2,
-  Network,
-  RefreshCw,
-  X
-} from 'lucide-react'
-import type { VosErrorRange, VosFault, VosFleetRobot, VosRobot } from '../../../shared/types'
-import {
-  epochOfWall,
-  faultStateLabel,
-  msToWall,
-  sameFault,
-  wallHere,
-  wallMsOf,
-  wallToMs
-} from '../../../shared/vos'
-import ErrorLogButton from '../components/ErrorLogButton'
-import EventTrace from '../components/EventTrace'
-import { usePaneWidth } from '../components/PaneResizer'
-import RobotFilters from '../components/RobotFilters'
-import RobotLogsDialog from '../components/RobotLogsDialog'
-import VosNeeded from '../components/VosNeeded'
-import { WindowControls } from '../components/WindowControls'
-import { HOUR, SPANS, useWindowEnd } from '../lib/window'
-import ErrorTimeline, {
-  COLOR_ACTIVE,
-  COLOR_CLEARED,
-  TimelineLegend
-} from '../components/ErrorTimeline'
-import { Button, Empty, ErrorNote, SearchBox, SegmentedControl } from '../components/ui'
-import { cx, rowCls } from '../lib/cls'
-import { activeLocationOf, api, useAutoRefresh, useSettings } from '../lib/hooks'
-import { faultEvent, logsRobotOf, ROBOT_STATUS } from '../lib/robot'
-import { ALL_ROBOTS, robotFilter } from '../lib/robotFilter'
-import { ipcError, levelLabel } from '../lib/format'
-import { t, tl, tp } from '../lib/i18n'
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Activity, AlertTriangle, Download, GanttChart, List, Loader2, Network, RefreshCw, X } from "lucide-react";
+import type { VosErrorRange, VosFault, VosFleetRobot, VosRobot } from "../../../shared/types";
+import { epochOfWall, faultStateLabel, msToWall, sameFault, wallHere, wallMsOf, wallToMs } from "../../../shared/vos";
+import ErrorLogButton from "../components/ErrorLogButton";
+import EventTrace from "../components/EventTrace";
+import { usePaneWidth } from "../components/PaneResizer";
+import RobotFilters from "../components/RobotFilters";
+import RobotLogsDialog from "../components/RobotLogsDialog";
+import VosNeeded from "../components/VosNeeded";
+import { WindowControls } from "../components/WindowControls";
+import { HOUR, SPANS, useWindowEnd } from "../lib/window";
+import ErrorTimeline, { COLOR_ACTIVE, COLOR_CLEARED, TimelineLegend } from "../components/ErrorTimeline";
+import { Button, Empty, ErrorNote, SearchBox, SegmentedControl } from "../components/ui";
+import { cx, rowCls } from "../lib/cls";
+import { activeLocationOf, api, useAutoRefresh, useSettings } from "../lib/hooks";
+import { faultEvent, logsRobotOf, ROBOT_STATUS } from "../lib/robot";
+import { ALL_ROBOTS, robotFilter } from "../lib/robotFilter";
+import { ipcError, levelLabel } from "../lib/format";
+import { t, tl, tp } from "../lib/i18n";
 
 /**
  * A time to mark on a robot's timeline: the dump collection, an event opened from the trace, or an

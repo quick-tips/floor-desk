@@ -8,18 +8,18 @@
 // library stands in, as it does for a robot that gives no answer. A check runs a few robots at a
 // time, can be stopped, and its last report is kept per location.
 
-import { app } from 'electron'
-import { promises as fsp } from 'fs'
-import { join } from 'path'
-import type { Dump, RobotClockResult, TimeZoneReport, VosRobot } from '../shared/types'
-import { parseUtcOffset, ptsTimeZone } from '../shared/timezone'
-import { collectedEpoch, msToWall, wallHere, wallToMs } from '../shared/vos'
-import { getLibrary } from './library'
-import { getSettings, resolveLocation } from './settings'
-import { extractArchive } from './tar'
-import { broadcast, errMsg, paths, readJson, writeJson } from './util'
-import * as vos from './vos'
-import { t } from '../shared/i18n'
+import { app } from "electron";
+import { promises as fsp } from "fs";
+import { join } from "path";
+import type { Dump, RobotClockResult, TimeZoneReport, VosRobot } from "../shared/types";
+import { parseUtcOffset, ptsTimeZone } from "../shared/timezone";
+import { collectedEpoch, msToWall, wallHere, wallToMs } from "../shared/vos";
+import { getLibrary } from "./library";
+import { getSettings, resolveLocation } from "./settings";
+import { extractArchive } from "./tar";
+import { broadcast, errMsg, paths, readJson, writeJson } from "./util";
+import * as vos from "./vos";
+import { t } from "../shared/i18n";
 
 /** Robots asked at once. */
 const PARALLEL = 4
@@ -27,8 +27,6 @@ const PARALLEL = 4
 const STALL_MS = 90e3
 /** At most one progress broadcast this often while robots are being checked. */
 const BROADCAST_MS = 400
-/** The "Robot basic info" group of the VOS log modules (vos.getLogModules labels it). */
-const BASIC_INFO = 'Robot basic info'
 
 interface Run {
   report: TimeZoneReport
@@ -166,7 +164,7 @@ async function askRobot(
 ): Promise<Pick<RobotClockResult, 'timeZone' | 'clockOffsetMin' | 'robotTime' | 'checkedAt'>> {
   const target = { locationId, no: r.no, ip: r.ip }
   const modules = await vos.getLogModules(target)
-  const basic = modules.groups.find((g) => g.label === BASIC_INFO)?.items ?? []
+  const basic = modules.groups.find((g) => g.type === vos.BASIC_INFO)?.items ?? []
   const module = basic.find((m) => /uptime/i.test(m.value)) ?? basic[0]
   if (!module) throw new Error(t('VOS offers no basic info module for this robot'))
   const dir = await fsp.mkdtemp(join(app.getPath('temp'), 'rla-time-zone-'))

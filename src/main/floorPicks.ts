@@ -5,11 +5,11 @@
 //   GET /api/location        the site it is for
 //   GET /api/robots/states   the robots' states in a window (FloorPicks' README, Robot states)
 
-import type { FloorPicksInput, FloorPicksTestResult, Location } from '../shared/types'
-import { wallHere } from '../shared/vos'
-import { t } from '../shared/i18n'
-import { passwordStore } from './passwords'
-import { errMsg, isRec, type Rec } from './util'
+import type { FloorPicksInput, FloorPicksTestResult, Location } from "../shared/types";
+import { wallHere } from "../shared/vos";
+import { t } from "../shared/i18n";
+import { passwordStore } from "./passwords";
+import { errMsg, isRec, type Rec } from "./util";
 
 /** FloorPicks stops its database after 20 s. */
 const TIMEOUT_MS = 30_000

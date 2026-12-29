@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext } from "react";
 
 /** window.prompt is not available in Electron; PromptProvider (components/ui) renders a modal instead. */
 export type PromptFn = (

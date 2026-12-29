@@ -277,7 +277,7 @@ export function toolSummary(name: string, input: Record<string, unknown>): strin
     case 'PowerShell':
       return s('description') ? `${s('description')} — ${s('command')}` : s('command')
     case 'Read': {
-      const extra = input.offset ? ` (from line ${input.offset})` : ''
+      const extra = input.offset ? ` ${t('(from line {n})', { n: Number(input.offset) })}` : ''
       return s('file_path') + extra
     }
     case 'Write':
@@ -293,7 +293,7 @@ export function toolSummary(name: string, input: Record<string, unknown>): strin
     case 'Agent':
       return s('description') || s('prompt').slice(0, 120)
     case 'TodoWrite':
-      return Array.isArray(input.todos) ? `${input.todos.length} items` : ''
+      return Array.isArray(input.todos) ? t('{n} items', { n: input.todos.length }) : ''
     // agy (Antigravity CLI) tools
     case 'run_command':
       return s('CommandLine')
@@ -314,7 +314,7 @@ export function toolSummary(name: string, input: Record<string, unknown>): strin
             .join(', ')
         : ''
     case 'todo_list':
-      return Array.isArray(input.items) ? `${input.items.length} items` : ''
+      return Array.isArray(input.items) ? t('{n} items', { n: input.items.length }) : ''
     default: {
       // agy tools name their main argument differently (Path, AbsolutePath, TargetFile, …)
       const main = AGY_MAIN_ARGS.map(s).find(Boolean)

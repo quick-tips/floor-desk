@@ -59,7 +59,7 @@ import {
   wallToMs
 } from '../shared/vos'
 import type { PhoneVosLogin } from '../shared/phone'
-import { t, tl } from '../shared/i18n'
+import { t, tl, tp } from '../shared/i18n'
 import { getDump, onNewDumps, runJob } from './library'
 import { passwordStore } from './passwords'
 import {
@@ -732,22 +732,30 @@ export async function testConnection(input: VosConnectionInput): Promise<VosTest
     fingerprint: input.fingerprint,
     password: input.password || undefined
   }
-  if (!c.server) return { ok: false, message: 'Enter the VOS server address (host:port)' }
+  if (!c.server) return { ok: false, message: t('Enter the VOS server address (host:port)') }
   try {
-    const t = await login(c)
-    const b = await call(c, '/faas/sys/getRobotsInfo', { pageNumber: 1, pageSize: 1 }, { token: t })
+    const token = await login(c)
+    const b = await call(c, '/faas/sys/getRobotsInfo', { pageNumber: 1, pageSize: 1 }, { token })
     const n = totalOf(b)
     return {
       ok: true,
-      message: `Logged in as ${c.user}${n !== null ? `. VOS lists ${n} robot${n === 1 ? '' : 's'}.` : '.'}`
+      message:
+        n === null
+          ? t('Logged in as {user}.', { user: c.user })
+          : tp(
+              n,
+              'Logged in as {user}. VOS lists {n} robot.',
+              'Logged in as {user}. VOS lists {n} robots.',
+              { user: c.user }
+            )
     }
   } catch (e) {
     if (e instanceof VosCertError) {
       return {
         ok: false,
         message: e.cert.changed
-          ? 'The server presented a different certificate than the one you trusted.'
-          : "The server's certificate is not signed by a trusted authority (self-signed).",
+          ? t('The server presented a different certificate than the one you trusted.')
+          : t("The server's certificate is not signed by a trusted authority (self-signed)."),
         untrustedCert: e.cert
       }
     }
@@ -1381,10 +1389,12 @@ async function saveFile(
 
 /** Collecting logs from the robot can take a while before VOS sends the first byte. */
 const ROBOT_LOGS_STALL_MS = 10 * 60e3
+/** The type of the "Robot basic info" log modules (uptime, ifconfig…), see VosLogModules. */
+export const BASIC_INFO = 1
 /** Shown with t(). */
 const MODULE_GROUPS: Record<number, string> = {
   0: tl('Program logs'),
-  1: tl('Robot basic info'),
+  [BASIC_INFO]: tl('Robot basic info'),
   2: tl('System logs')
 }
 
@@ -1405,14 +1415,16 @@ export async function getLogModules(target: VosLogTarget): Promise<VosLogModules
   const b = await call(c, '/faas/log/getLogModules', { no }, { method: 'GET' })
   const rows = rowsOf(b).filter(isRec)
   const groups = new Map<number, VosLogModules['groups'][number]>()
-  const add = (type: unknown, item: VosLogModules['groups'][number]['items'][number]): void => {
-    const kind = Number.isFinite(Number(type)) && type !== null && type !== '' ? Number(type) : -1
-    const g = groups.get(kind) ?? {
-      label: MODULE_GROUPS[kind] ? t(MODULE_GROUPS[kind]) : t('Other'),
+  const add = (given: unknown, item: VosLogModules['groups'][number]['items'][number]): void => {
+    const n = given === null || given === '' ? NaN : Number(given)
+    const type = Number.isFinite(n) ? n : -1
+    const g = groups.get(type) ?? {
+      type,
+      label: MODULE_GROUPS[type] ? t(MODULE_GROUPS[type]) : t('Other'),
       items: []
     }
     g.items.push(item)
-    groups.set(kind, g)
+    groups.set(type, g)
   }
   for (const r of rows) {
     if (Array.isArray(r.sub_module_name)) {

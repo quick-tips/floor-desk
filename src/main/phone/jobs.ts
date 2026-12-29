@@ -5,21 +5,22 @@
 // sends while the logs download are staged under the job's id (media.ts): then they join the dump
 // the logs become, or, for logs saved into Downloads, go into a folder beside them there.
 
-import { randomBytes } from 'crypto'
-import type { PhoneAnalyzeInput, PhoneJob, PhoneLogsInput } from '../../shared/phone'
-import { robotLogsAnalysis, TEMPLATES } from '../../shared/templates'
+import { randomBytes } from "crypto";
+import { t } from "../../shared/i18n";
+import type { PhoneAnalyzeInput, PhoneJob, PhoneLogsInput } from "../../shared/phone";
+import { robotLogsAnalysis, TEMPLATES } from "../../shared/templates";
 import {
   type AutoAnalysis,
   normalizeReportLanguage,
   type VosRobotLogRequest,
   type VosRobotLogResult
-} from '../../shared/types'
-import { wallHere } from '../../shared/vos'
-import * as media from '../media'
-import { downloadRobotLogs } from '../robotLogs'
-import { getSettings, resolveLocation } from '../settings'
-import { errMsg, mainEvents, nowIso } from '../util'
-import * as vos from '../vos'
+} from "../../shared/types";
+import { wallHere } from "../../shared/vos";
+import * as media from "../media";
+import { downloadRobotLogs } from "../robotLogs";
+import { getSettings, resolveLocation } from "../settings";
+import { errMsg, mainEvents, nowIso } from "../util";
+import * as vos from "../vos";
 
 /** Jobs kept for the phone to list, newest first. */
 const KEEP = 30
@@ -125,7 +126,7 @@ async function intoDump(
     })
   }
   if (job.analyze && media.phoneSending(job.id, dumpId)) {
-    step('Waiting for the photos and videos the phone is still sending…')
+    step(t('Waiting for the photos and videos the phone is still sending…'))
     await media.waitForPhone(job.id, dumpId, PHONE_WAIT_MS)
   }
 }
@@ -188,7 +189,7 @@ export async function startLogs(input: PhoneLogsInput): Promise<PhoneJob> {
   if (input.analyze) {
     const { template, faultCodes, agent } = input.analyze
     const question =
-      input.analyze.question.trim() || (TEMPLATES.find((t) => t.id === template)?.text ?? '')
+      input.analyze.question.trim() || (TEMPLATES.find((x) => x.id === template)?.text ?? '')
     if (!question) throw new Error('Write the question for the agent')
     const { title, prompt } = robotLogsAnalysis({
       template,

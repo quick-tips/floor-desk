@@ -1,6 +1,6 @@
-import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
-import { cx } from '../lib/cls'
-import type { Sort } from '../lib/useSort'
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { cx } from "../lib/cls";
+import type { Sort } from "../lib/useSort";
 
 /** A column header that sorts its table: click to sort by it, again to flip the order. */
 export function SortHeader<K extends string>({

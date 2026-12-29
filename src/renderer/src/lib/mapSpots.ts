@@ -1,9 +1,9 @@
 // What the error map's canvas, list and details share about its errors and spots.
 
-import type { Place, Spot } from '../../../shared/errorMap'
-import type { PathMap } from '../../../shared/pathMap'
-import type { VosMapError, VosMapRobot } from '../../../shared/types'
-import { t, tl } from './i18n'
+import type { Place, Spot } from "../../../shared/errorMap";
+import type { PathMap } from "../../../shared/pathMap";
+import type { VosMapError, VosMapRobot } from "../../../shared/types";
+import { t, tl } from "./i18n";
 
 /** An error with the place it is counted at. */
 export type PlacedError = VosMapError & { place: Place }

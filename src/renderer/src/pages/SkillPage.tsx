@@ -382,10 +382,7 @@ function SkillEditor({ skill }: { skill: SkillInfo }): React.JSX.Element {
                   label: t('Folder path inside the skill'),
                   okLabel: t('Create')
                 })
-                if (rel)
-                  await api
-                    .createSkillPath(rel, true)
-                    .catch((e) => setStatus(String(e.message ?? e)))
+                if (rel) await api.createSkillPath(rel, true).catch((e) => setStatus(ipcError(e)))
               }}
             >
               <FolderPlus size={13} />

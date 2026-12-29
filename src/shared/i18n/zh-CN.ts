@@ -651,6 +651,8 @@ const zhCN: Record<string, string> = {
     '第一次请求：{sent} 个中有 {read} 个来自缓存（{percent}%）。',
   'cache hit {percent}%': '缓存命中 {percent}%',
   '{n} image(s)': '{n} 张图片',
+  '{n} items': '{n} 项',
+  '(from line {n})': '（从第 {n} 行起）',
   'Show all ({n} chars)': '显示全部（{n} 个字符）',
   'VOS events': 'VOS 事件',
   'Robot states': '机器人状态',
@@ -915,6 +917,7 @@ const zhCN: Record<string, string> = {
   '{code} from {from} to {to}, {state}': '{code}，{from} 至 {to}，{state}',
   'No errors with a start time here.': '这里没有带开始时间的错误。',
   '{n} errors started': '{n} 个错误开始',
+  'max {n}': '最多 {n}',
   'so far': '（至今）',
   'Click for details and the error log.': '点击查看详情和错误日志。',
   'Click for details.': '点击查看详情。',
@@ -1272,6 +1275,12 @@ const zhCN: Record<string, string> = {
     '点击“保存”时，会使用你的 Windows 登录加密保存。',
   '•••••••• (saved)': '••••••••（已保存）',
   'Test connection': '测试连接',
+  'Logged in as {user}.': '已以 {user} 登录。',
+  'Logged in as {user}. VOS lists {n} robots.': '已以 {user} 登录。VOS 列出了 {n} 台机器人。',
+  'The server presented a different certificate than the one you trusted.':
+    '服务器出示的证书与你信任的证书不同。',
+  "The server's certificate is not signed by a trusted authority (self-signed).":
+    '服务器的证书未由受信任的机构签发（自签名）。',
   'Trusted certificate {fingerprint}…': '受信任的证书 {fingerprint}…',
   'Click Save to keep these settings.': '点击“保存”以保留这些设置。',
   'Certificate changed': '证书已更改',
@@ -1434,10 +1443,14 @@ const zhCN: Record<string, string> = {
   'Moving the archive to the backup folder…': '正在将压缩包移到备份文件夹…',
   'Copying {name} into {location}': '正在将 {name} 复制到 {location}',
   'Could not extract {name}: {error}': '无法解压 {name}：{error}',
+  'Not moved to the backup folder: {error}': '未移到备份文件夹：{error}',
   'Exporting {name}': '正在导出 {name}',
+  'Exported {name}: {size} from {total}': '已导出 {name}：{size}（原始大小 {total}）',
   'Robot logs · {robot} · {at} ±{n} min': '机器人日志 · {robot} · {at} ±{n} 分钟',
   'Robot logs for an analysis · {robot} · {at} ±{n} min':
     '供分析使用的机器人日志 · {robot} · {at} ±{n} 分钟',
+  'Waiting for the photos and videos the phone is still sending…':
+    '正在等待手机尚未发送完的照片和视频…',
   'The download did not finish': '下载未完成',
   'The download holds no log dump the library recognizes (no params-v9.json or module folders)':
     '下载的内容中没有日志库能识别的日志包（没有 params-v9.json 或模块文件夹）',

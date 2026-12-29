@@ -1,5 +1,5 @@
-import { createContext, useEffect, useState } from 'react'
-import { api } from './hooks'
+import { createContext, useEffect, useState } from "react";
+import { api } from "./hooks";
 
 /**
  * Where links and paths in Markdown are looked for and what opens them: inside an analysis, its

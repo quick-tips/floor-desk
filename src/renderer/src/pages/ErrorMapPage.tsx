@@ -1,28 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ChevronRight, Info, Loader2, RefreshCw } from 'lucide-react'
-import {
-  findSpots,
-  indexMap,
-  locate,
-  type MapIndex,
-  positionOf,
-  seemsOtherMap
-} from '../../../shared/errorMap'
-import type { Bounds, PathMap } from '../../../shared/pathMap'
-import type { VosErrorMap, VosMapError, VosMapRobot } from '../../../shared/types'
-import { epochOfWall, wallMsOf } from '../../../shared/vos'
-import CodeFilter, { type CodeCount } from '../components/CodeFilter'
-import ErrorMapCanvas from '../components/ErrorMapCanvas'
-import FloorMapSource from '../components/FloorMapSource'
-import { usePaneWidth } from '../components/PaneResizer'
-import RobotFilters from '../components/RobotFilters'
-import SpotDetails from '../components/SpotDetails'
-import SpotList from '../components/SpotList'
-import { Button, Empty } from '../components/ui'
-import VosNeeded from '../components/VosNeeded'
-import { WindowControls } from '../components/WindowControls'
-import { cx, inputSmall } from '../lib/cls'
-import { LANDMARK, type OpenSpot } from '../lib/drawErrorMap'
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, ChevronRight, Info, Loader2, RefreshCw } from "lucide-react";
+import { findSpots, indexMap, locate, type MapIndex, positionOf, seemsOtherMap } from "../../../shared/errorMap";
+import type { Bounds, PathMap } from "../../../shared/pathMap";
+import type { VosErrorMap, VosMapError, VosMapRobot } from "../../../shared/types";
+import { epochOfWall, wallMsOf } from "../../../shared/vos";
+import CodeFilter, { type CodeCount } from "../components/CodeFilter";
+import ErrorMapCanvas from "../components/ErrorMapCanvas";
+import FloorMapSource from "../components/FloorMapSource";
+import { usePaneWidth } from "../components/PaneResizer";
+import RobotFilters from "../components/RobotFilters";
+import SpotDetails from "../components/SpotDetails";
+import SpotList from "../components/SpotList";
+import { Button, Empty } from "../components/ui";
+import VosNeeded from "../components/VosNeeded";
+import { WindowControls } from "../components/WindowControls";
+import { cx, inputSmall } from "../lib/cls";
+import { LANDMARK, type OpenSpot } from "../lib/drawErrorMap";
 import {
   mapViews,
   needErrors,
@@ -34,21 +27,14 @@ import {
   useErrorMapPrefs,
   useFloorMap,
   useMapErrors
-} from '../lib/errorMapStore'
-import { timeAgo } from '../lib/format'
-import { activeLocationOf, useAutoRefresh, useSettings } from '../lib/hooks'
-import {
-  countBy,
-  type MapSpot,
-  type PlacedError,
-  placeName,
-  pointType,
-  robotName
-} from '../lib/mapSpots'
-import { robotFilter } from '../lib/robotFilter'
-import { largestRadius, type SpotScale, spotScale } from '../lib/spotScale'
-import { LONG_SPANS, reachesNow } from '../lib/window'
-import { t, tp } from '../lib/i18n'
+} from "../lib/errorMapStore";
+import { timeAgo } from "../lib/format";
+import { activeLocationOf, useAutoRefresh, useSettings } from "../lib/hooks";
+import { countBy, type MapSpot, type PlacedError, placeName, pointType, robotName } from "../lib/mapSpots";
+import { robotFilter } from "../lib/robotFilter";
+import { largestRadius, type SpotScale, spotScale } from "../lib/spotScale";
+import { LONG_SPANS, reachesNow } from "../lib/window";
+import { t, tp } from "../lib/i18n";
 
 /** Errors this close together (mm) make one spot; 0: every point is one of its own. */
 const RADII = [0, 500, 1000, 2000, 5000]

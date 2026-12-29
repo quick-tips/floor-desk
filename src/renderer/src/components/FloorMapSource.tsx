@@ -1,11 +1,11 @@
-import { AlertTriangle, ChevronDown, Loader2, Map as MapIcon, RefreshCw } from 'lucide-react'
-import type { FloorMap, VosMapRobot } from '../../../shared/types'
-import { Button } from './ui'
-import { cx, inputSmall } from '../lib/cls'
-import { formatDateTime } from '../lib/format'
-import { robotName } from '../lib/mapSpots'
-import { usePopover } from '../lib/usePopover'
-import { t } from '../lib/i18n'
+import { AlertTriangle, ChevronDown, Loader2, Map as MapIcon, RefreshCw } from "lucide-react";
+import type { FloorMap, VosMapRobot } from "../../../shared/types";
+import { Button } from "./ui";
+import { cx, inputSmall } from "../lib/cls";
+import { formatDateTime } from "../lib/format";
+import { robotName } from "../lib/mapSpots";
+import { usePopover } from "../lib/usePopover";
+import { t } from "../lib/i18n";
 
 /**
  * Which floor map the error map is drawn on and which robot it was read from, over its corner. Opened,

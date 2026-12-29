@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState } from "react";
 
 /** What a table is sorted by: a column, in its own order or the other way round. */
 export interface Sort<K extends string> {

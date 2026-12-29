@@ -1,8 +1,8 @@
 // Types shared by the main process, preload and renderer.
 
-import { tl } from './i18n'
-import type { DumpMedia } from './media'
-import type { PathMap } from './pathMap'
+import { tl } from "./i18n";
+import type { DumpMedia } from "./media";
+import type { PathMap } from "./pathMap";
 
 /** Agent CLI that runs an analysis: Claude Code (`claude`), the Antigravity CLI (`agy`) or Codex (`codex`). */
 export type AgentKind = 'claude' | 'agy' | 'codex'
@@ -370,7 +370,9 @@ export interface VosLogModules {
   /** The robot's VOS number the modules were read for. */
   no: string | number
   groups: {
-    /** Program logs, Robot basic info, System logs (or Other). */
+    /** VOS's moduleType: 0 program logs, 1 robot basic info, 2 system logs; -1 for any other. */
+    type: number
+    /** What that is called, in the interface language. */
     label: string
     items: { value: string; label: string; image: boolean }[]
   }[]

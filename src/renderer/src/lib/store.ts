@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from "react";
 
 /**
  * State by key (a location, a download…), kept at module level: it outlives the page or dialog that

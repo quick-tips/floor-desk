@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Play } from 'lucide-react'
-import { isAgyOrchestrator, resolveAgyChoice } from '@dawnlit/agent-harness/models'
+import { useEffect, useState } from "react";
+import { Play } from "lucide-react";
+import { isAgyOrchestrator, resolveAgyChoice } from "@dawnlit/agent-harness/models";
 import {
   AGENT_KINDS,
   AGENT_LABELS,
@@ -10,8 +10,8 @@ import {
   type AnalysisMeta,
   type ContinueChoice,
   type Settings
-} from '../../../shared/types'
-import { inputCls } from '../lib/cls'
+} from "../../../shared/types";
+import { inputCls } from "../lib/cls";
 import {
   configuredModel,
   defaultEffort,
@@ -20,14 +20,14 @@ import {
   modelChoices,
   modelsFrom,
   THIRD_PARTY_PROVIDERS
-} from '../lib/constants'
-import { api, useAgentModels, useSettings } from '../lib/hooks'
-import { ipcError, resetLabel } from '../lib/format'
-import { t, tl } from '../lib/i18n'
-import { AgentStatusLine } from './AgentStatusLine'
-import { AgyRoleFields } from './AgyRoleFields'
-import { ModelOptions } from './ModelOptions'
-import { Button, Field, Modal, SegmentedControl } from './ui'
+} from "../lib/constants";
+import { api, useAgentModels, useSettings } from "../lib/hooks";
+import { ipcError, resetLabel } from "../lib/format";
+import { t, tl } from "../lib/i18n";
+import { AgentStatusLine } from "./AgentStatusLine";
+import { AgyRoleFields } from "./AgyRoleFields";
+import { ModelOptions } from "./ModelOptions";
+import { Button, Field, Modal, SegmentedControl } from "./ui";
 
 /** What an analysis runs on now, with its own agent, or would run on with another (Settings'). */
 function startingChoice(agent: AgentKind, meta: AnalysisMeta, s: Settings): ContinueChoice {

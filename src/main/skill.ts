@@ -292,11 +292,14 @@ async function dirHash(dir: string): Promise<string | null> {
   return h.digest('hex')
 }
 
-/** Copies a skill folder, without what SKIP_DIRS names. */
+/** Copies a skill folder, without what SKIP_DIRS names in it (it may itself be under one). */
 const copySkill = (src: string, dst: string): Promise<void> =>
   fsp.cp(src, dst, {
     recursive: true,
-    filter: (s) => !s.split(/[\\/]/).some((part) => SKIP_DIRS.has(part))
+    filter: (s) =>
+      !relative(src, s)
+        .split(sep)
+        .some((part) => SKIP_DIRS.has(part))
   })
 
 /** Removes the folder at `dst`, or the link there: never the folder a link points to. */

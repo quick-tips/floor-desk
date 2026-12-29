@@ -80,8 +80,10 @@ import {
 import { t } from '../shared/i18n'
 
 const running = new Map<string, { proc: ChildProcessWithoutNullStreams; stopped: boolean }>()
+/** Every analysis there is; one that is deleted is taken out first (see writeMeta). */
 const metas = new Map<string, AnalysisMeta>()
-let loaded = false
+/** The first reading of the analyses on disk, which everyone asking meanwhile waits for. */
+let loading: Promise<void> | null = null
 
 /** An analysis' folder (meta, events, workspace, translations). */
 export const analysisDir = (id: string): string => join(paths.analyses, id)
@@ -147,9 +149,15 @@ async function syncReport(meta: AnalysisMeta): Promise<void> {
   if (meta.titleAuto && report) meta.title = reportHeading(report) ?? meta.title
 }
 
-async function loadAll(): Promise<void> {
-  if (loaded) return
-  loaded = true
+function loadAll(): Promise<void> {
+  loading ??= readAll().catch((e) => {
+    loading = null // the next one asking tries again
+    throw e
+  })
+  return loading
+}
+
+async function readAll(): Promise<void> {
   await fsp.mkdir(paths.analyses, { recursive: true })
   for (const e of await fsp.readdir(paths.analyses, { withFileTypes: true })) {
     if (!e.isDirectory()) continue
@@ -169,17 +177,23 @@ async function loadAll(): Promise<void> {
 }
 
 /**
- * Saves run one after another: a turn's events save as they come, and on Windows two writes of one
- * meta.json at once fail, as each replaces the file.
+ * Writes run one after another: a turn's events save as they come, and on Windows two writes of one
+ * meta.json at once fail, as each replaces the file. An analysis deleted while its agent ran is not
+ * written: that would bring it back.
  */
-let saving: Promise<void> = Promise.resolve()
+let writing: Promise<void> = Promise.resolve()
+
+function writeMeta(m: AnalysisMeta): Promise<void> {
+  const write = writing.then(async () => {
+    if (metas.has(m.id)) await writeJson(metaFile(m.id), m)
+  })
+  writing = write.catch(() => undefined)
+  return write
+}
 
 async function saveMeta(m: AnalysisMeta): Promise<void> {
   m.updatedAt = nowIso()
-  metas.set(m.id, m)
-  const save = saving.then(() => writeJson(metaFile(m.id), m))
-  saving = save.catch(() => undefined)
-  await save
+  await writeMeta(m)
   broadcast('analyses:changed')
 }
 
@@ -206,7 +220,7 @@ async function moveTo(locationId: string, match: (m: AnalysisMeta) => boolean): 
   const moved = (await listAnalyses()).filter((m) => match(m) && m.locationId !== locationId)
   for (const m of moved) {
     m.locationId = locationId
-    await writeJson(metaFile(m.id), m)
+    await writeMeta(m)
   }
   if (moved.length) broadcast('analyses:changed')
 }
@@ -315,11 +329,12 @@ async function dumpFolders(meta: AnalysisMeta, settings: Settings): Promise<stri
 }
 
 function record(id: string, evt: AnalysisEvent): void {
-  if (PERSIST.has(evt.type)) {
+  // not for an analysis deleted while its agent ran, whose folder is going
+  if (PERSIST.has(evt.type) && metas.has(id)) {
     try {
       appendFileSync(eventsFile(id), JSON.stringify(evt) + '\n', 'utf8')
     } catch {
-      // analysis folder deleted while running
+      // the conversation goes on without this in its log
     }
   }
   broadcast('analysis:event', id, evt)
@@ -622,6 +637,7 @@ export async function createAnalysis(input: NewAnalysisInput): Promise<AnalysisM
     workspace,
     hasReport: false
   }
+  metas.set(id, meta)
   await saveMeta(meta)
   await runTurn(meta, input.prompt)
   return meta
@@ -992,6 +1008,8 @@ async function runTurn(meta: AnalysisMeta, text: string, continued?: ContinuedMa
     return
   }
   const { exe, args } = launch
+  // deleted while its run was prepared
+  if (!metas.has(meta.id)) return launch.close()
 
   let proc: ChildProcessWithoutNullStreams
   try {
@@ -1129,8 +1147,11 @@ export async function stopAnalysis(id: string): Promise<void> {
 
 export async function deleteAnalysis(id: string): Promise<void> {
   await stopAnalysis(id)
+  // first, so that what its run still reports is no longer written, then what is being written
   metas.delete(id)
-  await fsp.rm(analysisDir(id), { recursive: true, force: true })
+  await writing
+  // on Windows, an agent just stopped can hold its folder for a moment
+  await fsp.rm(analysisDir(id), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   broadcast('analyses:changed')
 }
 
