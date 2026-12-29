@@ -120,7 +120,7 @@ function sizeOf(type: string, scale: number): number {
 /** A lightning bolt around 0,0, for chargers: x,y pairs for a box from -1 to 1. */
 const BOLT = [0.15, -0.68, -0.42, 0.12, -0.04, 0.12, -0.15, 0.68, 0.42, -0.12, 0.04, -0.12]
 
-export function drawPoint(
+function drawPoint(
   ctx: CanvasRenderingContext2D,
   type: string,
   x: number,

@@ -42,14 +42,14 @@ const keyOf = (analysisId: string | null, target: string): string =>
   `${analysisId ?? ''}\u0000${target}`
 
 /** What's known of a link without asking: its path, null when not found, undefined when unknown. */
-export function cachedLink(analysisId: string | null, target: string): string | null | undefined {
+function cachedLink(analysisId: string | null, target: string): string | null | undefined {
   const hit = cache.get(keyOf(analysisId, target))
   if (!hit || (hit.path === null && Date.now() - hit.at > NOT_FOUND_TTL)) return undefined
   return hit.path
 }
 
 /** Where a link is on this computer; links asked for together go to the main process in one call. */
-export function resolveLink(analysisId: string | null, target: string): Promise<string | null> {
+function resolveLink(analysisId: string | null, target: string): Promise<string | null> {
   const known = cachedLink(analysisId, target)
   if (known !== undefined) return Promise.resolve(known)
   const key = keyOf(analysisId, target)

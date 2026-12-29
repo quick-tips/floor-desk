@@ -8,7 +8,7 @@
 import type { MapPoint, PathMap } from './pathMap'
 
 /** Farther than this from every point and road, an error is not on this map. */
-export const OFF_MAP_MM = 3000
+const OFF_MAP_MM = 3000
 /** This close to a map point, an error is counted at it. */
 const AT_POINT_MM = 500
 /** Errors between points are counted in squares of this size. */

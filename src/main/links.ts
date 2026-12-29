@@ -138,7 +138,7 @@ function indexOf(root: string): Promise<{ rel: string[]; lower: string[] }> {
 }
 
 /** Where a link or path the agent wrote is on this computer, or null when it is nowhere to be found. */
-export async function resolveLink(
+async function resolveLink(
   analysisId: string | null,
   target: string,
   bases?: string[]

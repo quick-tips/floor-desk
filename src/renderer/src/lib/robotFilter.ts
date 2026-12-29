@@ -44,7 +44,7 @@ const valuesOf = (xs: (string | undefined)[]): string[] =>
   [...new Set(xs.filter((x): x is string => !!x))].sort(natural)
 
 /** What robots are called in lists, and sorted by. */
-export const robotLabel = (r: { code?: string; ip?: string; id?: string }): string =>
+const robotLabel = (r: { code?: string; ip?: string; id?: string }): string =>
   r.code || r.ip || r.id || ''
 
 export function robotFilter(robots: FilterRobot[], pick: RobotPick): RobotFilter {
