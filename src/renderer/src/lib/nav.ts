@@ -7,6 +7,7 @@ export type Route =
   | { page: 'vos'; robot?: VosRobot; at?: string; mark?: 'dump' | 'error' }
   | { page: 'errorMap' }
   | { page: 'analyses'; analysisId?: string }
+  | { page: 'tickets'; ticketId?: number }
   | { page: 'issues'; issueId?: string }
   | { page: 'skill' }
   | { page: 'robots'; typeId?: string; prefill?: Partial<RobotType> }

@@ -1,25 +1,37 @@
-// Tickets to the support team, submitted from an analysis. They go where the VOS app's Ticket
-// Submission sends its own: the VOS cloud server, which that app lists each project's tickets from.
-// A ticket submitted here is therefore in VOS → Ticket Submission, for anyone signed in to the site.
+// Tickets to the support team: submitted from an analysis, and every ticket of a site's project as
+// VOS's Ticket Submission lists them (the Tickets page). They go where that app sends its own: the
+// VOS cloud server, which it lists each project's tickets from. A ticket submitted here is therefore
+// in VOS → Ticket Submission, for anyone signed in to the site, and one submitted there is here.
 //
 // Endpoints (taken from VOS's "ticketing" web app 1.4.0), on the VOS app's cloud server:
 //   POST /api/external/ticket/attachments/presign-put  {fileName, fileSize, contentType, expireSeconds}
 //   PUT  <the presigned address it answers with>       the file's bytes
 //   POST /api/external/ticket/cases                    the ticket   -> {ticketId, caseNo, customerStatus…}
-//   POST /api/external/ticket/cases/detail             {ticketId}   -> {ticket: {…}}
+//   POST /api/external/ticket/cases/list               {projectCode, pageNum, pageSize}
+//                                                      -> {records: [ticket], current, pages, total}
+//   POST /api/external/ticket/cases/detail             {ticketId}
+//                                -> {ticket: {…}, description, attachments, comments, timelines}
+//   GET  /api/external/ticket/attachments/<id>/download -> 302 to the file
 // Bodies are sent as {encryptedData, iv}: the JSON under AES-256-CBC, with the key every VOS app
 // carries. It is read from the VOS app installed on this computer, never kept here. Answers are
-// plain JSON: {code: 200, message, data}. There is no sign-in.
+// plain JSON: {code: 200, message, data}. There is no sign-in. Times come without a zone, on the
+// server's clock (UTC+8), but the fault time as it was entered.
 
 import { app, clipboard, net, session, shell } from 'electron'
 import { createCipheriv, randomBytes } from 'crypto'
 import { openAsBlob, promises as fsp } from 'fs'
 import { basename, join } from 'path'
 import {
+  ALL_LOCATIONS,
   type AnalysisMeta,
   type AnalysisTicket,
   type Dump,
   type Location,
+  type SiteTicket,
+  type SiteTicketComment,
+  type SiteTicketDetail,
+  type SiteTicketEvent,
+  type SiteTicketFile,
   TICKET_PRIORITIES,
   type TicketInput,
   type TicketProgress,
@@ -28,11 +40,12 @@ import {
 import { t } from '../shared/i18n'
 import { collectedEpoch, robotClock, wallHere, wallToMs } from '../shared/vos'
 import * as agent from './agent'
+import { pickSavePath } from './dialogs'
 import { archiveName, exportDump } from './dumpExport'
-import { cancelJob, getDump, getJobs } from './library'
+import { cancelJob, getDump, getJobs, runJob, setJobProgress } from './library'
 import { listMedia } from './media'
 import { getSettings } from './settings'
-import { broadcast, errMsg, isRec, nowIso, type Rec } from './util'
+import { broadcast, errMsg, formatBytes, isRec, nowIso, type Rec } from './util'
 import { vosCloudServer, vosResourceDirs } from './vos'
 
 const API = '/api/external/ticket'
@@ -41,6 +54,10 @@ const TIMEOUT_MS = 15000
 const PRESIGN_SECONDS = 600
 /** Waits between tries of a step that can be repeated safely (as VOS does). */
 const RETRY_MS = [1000, 3000]
+/** The most tickets the server lists at once, whatever it is asked for. */
+const LIST_PAGE_SIZE = 500
+/** A download that brings nothing for this long gives up. */
+const DOWNLOAD_STALL_MS = 60000
 /** An upload slower than this gives up. */
 const MIN_UPLOAD_BYTES_PER_S = 64 * 1024
 
@@ -471,6 +488,186 @@ export async function refreshTickets(id: string): Promise<void> {
   const now = (await agent.getMeta(id))?.tickets ?? []
   const next = now.map((k) => ({ ...k, status: statuses.get(k.ticketId) ?? k.status }))
   if (next.some((k, i) => k.status !== now[i].status)) await agent.setTickets(id, next)
+}
+
+// ---------------------------------------------------------------- a site's tickets
+
+/** A time on the ticket server's clock ("2026-12-24T03:47:39", UTC+8) as ISO; '' without one. */
+function serverTime(v: unknown): string {
+  const s = text(v).replace(' ', 'T')
+  if (!s) return ''
+  const at = new Date(/(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : `${s}+08:00`)
+  return Number.isNaN(at.getTime()) ? '' : at.toISOString()
+}
+
+const recs = (v: unknown): Rec[] => (Array.isArray(v) ? v.filter(isRec) : [])
+
+const siteTicket = (r: Rec): SiteTicket => ({
+  ticketId: Number(r.ticketId),
+  caseNo: text(r.caseNo) || String(r.ticketId),
+  title: text(r.title),
+  description: text(r.feedbackContent),
+  priority: text(r.priority),
+  status: text(r.customerStatus),
+  category: text(r.category),
+  submitterName: text(r.submitterName),
+  submitterEmail: text(r.submitterEmail),
+  assigneeName: text(r.assigneeName),
+  occurredAt: text(r.problemOccurredAt).replace('T', ' '),
+  createdAt: serverTime(r.createTime),
+  updatedAt: serverTime(r.updateTime),
+  projectCode: text(r.projectCode)
+})
+
+const ticketFile = (r: Rec): SiteTicketFile => ({
+  id: Number(r.id),
+  name: text(r.fileName),
+  size: Number(r.fileSize) || 0
+})
+
+/** The same call VOS makes to tell the two sides of a conversation apart. */
+function fromCustomer(r: Rec): boolean {
+  const role = (text(r.operatorRole) || text(r.createdByRole)).toUpperCase()
+  if (role) return role === 'CUSTOMER'
+  return ['CUSTOMER_COMMENT', 'EXTERNAL'].includes(text(r.commentType).toUpperCase())
+}
+
+async function projectTickets(server: Server, projectCode: string): Promise<SiteTicket[]> {
+  const page = (pageNum: number): Promise<Rec> =>
+    call(server, `${API}/cases/list`, { projectCode, pageNum, pageSize: LIST_PAGE_SIZE })
+  const first = await page(1)
+  const more = Array.from({ length: Math.max(0, (Number(first.pages) || 1) - 1) }, (_, i) =>
+    page(i + 2)
+  )
+  return [first, ...(await Promise.all(more))].flatMap((p) => recs(p.records).map(siteTicket))
+}
+
+/** Every ticket of a location's VOS project, newest first; of every known project for all of them. */
+export async function listSiteTickets(locationId: string): Promise<SiteTicket[]> {
+  const { locations } = await getSettings()
+  const asked =
+    locationId === ALL_LOCATIONS ? locations : locations.filter((l) => l.id === locationId)
+  const codes = new Set(asked.map((l) => l.vosProjectCode).filter(Boolean))
+  if (!codes.size) {
+    throw new Error(
+      asked.length === 1
+        ? noProject(asked[0])
+        : t('No location has a VOS project code yet, so there is no project to list tickets of.')
+    )
+  }
+  const server = await ticketServer()
+  const lists = await Promise.all([...codes].map((code) => projectTickets(server, code)))
+  // a ticket that came in between two pages would be on both
+  const byId = new Map(lists.flat().map((k) => [k.ticketId, k]))
+  return [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+}
+
+export async function getSiteTicket(ticketId: number): Promise<SiteTicketDetail> {
+  const data = await call(await ticketServer(), `${API}/cases/detail`, { ticketId })
+  if (!isRec(data.ticket)) throw new Error(t('The ticket server has no such ticket'))
+  const ticket = siteTicket(data.ticket)
+  const comments = recs(data.comments)
+  const isSolution = (c: Rec): boolean => text(c.commentType).toUpperCase() === 'SOLUTION'
+  return {
+    ticket: { ...ticket, description: text(data.description) || ticket.description },
+    solution:
+      text(data.ticket.customerConclusion) || text(comments.filter(isSolution).at(-1)?.content),
+    // the comments' files are listed with them
+    files: recs(data.attachments)
+      .filter((a) => a.bizType === 'TICKET')
+      .map(ticketFile),
+    comments: comments
+      .filter((c) => !isSolution(c))
+      .map((c): SiteTicketComment => ({
+        id: Number(c.id),
+        content: text(c.content),
+        fromCustomer: fromCustomer(c),
+        internal: c.visibleToCustomer === false,
+        at: serverTime(c.createTime),
+        files: recs(c.attachments).map(ticketFile)
+      }))
+      .sort((a, b) => a.at.localeCompare(b.at)),
+    history: recs(data.timelines)
+      .map((e): SiteTicketEvent => ({
+        id: Number(e.id),
+        title: text(e.eventTitle),
+        content: text(e.eventContent),
+        at: serverTime(e.createTime)
+      }))
+      .sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id)
+  }
+}
+
+/**
+ * Downloads a ticket's file to where the user picks, as a job in the jobs list (logs can be
+ * hundreds of MB). Resolves with its path, or null when it was cancelled.
+ */
+export async function downloadTicketFile(file: SiteTicketFile): Promise<string | null> {
+  if (!Number.isSafeInteger(file.id)) throw new Error('Invalid file')
+  const name = basename(file.name).replace(/[<>:"/\\|?*]/g, '_') || `attachment-${file.id}`
+  const { url } = await ticketServer()
+  const dest = await pickSavePath({ title: t('Save file'), defaultPath: name })
+  if (!dest) return null
+  const job = await runJob(
+    'vos',
+    t('Download {name}', { name }),
+    async (j, signal) => {
+      await download(`${url}${API}/attachments/${file.id}/download`, dest, signal, (got, total) =>
+        setJobProgress(
+          j,
+          total ? got / total : undefined,
+          total
+            ? t('{got} of {total}', { got: formatBytes(got), total: formatBytes(total) })
+            : formatBytes(got)
+        )
+      )
+      j.outputPath = dest
+    },
+    { cancellable: true }
+  )
+  if (job.status === 'error') throw new Error(job.error)
+  return job.status === 'done' ? dest : null
+}
+
+/** Streams a file to `dest`, which stays as it was unless all of it arrives. */
+async function download(
+  url: string,
+  dest: string,
+  signal: AbortSignal,
+  onProgress: (got: number, total: number) => void
+): Promise<void> {
+  const stalled = new AbortController()
+  let timer: NodeJS.Timeout | undefined
+  const arm = (): void => {
+    clearTimeout(timer)
+    timer = setTimeout(() => stalled.abort(), DOWNLOAD_STALL_MS)
+  }
+  const part = `${dest}.${randomBytes(4).toString('hex')}.part`
+  arm()
+  try {
+    const res = await fetch(url, { signal: AbortSignal.any([signal, stalled.signal]) })
+    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
+    const total = Number(res.headers.get('content-length')) || 0
+    const fh = await fsp.open(part, 'wx')
+    let got = 0
+    try {
+      for await (const chunk of res.body) {
+        arm()
+        await fh.writeFile(chunk)
+        got += chunk.length
+        onProgress(got, total)
+      }
+    } finally {
+      await fh.close()
+    }
+    await fsp.rename(part, dest)
+  } catch (e) {
+    await fsp.rm(part, { force: true }).catch(() => undefined)
+    if (!stalled.signal.aborted) throw e
+    throw new Error(t('no answer in {n} s', { n: DOWNLOAD_STALL_MS / 1000 }), { cause: e })
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /**

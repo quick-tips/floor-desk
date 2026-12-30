@@ -19,6 +19,9 @@ import type {
   ReportTranslations,
   RobotType,
   Settings,
+  SiteTicket,
+  SiteTicketDetail,
+  SiteTicketFile,
   SkillFile,
   SkillFileContent,
   SkillInfo,
@@ -417,6 +420,17 @@ export interface RlaApi {
 
   /** Reads where the analysis' tickets stand now ('analyses:changed' when one moved on). */
   refreshTickets(analysisId: string): Promise<void>
+
+  /**
+   * Every ticket of a location's VOS project, newest first; with ALL_LOCATIONS, of every location
+   * whose project is known.
+   */
+  listSiteTickets(locationId: string): Promise<SiteTicket[]>
+
+  getSiteTicket(ticketId: number): Promise<SiteTicketDetail>
+
+  /** Asks where to save a ticket's file and downloads it there; null when it was cancelled. */
+  downloadTicketFile(file: SiteTicketFile): Promise<string | null>
 
   /** Opens VOS's Ticket Submission and copies the ticket's number, to search for there. */
   openTicketInVos(caseNo: string): Promise<void>

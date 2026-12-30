@@ -1,10 +1,10 @@
 # FloorDesk
 
-Desktop app (Electron + React + TypeScript) for organizing robot log dumps and analyzing them with an
-AI agent (Claude Code, Antigravity `agy` or Codex) using the `robot-log-diagnosis` skill. It also
-connects to VOS for error history and log downloads, lets the agent read the robot system's own
-history through the site's [FloorPicks](https://github.com/quick-tips/floor-picks) when it has one
-(set on the Locations page), and pairs with the
+Desktop app (Electron + React + TypeScript) for organizing robot log dumps and analyzing them with
+an AI agent (Claude Code, Antigravity `agy` or Codex) using the `robot-log-diagnosis` skill. It also
+connects to VOS for error history, log downloads and support tickets, lets the agent read the robot
+system's own history through the site's [FloorPicks](https://github.com/quick-tips/floor-picks) when
+it has one (set on the Locations page), and pairs with the
 [FloorPilot](https://github.com/quick-tips/floor-pilot) phone app.
 
 ## Setup

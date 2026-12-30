@@ -133,6 +133,9 @@ const api: RlaApi = {
   submitTicket: (analysisId, input) => inv('tickets:submit', analysisId, input),
   cancelTicket: (analysisId) => inv('tickets:cancel', analysisId),
   refreshTickets: (analysisId) => inv('tickets:refresh', analysisId),
+  listSiteTickets: (locationId) => inv('tickets:list', locationId),
+  getSiteTicket: (ticketId) => inv('tickets:get', ticketId),
+  downloadTicketFile: (file) => inv('tickets:downloadFile', file),
   openTicketInVos: (caseNo) => inv('tickets:openInVos', caseNo),
 
   listIssues: () => inv('issues:list'),

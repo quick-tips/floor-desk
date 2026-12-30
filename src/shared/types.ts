@@ -883,6 +883,68 @@ export interface TicketRewriteInput {
   idea: string
 }
 
+/** A ticket of a location's VOS project, whoever submitted it, as VOS's Ticket Submission lists it. */
+export interface SiteTicket {
+  ticketId: number
+  /** Its number, as people name it: "CASE…". */
+  caseNo: string
+  title: string
+  description: string
+  /** P0 to P3; '' when it has none. */
+  priority: string
+  /** Where it stands: SUBMITTED, ACCEPTED, PROCESSING, … */
+  status: string
+  /** VEHICLE_SOFTWARE, HARDWARE_REPAIR, … */
+  category: string
+  submitterName: string
+  submitterEmail: string
+  /** Who is on it at the support team. */
+  assigneeName: string
+  /** When the fault happened, as entered ("YYYY-MM-DD HH:mm:ss"): VOS doesn't say on whose clock. */
+  occurredAt: string
+  /** ISO times; '' when VOS gave none. */
+  createdAt: string
+  updatedAt: string
+  projectCode: string
+}
+
+export interface SiteTicketFile {
+  id: number
+  name: string
+  size: number
+}
+
+export interface SiteTicketComment {
+  id: number
+  content: string
+  /** From the customer's side; otherwise from the support team. */
+  fromCustomer: boolean
+  /** The customer can't see it. */
+  internal: boolean
+  at: string
+  files: SiteTicketFile[]
+}
+
+/** Something that happened to a ticket. */
+export interface SiteTicketEvent {
+  id: number
+  /** In Chinese, as the ticket server writes it. */
+  title: string
+  content: string
+  at: string
+}
+
+export interface SiteTicketDetail {
+  ticket: SiteTicket
+  /** What the support team found; '' until it says. */
+  solution: string
+  files: SiteTicketFile[]
+  /** Oldest first. */
+  comments: SiteTicketComment[]
+  /** Newest first. */
+  history: SiteTicketEvent[]
+}
+
 /** How far a ticket being submitted is ('ticket:progress' events). */
 export interface TicketProgress {
   step: 'packing' | 'uploading' | 'submitting'

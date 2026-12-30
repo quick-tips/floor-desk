@@ -11,6 +11,7 @@ import {
   type ReportLanguage,
   type RobotType,
   type Settings,
+  type SiteTicketFile,
   SKILL_ID,
   type TicketInput,
   type TicketRewriteInput,
@@ -341,6 +342,9 @@ export function registerIpc(): void {
   h('tickets:submit', (_e, id: string, input: TicketInput) => tickets.submitTicket(id, input))
   h('tickets:cancel', (_e, id: string) => tickets.cancelTicket(id))
   h('tickets:refresh', (_e, id: string) => tickets.refreshTickets(id))
+  h('tickets:list', (_e, locationId: string) => tickets.listSiteTickets(locationId))
+  h('tickets:get', (_e, ticketId: number) => tickets.getSiteTicket(ticketId))
+  h('tickets:downloadFile', (_e, file: SiteTicketFile) => tickets.downloadTicketFile(file))
   h('tickets:openInVos', (_e, caseNo: string) => tickets.openTicketInVos(String(caseNo)))
 
   // ---- issues

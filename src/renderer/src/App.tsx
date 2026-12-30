@@ -10,7 +10,8 @@ import {
   MapPin,
   ScrollText,
   Settings as SettingsIcon,
-  Sparkles
+  Sparkles,
+  Ticket
 } from "lucide-react";
 import { PromptProvider } from "./components/ui";
 import LocationSwitcher from "./components/LocationSwitcher";
@@ -24,6 +25,7 @@ import { t, tl } from "./lib/i18n";
 import LogsPage from "./pages/LogsPage";
 import AnalysesPage from "./pages/AnalysesPage";
 import IssuesPage from './pages/IssuesPage'
+import TicketsPage from './pages/TicketsPage'
 import SkillPage from "./pages/SkillPage";
 import RobotTypesPage from "./pages/RobotTypesPage";
 import LocationsPage from "./pages/LocationsPage";
@@ -48,6 +50,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         label: tl('Analyses'),
         icon: <ScrollText size={16} strokeWidth={1.85} />
       },
+      { page: 'tickets', label: tl('Tickets'), icon: <Ticket size={16} strokeWidth={1.85} /> },
       { page: 'issues', label: tl('Issues'), icon: <CircleDot size={16} strokeWidth={1.85} /> }
     ]
   },
@@ -196,6 +199,9 @@ function App(): React.JSX.Element {
             )}
             {route.page === 'errorMap' && <ErrorMapPage />}
             {route.page === 'analyses' && <AnalysesPage analysisId={route.analysisId} />}
+            {route.page === 'tickets' && (
+              <TicketsPage key={activeLocId} ticketId={route.ticketId} />
+            )}
             {route.page === 'issues' && <IssuesPage issueId={route.issueId} />}
             {route.page === 'skill' && <SkillPage />}
             {route.page === 'robots' && (

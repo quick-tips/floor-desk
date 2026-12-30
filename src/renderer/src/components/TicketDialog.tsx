@@ -23,6 +23,8 @@ import { cx, inputCls } from '../lib/cls'
 import { api } from '../lib/hooks'
 import { formatBytes, formatDateTime, ipcError, wallOfInput } from '../lib/format'
 import { t, tl } from '../lib/i18n'
+import { useNav } from '../lib/nav'
+import { ticketStatus } from '../lib/tickets'
 import { ReportLanguageSelect } from './ReportLanguageSelect'
 import { Badge, Button, Field, Modal } from './ui'
 
@@ -31,19 +33,6 @@ const PRIORITY_LABELS: Record<TicketPriority, string> = {
   P2: tl('P2 - Reply expected in 1 day'),
   P1: tl('P1 - Reply expected in 4 hours'),
   P0: tl('P0 - Most urgent')
-}
-
-/** Where a ticket stands, in VOS's words (its customerStatus). */
-const STATUS: Record<string, [label: string, color: string]> = {
-  DRAFT: [tl('Draft'), '#8e8e93'],
-  SUBMITTED: [tl('Submitted'), '#007aff'],
-  ACCEPTED: [tl('Accepted'), '#007aff'],
-  PROCESSING: [tl('Processing'), '#ff9f0a'],
-  WAITING_CUSTOMER: [tl('Waiting for customer'), '#ff9f0a'],
-  SOLUTION_PROVIDED: [tl('Solution provided'), '#30a46c'],
-  RESOLVED: [tl('Resolved'), '#30a46c'],
-  CLOSED: [tl('Closed'), '#8e8e93'],
-  CANCELLED: [tl('Cancelled'), '#8e8e93']
 }
 
 /** The contact last entered, kept for the next ticket. */
@@ -619,7 +608,7 @@ function FileCheck({
   )
 }
 
-/** The tickets submitted from an analysis, with where each stands; a click opens VOS's list. */
+/** The tickets submitted from an analysis, with where each stands; a click opens it in Tickets. */
 export function TicketChips({
   meta,
   className
@@ -629,7 +618,7 @@ export function TicketChips({
 }): React.JSX.Element | null {
   const tickets = meta.tickets ?? []
   const count = tickets.length
-  const [error, setError] = useState('')
+  const { go } = useNav()
 
   // where they stand now; offline, they show what was last known
   useEffect(() => {
@@ -640,24 +629,20 @@ export function TicketChips({
   return (
     <div className={cx('flex flex-wrap items-center gap-1.5 text-[12px]', className)}>
       {tickets.map((k) => {
-        const [label, color] = STATUS[k.status] ?? [k.status, '#8e8e93']
+        const { label, color } = ticketStatus(k.status)
         return (
           <button
             key={k.ticketId}
             className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white py-0.5 pr-1 pl-2 text-gray-700 transition-colors hover:border-brand-500/40 hover:text-brand-700"
-            title={`${k.title}\n${t('{priority}, submitted {when}', { priority: k.priority, when: formatDateTime(k.submittedAt) })}\n${t("Opens VOS's Ticket Submission and copies the ticket's number, to search for it there")}`}
-            onClick={() => {
-              setError('')
-              api.openTicketInVos(k.caseNo).catch((e) => setError(ipcError(e)))
-            }}
+            title={`${k.title}\n${t('{priority}, submitted {when}', { priority: k.priority, when: formatDateTime(k.submittedAt) })}`}
+            onClick={() => go({ page: 'tickets', ticketId: k.ticketId })}
           >
             <Ticket size={12} />
             <span className="font-mono text-[11.5px]">{k.caseNo}</span>
-            <Badge color={color}>{STATUS[k.status] ? t(label) : label}</Badge>
+            <Badge color={color}>{label}</Badge>
           </button>
         )
       })}
-      {error && <span className="text-red-600">{error}</span>}
     </div>
   )
 }
