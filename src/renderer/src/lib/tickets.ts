@@ -1,4 +1,43 @@
-import { t, tl } from "./i18n";
+import type { SiteTicket, SiteTicketDetail } from '../../../shared/types'
+import { ipcError } from './format'
+import { api } from './hooks'
+import { t, tl } from './i18n'
+import { type Store, storeOf } from './store'
+
+/** Something read from the ticket server: as last read, while it is read again or can't be. */
+interface Loaded<T> {
+  data: T | null
+  loading: boolean
+  error: string
+}
+
+/** What was read, by location and by ticket: there at once when a page is opened again. */
+export const ticketLists = storeOf<Loaded<SiteTicket[]>>({ data: null, loading: false, error: '' })
+export const ticketDetails = storeOf<Loaded<SiteTicketDetail>>({
+  data: null,
+  loading: false,
+  error: ''
+})
+
+async function load<T>(
+  store: Store<Loaded<T>>,
+  key: string,
+  read: () => Promise<T>
+): Promise<void> {
+  if (store.get(key).loading) return
+  store.patch(key, { loading: true })
+  try {
+    store.set(key, { data: await read(), loading: false, error: '' })
+  } catch (e) {
+    store.patch(key, { loading: false, error: ipcError(e) })
+  }
+}
+
+export const loadTickets = (locationId: string): Promise<void> =>
+  load(ticketLists, locationId, () => api.listSiteTickets(locationId))
+
+export const loadTicket = (ticketId: number): Promise<void> =>
+  load(ticketDetails, String(ticketId), () => api.getSiteTicket(ticketId))
 
 /** Where a ticket stands, in VOS's words (its customerStatus). */
 const STATUS: Record<string, [label: string, color: string]> = {

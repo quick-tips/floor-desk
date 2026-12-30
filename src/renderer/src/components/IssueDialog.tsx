@@ -27,9 +27,9 @@ export function NewIssueDialog({
     locationId: '',
     robot: '',
     faultCodes: '',
-    owner: '',
     dumps: [],
     analyses: [],
+    tickets: [],
     ...prefill
   })
   const [busy, setBusy] = useState(false)
@@ -132,14 +132,6 @@ export function NewIssueDialog({
               className={cx(inputCls, 'font-mono')}
               value={form.faultCodes}
               onChange={(e) => update({ faultCodes: e.target.value })}
-            />
-          </Field>
-          <Field label={t('Owner')}>
-            <input
-              className={inputCls}
-              value={form.owner}
-              placeholder={t('Who is on it')}
-              onChange={(e) => update({ owner: e.target.value })}
             />
           </Field>
         </div>

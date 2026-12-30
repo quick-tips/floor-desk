@@ -1,6 +1,6 @@
 // The Issues page's list: problems at a location followed until they are solved, kept in
-// data/issues.json. An issue names the dumps and analyses it is about, and goes on naming them after
-// they are deleted.
+// data/issues.json. An issue names the dumps, analyses and tickets it is about, and goes on naming
+// them after they are deleted.
 
 import { promises as fsp } from 'fs'
 import { join } from 'path'
@@ -46,7 +46,9 @@ async function load(): Promise<Store> {
     throw new Error(t("The saved issues can't be read: {file}", { file: file() }))
   }
   const last = Math.max(0, ...saved.issues.map((i) => i.number))
-  return (cache = { next: Math.max(saved.next ?? 1, last + 1), issues: saved.issues })
+  // issues saved before they could have tickets
+  const issues = saved.issues.map((i) => ({ ...i, tickets: i.tickets ?? [] }))
+  return (cache = { next: Math.max(saved.next ?? 1, last + 1), issues })
 }
 
 /** `fn` changes a copy, which takes the list's place once it is on disk. */
@@ -74,16 +76,16 @@ const links = (all: IssueLink[]): IssueLink[] =>
 
 /** Puts the fields of `input` that are there on the issue. A title can't be emptied. */
 function apply(issue: Issue, input: Partial<IssueInput>, at: string): void {
-  const { title, description, status, priority, locationId, robot, faultCodes, owner } = input
+  const { title, description, status, priority, locationId, robot, faultCodes } = input
   if (title?.trim()) issue.title = title.trim()
   if (description !== undefined) issue.description = description.trim()
   if (priority && TICKET_PRIORITIES.includes(priority)) issue.priority = priority
   if (locationId) issue.locationId = locationId
   if (robot !== undefined) issue.robot = robot.trim()
   if (faultCodes !== undefined) issue.faultCodes = faultCodes.trim()
-  if (owner !== undefined) issue.owner = owner.trim()
   if (input.dumps) issue.dumps = links(input.dumps)
   if (input.analyses) issue.analyses = links(input.analyses)
+  if (input.tickets) issue.tickets = links(input.tickets)
   if (status && status !== issue.status && ISSUE_STATUSES.includes(status)) {
     issue.status = status
     issue.history.push({ id: shortId() + shortId(), at, status })
@@ -110,9 +112,9 @@ export function createIssue(input: IssueInput): Promise<Issue> {
       locationId: '',
       robot: '',
       faultCodes: '',
-      owner: '',
       dumps: [],
       analyses: [],
+      tickets: [],
       history: [],
       createdAt: at,
       updatedAt: at

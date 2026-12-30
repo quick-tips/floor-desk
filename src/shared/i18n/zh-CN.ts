@@ -606,10 +606,9 @@ const zhCN: Record<string, string> = {
   'What is wrong, in a few words': '用几个词说明问题',
   'Robot or equipment': '机器人或设备',
   'Robot code, IP, workstation…': '机器人编号、IP、工作站…',
-  Owner: '负责人',
-  'Who is on it': '由谁处理',
   'Linked to': '关联到',
   Linked: '关联',
+  'Link a ticket…': '关联工单…',
   'Tickets submitted from a linked analysis show here too.':
     '从关联的分析提交的工单也会显示在这里。',
   'Link an analysis…': '关联分析…',

@@ -13,10 +13,10 @@ import {
   ALL_LOCATIONS,
   type SiteTicket,
   type SiteTicketComment,
-  type SiteTicketDetail,
   type SiteTicketFile,
   type TicketPriority
 } from '../../../shared/types'
+import { IssueChips } from '../components/IssueDialog'
 import { usePaneWidth } from '../components/PaneResizer'
 import {
   Badge,
@@ -29,50 +29,24 @@ import {
 } from '../components/ui'
 import { cx, rowCls } from '../lib/cls'
 import { formatBytes, formatDateTime, ipcError, timeAgo } from '../lib/format'
-import { api, useAnalyses, useSettings } from '../lib/hooks'
+import { api, useAnalyses, useIssues, useSettings } from '../lib/hooks'
 import { t, tc } from '../lib/i18n'
 import { ISSUE_PRIORITY_COLORS } from '../lib/issues'
 import { useNav } from '../lib/nav'
-import { type Store, storeOf, useStored } from '../lib/store'
+import { storeOf, useStored } from '../lib/store'
 import {
   isStateChange,
   isTicketClosed,
+  loadTicket,
+  loadTickets,
   ticketCategory,
+  ticketDetails,
   ticketEvent,
+  ticketLists,
   ticketStatus
 } from '../lib/tickets'
 
 type Show = 'open' | 'closed' | 'all'
-
-/** Something read from the ticket server: as last read, while it is read again or can't be. */
-interface Loaded<T> {
-  data: T | null
-  loading: boolean
-  error: string
-}
-
-/** What was read, by location and by ticket: there at once when the page is opened again. */
-const lists = storeOf<Loaded<SiteTicket[]>>({ data: null, loading: false, error: '' })
-const details = storeOf<Loaded<SiteTicketDetail>>({ data: null, loading: false, error: '' })
-
-async function load<T>(
-  store: Store<Loaded<T>>,
-  key: string,
-  read: () => Promise<T>
-): Promise<void> {
-  if (store.get(key).loading) return
-  store.patch(key, { loading: true })
-  try {
-    store.set(key, { data: await read(), loading: false, error: '' })
-  } catch (e) {
-    store.patch(key, { loading: false, error: ipcError(e) })
-  }
-}
-
-const loadList = (locationId: string): Promise<void> =>
-  load(lists, locationId, () => api.listSiteTickets(locationId))
-const loadDetail = (ticketId: number): Promise<void> =>
-  load(details, String(ticketId), () => api.getSiteTicket(ticketId))
 
 /** Tickets' files being downloaded, by file: a download goes on when the page is left. */
 const downloads = storeOf<{ busy?: boolean; path?: string; error?: string }>({})
@@ -90,10 +64,10 @@ export default function TicketsPage({ ticketId }: { ticketId?: number }): React.
 
   const locations = settings?.locations ?? []
   const locationId = settings?.activeLocationId ?? ''
-  const { data, loading, error } = useStored(lists, locationId)
+  const { data, loading, error } = useStored(ticketLists, locationId)
 
   useEffect(() => {
-    if (locationId) void loadList(locationId)
+    if (locationId) void loadTickets(locationId)
   }, [locationId])
 
   const all = locationId === ALL_LOCATIONS
@@ -136,8 +110,8 @@ export default function TicketsPage({ ticketId }: { ticketId?: number }): React.
               disabled={!locationId || loading}
               icon={<RefreshCw size={12} className={cx(loading && 'animate-spin')} />}
               onClick={() => {
-                void loadList(locationId)
-                if (ticketId) void loadDetail(ticketId)
+                void loadTickets(locationId)
+                if (ticketId) void loadTicket(ticketId)
               }}
             >
               {t('Refresh')}
@@ -273,11 +247,12 @@ function TicketView({
 }): React.JSX.Element {
   const { go } = useNav()
   const [analyses] = useAnalyses()
-  const { data, error } = useStored(details, String(ticketId))
+  const [issues] = useIssues()
+  const { data, error } = useStored(ticketDetails, String(ticketId))
   const [vosError, setVosError] = useState('')
 
   useEffect(() => {
-    void loadDetail(ticketId)
+    void loadTicket(ticketId)
   }, [ticketId])
 
   const ticket = data?.ticket ?? listed
@@ -306,6 +281,14 @@ function TicketView({
             {ticket.title}
           </h2>
           <p className="selectable font-mono text-[11.5px] text-gray-500">{ticket.caseNo}</p>
+          <IssueChips
+            issues={issues.filter(
+              (i) =>
+                i.tickets.some((l) => l.id === String(ticketId)) ||
+                i.analyses.some((l) => from.some((a) => a.id === l.id))
+            )}
+            className="mt-1.5"
+          />
         </div>
         <Priority priority={ticket.priority} />
         <Badge color={status.color}>{status.label}</Badge>

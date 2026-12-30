@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { CircleDot, FolderTree, Plus, ScrollText, Trash2, X } from 'lucide-react'
+import { CircleDot, FolderTree, Plus, ScrollText, Ticket, Trash2, X } from 'lucide-react'
 import {
   ALL_LOCATIONS,
   type Issue,
@@ -43,6 +43,7 @@ import {
 } from '../lib/issues'
 import { useNav } from '../lib/nav'
 import { storeOf, useStored } from '../lib/store'
+import { loadTickets, ticketLists, ticketStatus } from '../lib/tickets'
 
 type Show = 'unresolved' | 'resolved' | 'all'
 
@@ -83,9 +84,8 @@ export default function IssuesPage({ issueId }: { issueId?: string }): React.JSX
           i.description,
           i.robot,
           i.faultCodes,
-          i.owner,
           locName(i),
-          ...[...i.dumps, ...i.analyses].map((l) => l.name),
+          ...[...i.dumps, ...i.analyses, ...i.tickets].map((l) => l.name),
           ...i.history.map((h) => h.text ?? '')
         ].some((s) => s.toLowerCase().includes(needle))
     )
@@ -183,7 +183,6 @@ export default function IssuesPage({ issueId }: { issueId?: string }): React.JSX
                   <span className="truncate">
                     <span className="tabular-nums">#{i.number}</span>
                     {i.robot && ` · ${i.robot}`}
-                    {i.owner && ` · ${i.owner}`}
                   </span>
                   {showLocBadge && locName(i) && (
                     <Badge className="shrink-0 py-0 text-[10px]">{locName(i)}</Badge>
@@ -257,7 +256,22 @@ function IssueView({
 
   const dumpLocs = new Map(lib.dumps.map((d) => [d.id, d.locationId]))
   const linkedAnalyses = analyses.filter((a) => issue.analyses.some((l) => l.id === a.id))
-  const withTickets = linkedAnalyses.filter((a) => a.tickets?.length)
+  /** Tickets linked by hand, each on a line of its own; the rest came with an analysis. */
+  const byHand = new Set(issue.tickets.map((l) => l.id))
+  const withTickets = linkedAnalyses.filter((a) =>
+    a.tickets?.some((k) => !byHand.has(String(k.ticketId)))
+  )
+  const submitted = new Set(
+    linkedAnalyses.flatMap((a) => (a.tickets ?? []).map((k) => String(k.ticketId)))
+  )
+
+  // the site's tickets, to link one and to say where the linked ones stand
+  const hasProject = !!locations.find((l) => l.id === issue.locationId)?.vosProjectCode
+  const site = useStored(ticketLists, issue.locationId)
+  const siteTickets = site.data ?? []
+  useEffect(() => {
+    if (hasProject) void loadTickets(issue.locationId)
+  }, [hasProject, issue.locationId])
 
   return (
     <div className="flex min-h-full flex-col">
@@ -321,14 +335,6 @@ function IssueView({
                   </option>
                 ))}
               </select>
-            </Field>
-            <Field label={t('Owner')}>
-              <SavedText
-                className="w-full"
-                value={issue.owner}
-                placeholder={t('Who is on it')}
-                onSave={(owner) => save({ owner })}
-              />
             </Field>
             <Field label={t('Robot or equipment')}>
               <SavedText
@@ -405,6 +411,44 @@ function IssueView({
             onOpen={(id) => go({ page: 'logs', dumpId: id })}
             onChange={(links) => save({ dumps: links })}
           />
+          {(hasProject || issue.tickets.length > 0) && (
+            <Links
+              icon={<Ticket size={14} />}
+              links={issue.tickets}
+              options={siteTickets
+                .filter((k) => !submitted.has(String(k.ticketId)))
+                .map((k) => ({
+                  id: String(k.ticketId),
+                  name: k.title,
+                  note: [ticketStatus(k.status).label, k.createdAt && formatDate(k.createdAt)]
+                    .filter(Boolean)
+                    .join(' · ')
+                }))}
+              // one that isn't listed may only be out of reach: it opens all the same
+              existing={
+                new Map([
+                  ...issue.tickets.map((l): [string, string] => [l.id, l.name]),
+                  ...siteTickets.map((k): [string, string] => [String(k.ticketId), k.title])
+                ])
+              }
+              badge={(id) => {
+                const k = siteTickets.find((x) => String(x.ticketId) === id)
+                if (!k) return null
+                const { label, color } = ticketStatus(k.status)
+                return (
+                  <Badge color={color} className="shrink-0">
+                    {label}
+                  </Badge>
+                )
+              }}
+              addLabel={
+                site.loading && !site.data ? t('Loading tickets from VOS…') : t('Link a ticket…')
+              }
+              hint={hasProject ? site.error : undefined}
+              onOpen={(id) => go({ page: 'tickets', ticketId: Number(id) })}
+              onChange={(links) => save({ tickets: links })}
+            />
+          )}
           {withTickets.length > 0 && (
             <div className="space-y-2 p-4">
               {withTickets.map((a) => (
@@ -500,13 +544,15 @@ function RemoveButton({
   )
 }
 
-/** The dumps or analyses an issue is about, and a list to add one from. */
+/** The dumps, analyses or tickets an issue is about, and a list to add one from. */
 function Links({
   icon,
   links,
   options,
   existing,
+  badge,
   addLabel,
+  hint,
   onOpen,
   onChange
 }: {
@@ -516,7 +562,11 @@ function Links({
   options: (IssueLink & { note?: string })[]
   /** Everything there is, by id, with its name now: a link to anything else was deleted. */
   existing: Map<string, string>
+  /** Where a linked one stands. */
+  badge?: (id: string) => ReactNode
   addLabel: string
+  /** Why there may be nothing to add. */
+  hint?: string
   onOpen: (id: string) => void
   onChange: (links: IssueLink[]) => void
 }): React.JSX.Element {
@@ -540,6 +590,7 @@ function Links({
                 {name}
               </button>
             )}
+            {badge?.(l.id)}
             <RemoveButton
               title={t('Remove link')}
               onClick={() => onChange(links.filter((x) => x.id !== l.id))}
@@ -564,6 +615,7 @@ function Links({
           </option>
         ))}
       </select>
+      {hint && <p className="px-1 text-[11.5px] leading-snug text-gray-500">{hint}</p>}
     </div>
   )
 }

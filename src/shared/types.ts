@@ -792,8 +792,9 @@ export const ISSUE_STATUSES = ['open', 'progress', 'waiting', 'resolved'] as con
 
 export type IssueStatus = (typeof ISSUE_STATUSES)[number]
 
-/** A dump or analysis an issue is about. */
+/** A dump, analysis or ticket an issue is about. */
 export interface IssueLink {
+  /** A ticket's is its ticketId, as text. */
   id: string
   /** Its name when it was linked: what is left of it once it is deleted. */
   name: string
@@ -807,7 +808,10 @@ export interface IssueHistoryEntry {
   status?: IssueStatus
 }
 
-/** A problem at a location, followed on the Issues page until it is solved (src/main/issues.ts). */
+/**
+ * A problem at a location, followed on the Issues page until it is solved (src/main/issues.ts). The
+ * list is the on-site engineer's own: it stays on this computer.
+ */
 export interface Issue {
   id: string
   /** Counts up from 1 over all locations, shown as "#12". */
@@ -821,11 +825,11 @@ export interface Issue {
   /** The robot's code or IP, or the workstation, printer… it is about. */
   robot: string
   faultCodes: string
-  /** Who is on it. */
-  owner: string
   dumps: IssueLink[]
   /** The tickets submitted from these are the issue's too. */
   analyses: IssueLink[]
+  /** VOS tickets linked by hand, whoever submitted them. */
+  tickets: IssueLink[]
   /** Oldest first. */
   history: IssueHistoryEntry[]
   createdAt: string
