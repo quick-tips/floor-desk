@@ -16,13 +16,10 @@ import {
 import {
   type Issue,
   ISSUE_STATUSES,
-  type IssueChange,
   type IssueHistoryEntry,
   type IssueInput,
   type IssueLink,
-  type IssueNote,
   type IssuePatch,
-  type IssueStatus,
   TICKET_PRIORITIES
 } from '../shared/types'
 import { broadcast, nowIso, paths, shortId, writeJson } from './util'
@@ -38,67 +35,6 @@ interface Store {
 let cache: Store | null = null
 /** Changes one at a time, so that the last one written is the last one made. */
 let queue: Promise<unknown> = Promise.resolve()
-
-/** What the first version of the list called them. */
-const OLD_STATUSES: Record<string, IssueStatus> = {
-  open: 'submitted',
-  progress: 'working',
-  waiting: 'waitingParts'
-}
-const statusNow = (s: string): IssueStatus => OLD_STATUSES[s] ?? (s as IssueStatus)
-
-/** What the first versions had: a description, and statuses and notes kept in the history. */
-type OldIssue = Issue & { description?: string }
-type OldChange = IssueChange | { field: 'description'; from: string; to: string }
-type OldEntry = Omit<IssueHistoryEntry, 'changes'> & {
-  changes?: OldChange[]
-  status?: string
-  text?: string
-}
-
-/**
- * An issue as it was saved, in today's form. A description becomes a note, in the history too:
- * each text it had is a note that took the place of the one before.
- */
-function upgraded({ description = '', ...saved }: OldIssue): Issue {
-  const old: OldEntry[] = saved.history
-  let texts = 0
-  const asNote = (at: string, text: string): IssueNote[] =>
-    text ? [{ id: `${saved.id}-${texts++}`, at, text }] : []
-  const edits = old.flatMap((h) => h.changes ?? []).filter((c) => c.field === 'description')
-  let described = asNote(saved.createdAt, edits[0]?.from ?? description)
-
-  let status: IssueStatus = 'submitted'
-  const notes: IssueNote[] = [...(saved.notes ?? [])]
-  const history = old.map(({ status: to, text, changes = [], ...entry }): IssueHistoryEntry => {
-    if (text !== undefined) {
-      const note = { id: entry.id, at: entry.at, text }
-      notes.push(note)
-      return { ...entry, changes: [{ field: 'notes', added: [note], removed: [] }] }
-    }
-    if (to) {
-      const from = status
-      status = statusNow(to)
-      return { ...entry, changes: [{ field: 'status', from, to: status }] }
-    }
-    return {
-      ...entry,
-      changes: changes.map((c): IssueChange => {
-        if (c.field !== 'description') return c
-        const removed = described
-        described = asNote(entry.at, c.to)
-        return { field: 'notes', added: described, removed }
-      })
-    }
-  })
-  return {
-    ...saved,
-    status: statusNow(saved.status),
-    tickets: saved.tickets ?? [],
-    notes: [...notes, ...described],
-    history
-  }
-}
 
 /** Throws when the file is there but can't be read, so that no change replaces it with an empty one. */
 async function load(): Promise<Store> {
@@ -120,7 +56,7 @@ async function load(): Promise<Store> {
     throw new Error(t("The saved issues can't be read: {file}", { file: file() }))
   }
   const last = Math.max(0, ...saved.issues.map((i) => i.number))
-  return (cache = { next: Math.max(saved.next ?? 1, last + 1), issues: saved.issues.map(upgraded) })
+  return (cache = { next: Math.max(saved.next ?? 1, last + 1), issues: saved.issues })
 }
 
 /** `fn` changes a copy, which takes the list's place once it is on disk. */
