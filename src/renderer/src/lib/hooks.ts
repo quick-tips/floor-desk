@@ -6,6 +6,7 @@ import {
   type AgentModel,
   ALL_LOCATIONS,
   type AnalysisMeta,
+  type Issue,
   type Job,
   type LibraryState,
   type Location,
@@ -76,6 +77,11 @@ export function useSkillSuggestions(): SkillSuggestion[] {
 export function useAnalyses(): [AnalysisMeta[], () => void] {
   const [d, r] = useIpcData(api.listAnalyses, ['analyses:changed'], [] as AnalysisMeta[])
   return [d, r]
+}
+
+export function useIssues(): [Issue[], boolean] {
+  const [d, , loaded] = useIpcData(api.listIssues, ['issues:changed'], [] as Issue[])
+  return [d, loaded]
 }
 
 export function useJobs(): Job[] {

@@ -787,6 +787,54 @@ export interface AnalysisTicket {
   status: string
 }
 
+/** Where an issue stands, in the order it usually goes. */
+export const ISSUE_STATUSES = ['open', 'progress', 'waiting', 'resolved'] as const
+
+export type IssueStatus = (typeof ISSUE_STATUSES)[number]
+
+/** A dump or analysis an issue is about. */
+export interface IssueLink {
+  id: string
+  /** Its name when it was linked: what is left of it once it is deleted. */
+  name: string
+}
+
+/** A note on an issue (`text`), or a change of its status. */
+export interface IssueHistoryEntry {
+  id: string
+  at: string
+  text?: string
+  status?: IssueStatus
+}
+
+/** A problem at a location, followed on the Issues page until it is solved (src/main/issues.ts). */
+export interface Issue {
+  id: string
+  /** Counts up from 1 over all locations, shown as "#12". */
+  number: number
+  title: string
+  description: string
+  status: IssueStatus
+  /** On the scale tickets use: P0 is the most urgent. */
+  priority: TicketPriority
+  locationId: string
+  /** The robot's code or IP, or the workstation, printer… it is about. */
+  robot: string
+  faultCodes: string
+  /** Who is on it. */
+  owner: string
+  dumps: IssueLink[]
+  /** The tickets submitted from these are the issue's too. */
+  analyses: IssueLink[]
+  /** Oldest first. */
+  history: IssueHistoryEntry[]
+  createdAt: string
+  updatedAt: string
+}
+
+/** What the user fills in of an issue. */
+export type IssueInput = Omit<Issue, 'id' | 'number' | 'history' | 'createdAt' | 'updatedAt'>
+
 /** What the Submit ticket dialog starts with. */
 export interface TicketSetup {
   /** Why no ticket can be submitted for this analysis now. */

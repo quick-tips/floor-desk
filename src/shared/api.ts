@@ -9,6 +9,8 @@ import type {
   FloorMap,
   FloorPicksInput,
   FloorPicksTestResult,
+  Issue,
+  IssueInput,
   Job,
   LibraryState,
   Location,
@@ -419,6 +421,20 @@ export interface RlaApi {
   /** Opens VOS's Ticket Submission and copies the ticket's number, to search for there. */
   openTicketInVos(caseNo: string): Promise<void>
 
+  // issues
+  listIssues(): Promise<Issue[]>
+
+  createIssue(input: IssueInput): Promise<Issue>
+
+  /** Changes the fields given. A new status is added to the issue's history. */
+  updateIssue(id: string, patch: Partial<IssueInput>): Promise<Issue>
+
+  addIssueNote(id: string, text: string): Promise<Issue>
+
+  deleteIssueNote(id: string, noteId: string): Promise<Issue>
+
+  deleteIssue(id: string): Promise<void>
+
   // events from main
   on(channel: RlaEventChannel, listener: (...args: unknown[]) => void): () => void
 }
@@ -434,6 +450,7 @@ export type RlaEventChannel =
   | 'analyses:changed'
   | 'analysis:event'
   | 'analysis:translation'
+  | 'issues:changed'
   | 'ticket:progress'
   | 'ticket:rewrite'
   | 'vos:changed'

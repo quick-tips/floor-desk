@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ChevronRight,
+  CircleDot,
   Clock,
   FileText,
   FolderOpen,
@@ -35,6 +36,7 @@ import {
 } from '../../../shared/types'
 import { ConfidenceBadge } from '../components/ConfidenceBadge'
 import { ContinueDialog } from '../components/ContinueDialog'
+import { IssueChips, NewIssueDialog } from '../components/IssueDialog'
 import { usePaneWidth } from '../components/PaneResizer'
 import { Markdown } from '../components/Markdown'
 import { ReportPane } from '../components/ReportPane'
@@ -47,6 +49,7 @@ import {
   activeLocationOf,
   api,
   useAnalyses,
+  useIssues,
   useLibrary,
   useSettings,
   useSkillSuggestions
@@ -71,6 +74,7 @@ import {
   toolSummary,
   TranscriptItem
 } from '../lib/transcript'
+import { issueAboutDump } from '../lib/issues'
 import { type LinkScope, LinkScopeContext } from '../lib/links'
 import { useNav } from '../lib/nav'
 import { dateLocale, t, tj, tl } from '../lib/i18n'
@@ -249,6 +253,10 @@ function AnalysisView({
   const [choosing, setChoosing] = useState(false)
   /** The Submit ticket dialog is open. */
   const [ticketing, setTicketing] = useState(false)
+  /** The New issue dialog is open. */
+  const [filing, setFiling] = useState(false)
+  const [issues] = useIssues()
+  const [lib] = useLibrary()
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
   // links and paths in the conversation and the report: looked for where this analysis worked
@@ -316,6 +324,7 @@ function AnalysisView({
   const failed = meta.status === 'error'
   const stopped = meta.status === 'stopped'
   const reportLang = resolveReportLanguage(meta.reportLanguage)
+  const dump = lib.dumps.find((d) => d.id === meta.dumpId)
 
   /** `gemini`: on Gemini models alone from now on (agy, after its other models' quota ran out). */
   const resume = async (gemini = false): Promise<void> => {
@@ -360,6 +369,20 @@ function AnalysisView({
           />
         )}
         {ticketing && <TicketDialog meta={meta} onClose={() => setTicketing(false)} />}
+        {filing && (
+          <NewIssueDialog
+            prefill={{
+              dumps: [{ id: meta.dumpId, name: meta.dumpName }],
+              ...(dump && issueAboutDump(dump)),
+              ...(meta.locationId && { locationId: meta.locationId }),
+              title: meta.title,
+              description: meta.findings?.cause ?? '',
+              faultCodes: meta.findings?.codes.join(', ') ?? '',
+              analyses: [{ id: meta.id, name: meta.title }]
+            }}
+            onClose={() => setFiling(false)}
+          />
+        )}
         <header className="app-drag border-b border-black/[0.08] bg-white/90 px-5 py-3.5 backdrop-blur-xl">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
@@ -436,6 +459,10 @@ function AnalysisView({
               </div>
               {meta.findings && <FindingsChips findings={meta.findings} className="mt-1.5" />}
               <TicketChips meta={meta} className="mt-1.5" />
+              <IssueChips
+                issues={issues.filter((i) => i.analyses.some((l) => l.id === meta.id))}
+                className="mt-1.5"
+              />
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               {running && (
@@ -487,6 +514,13 @@ function AnalysisView({
                   {t('Submit ticket')}
                 </Button>
               )}
+              <Button
+                size="sm"
+                icon={<CircleDot size={13} />}
+                onClick={() => setFiling(true)}
+                title={t('New issue from this analysis')}
+                aria-label={t('New issue from this analysis')}
+              />
               <Button
                 size="sm"
                 icon={<FolderOpen size={13} />}

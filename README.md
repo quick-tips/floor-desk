@@ -53,8 +53,8 @@ runs on its own copy of the skill.
 
 ## Where data is kept
 
-`%APPDATA%\robot-log-analyzer` (it keeps the app's old name): settings, the dump library, analyses
-and encrypted VOS passwords.
+`%APPDATA%\robot-log-analyzer` (it keeps the app's old name): settings, the dump library, analyses,
+issues and encrypted VOS passwords.
 
 ## Code map
 

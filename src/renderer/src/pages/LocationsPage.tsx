@@ -20,7 +20,7 @@ import { usePaneWidth } from "../components/PaneResizer";
 import { PasswordField } from "../components/PasswordField";
 import { Badge, Button, Empty, Field, SettingsCard } from "../components/ui";
 import { cx, inputBase, inputCls, rowCls } from "../lib/cls";
-import { api, useAnalyses, useLibrary, useSettings } from "../lib/hooks";
+import { api, useAnalyses, useIssues, useLibrary, useSettings } from "../lib/hooks";
 import { useNav } from "../lib/nav";
 import {
   clockCheck,
@@ -205,6 +205,7 @@ function LocationEditor({
   onDeleted: () => void
 }): React.JSX.Element {
   const { go } = useNav()
+  const [issues] = useIssues()
   const [loc, setLoc] = useState<Location>(initial)
   const [savedSnapshot, setSavedSnapshot] = useState<Location>(initial)
   const [msg, setMsg] = useState('')
@@ -380,6 +381,7 @@ function LocationEditor({
     if (!canDelete) return
     const fallback = settings.locations.find((l) => l.id !== loc.id)
     const fallbackName = fallback?.name ?? 'Default'
+    const issueCount = issues.filter((i) => i.locationId === loc.id).length
     const detail = [
       t('Files on disk are not deleted.'),
       dumpCount > 0 &&
@@ -394,6 +396,13 @@ function LocationEditor({
           analysisCount,
           '{n} existing analysis will be moved to "{fallback}".',
           '{n} existing analyses will be moved to "{fallback}".',
+          { fallback: fallbackName }
+        ),
+      issueCount > 0 &&
+        tp(
+          issueCount,
+          '{n} issue will be moved to "{fallback}".',
+          '{n} issues will be moved to "{fallback}".',
           { fallback: fallbackName }
         )
     ]

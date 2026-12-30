@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getLanguage, resolveUiLanguage, setLanguage } from "../../shared/i18n";
 import {
   Bot,
+  CircleDot,
   Clock3,
   FolderTree,
   History,
@@ -22,6 +23,7 @@ import { unmatchedModels } from "./lib/robot";
 import { t, tl } from "./lib/i18n";
 import LogsPage from "./pages/LogsPage";
 import AnalysesPage from "./pages/AnalysesPage";
+import IssuesPage from './pages/IssuesPage'
 import SkillPage from "./pages/SkillPage";
 import RobotTypesPage from "./pages/RobotTypesPage";
 import LocationsPage from "./pages/LocationsPage";
@@ -45,7 +47,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         page: 'analyses',
         label: tl('Analyses'),
         icon: <ScrollText size={16} strokeWidth={1.85} />
-      }
+      },
+      { page: 'issues', label: tl('Issues'), icon: <CircleDot size={16} strokeWidth={1.85} /> }
     ]
   },
   {
@@ -193,6 +196,7 @@ function App(): React.JSX.Element {
             )}
             {route.page === 'errorMap' && <ErrorMapPage />}
             {route.page === 'analyses' && <AnalysesPage analysisId={route.analysisId} />}
+            {route.page === 'issues' && <IssuesPage issueId={route.issueId} />}
             {route.page === 'skill' && <SkillPage />}
             {route.page === 'robots' && (
               <RobotTypesPage typeId={route.typeId} prefill={route.prefill} />

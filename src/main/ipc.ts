@@ -5,6 +5,7 @@ import {
   analysisSkillSuggestionsMarkdown,
   type ContinueChoice,
   type FloorPicksInput,
+  type IssueInput,
   type Location,
   type NewAnalysisInput,
   type ReportLanguage,
@@ -26,6 +27,7 @@ import * as dialogs from './dialogs'
 import * as dumpExport from './dumpExport'
 import * as floorMap from './floorMap'
 import * as floorPicks from './floorPicks'
+import * as issues from './issues'
 import * as library from './library'
 import * as links from './links'
 import * as media from './media'
@@ -79,6 +81,7 @@ export function registerIpc(): void {
     await floorPicks.setPassword(id, '')
     await agent.reassignLocation(id, fallbackId)
     await library.reassignLocation(id, fallbackId)
+    await issues.reassignLocation(id, fallbackId)
     return settings
   })
   h('agents:detect', async (_e, kind: AgentKind) => (await agents()).detect(kind))
@@ -339,6 +342,14 @@ export function registerIpc(): void {
   h('tickets:cancel', (_e, id: string) => tickets.cancelTicket(id))
   h('tickets:refresh', (_e, id: string) => tickets.refreshTickets(id))
   h('tickets:openInVos', (_e, caseNo: string) => tickets.openTicketInVos(String(caseNo)))
+
+  // ---- issues
+  h('issues:list', () => issues.listIssues())
+  h('issues:create', (_e, input: IssueInput) => issues.createIssue(input))
+  h('issues:update', (_e, id: string, patch: Partial<IssueInput>) => issues.updateIssue(id, patch))
+  h('issues:addNote', (_e, id: string, text: string) => issues.addIssueNote(id, text))
+  h('issues:deleteNote', (_e, id: string, noteId: string) => issues.deleteIssueNote(id, noteId))
+  h('issues:delete', (_e, id: string) => issues.deleteIssue(id))
 
   // ---- report translations
   h('translations:list', (_e, id: string) => translate.listTranslations(id))

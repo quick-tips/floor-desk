@@ -31,6 +31,7 @@ import {
 } from '../../../shared/types'
 import { Badge, Button, Empty, SearchBox } from '../components/ui'
 import VosErrorsPanel from '../components/VosErrorsPanel'
+import { IssueChips, NewIssueDialog } from '../components/IssueDialog'
 import { usePaneWidth } from '../components/PaneResizer'
 import { SortHeader } from '../components/SortHeader'
 import DumpMediaCard from '../components/DumpMedia'
@@ -43,6 +44,7 @@ import {
   api,
   locationById,
   useAnalyses,
+  useIssues,
   useJobs,
   useLibrary,
   useRobotTypes,
@@ -58,6 +60,7 @@ import {
   type SiteClocks,
   siteClocks
 } from '../../../shared/timezone'
+import { byUrgency, issueAboutDump } from '../lib/issues'
 import { suggestType, typeOf, unmatchedModels } from '../lib/robot'
 import { useNav } from '../lib/nav'
 import { type Sort, useSort } from '../lib/useSort'
@@ -612,7 +615,10 @@ function DumpDetail({
   const { go, newAnalysis } = useNav()
   const pane = usePaneWidth('dump-detail', { def: 408, min: 320, max: 760 }, 'left')
   const [analyses] = useAnalyses()
+  const [issues] = useIssues()
   const [notes, setNotes] = useState(dump.notes)
+  /** The New issue dialog is open. */
+  const [filing, setFiling] = useState(false)
   const detected = types.find((ty) => ty.id === dump.detectedTypeId)
   const [lib] = useLibrary()
   const exportFormat = useSettings()?.exportFormat ?? 'tar.gz'
@@ -623,6 +629,7 @@ function DumpDetail({
     [dump, location, lib.dumps]
   )
   const forDump = analyses.filter((a) => a.dumpId === dump.id)
+  const dumpIssues = issues.filter((i) => i.dumps.some((l) => l.id === dump.id)).sort(byUrgency)
   const r = dump.robot
   const mainVersions = [
     'nav_process',
@@ -964,7 +971,29 @@ function DumpDetail({
             ))}
           </div>
         </section>
+
+        <section className="mac-card p-3.5">
+          <div className="mb-2 flex items-center justify-between">
+            <h3 className="text-[11.5px] font-semibold text-gray-500">
+              {t('Issues ({n})', { n: dumpIssues.length })}
+            </h3>
+            <button
+              className="text-[11.5px] font-medium text-brand-600 hover:underline"
+              onClick={() => setFiling(true)}
+            >
+              {t('New issue')}
+            </button>
+          </div>
+          {dumpIssues.length === 0 && <p className="text-[12px] text-gray-400">{t('None yet.')}</p>}
+          <IssueChips issues={dumpIssues} />
+        </section>
       </div>
+      {filing && (
+        <NewIssueDialog
+          prefill={{ ...issueAboutDump(dump), description: dump.notes }}
+          onClose={() => setFiling(false)}
+        />
+      )}
       {pane.handle}
     </aside>
   )

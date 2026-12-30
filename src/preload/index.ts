@@ -135,6 +135,13 @@ const api: RlaApi = {
   refreshTickets: (analysisId) => inv('tickets:refresh', analysisId),
   openTicketInVos: (caseNo) => inv('tickets:openInVos', caseNo),
 
+  listIssues: () => inv('issues:list'),
+  createIssue: (input) => inv('issues:create', input),
+  updateIssue: (id, patch) => inv('issues:update', id, patch),
+  addIssueNote: (id, text) => inv('issues:addNote', id, text),
+  deleteIssueNote: (id, noteId) => inv('issues:deleteNote', id, noteId),
+  deleteIssue: (id) => inv('issues:delete', id),
+
   on: (channel, listener) => {
     const wrapped = (_e: Electron.IpcRendererEvent, ...args: unknown[]): void => listener(...args)
     ipcRenderer.on(channel, wrapped)
