@@ -6,17 +6,21 @@ import {
   ISSUE_STATUSES,
   type IssueLink,
   type IssuePatch,
-  type Location,
-  TICKET_PRIORITIES,
-  type TicketPriority
+  type Location
 } from '../../../shared/types'
-import { IssueStatusDot, NewIssueDialog } from '../components/IssueDialog'
+import {
+  IssuePriorityField,
+  IssueStatusDot,
+  NewIssueDialog,
+  PriorityBadge
+} from '../components/IssueDialog'
 import { IssueHistory } from '../components/IssueHistory'
 import { usePaneWidth } from '../components/PaneResizer'
 import { TicketChips } from '../components/TicketDialog'
 import {
   Badge,
   Button,
+  CountLabel,
   Empty,
   ErrorNote,
   Field,
@@ -35,12 +39,7 @@ import {
   useSettings
 } from '../lib/hooks'
 import { t, tc } from '../lib/i18n'
-import {
-  byUrgency,
-  ISSUE_PRIORITY_COLORS,
-  ISSUE_PRIORITY_LABELS,
-  issueStatusLabel
-} from '../lib/issues'
+import { byUrgency, issueStatusLabel } from '../lib/issues'
 import { useNav } from '../lib/nav'
 import { storeOf, useStored } from '../lib/store'
 import { loadTickets, ticketLists, ticketStatus } from '../lib/tickets'
@@ -122,10 +121,10 @@ export default function IssuesPage({ issueId }: { issueId?: string }): React.JSX
             options={[
               {
                 value: 'unresolved',
-                label: <Count label={t('Unresolved')} n={here.length - resolved} />
+                label: <CountLabel label={t('Unresolved')} n={here.length - resolved} />
               },
-              { value: 'resolved', label: <Count label={t('Resolved')} n={resolved} /> },
-              { value: 'all', label: <Count label={tc('issue', 'All')} n={here.length} /> }
+              { value: 'resolved', label: <CountLabel label={t('Resolved')} n={resolved} /> },
+              { value: 'all', label: <CountLabel label={tc('issue', 'All')} n={here.length} /> }
             ]}
           />
         </header>
@@ -171,12 +170,7 @@ export default function IssuesPage({ issueId }: { issueId?: string }): React.JSX
                   >
                     {i.title}
                   </span>
-                  <Badge
-                    color={ISSUE_PRIORITY_COLORS[i.priority]}
-                    className="shrink-0 py-0 text-[10px]"
-                  >
-                    {i.priority}
-                  </Badge>
+                  <PriorityBadge priority={i.priority} className="shrink-0 py-0 text-[10px]" />
                 </div>
                 <div className="mt-1 flex items-center gap-2 pl-4 text-[11.5px] text-gray-500">
                   <span className="shrink-0">
@@ -220,15 +214,6 @@ export default function IssuesPage({ issueId }: { issueId?: string }): React.JSX
         )}
       </section>
     </div>
-  )
-}
-
-function Count({ label, n }: { label: string; n: number }): React.JSX.Element {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      {label}
-      <span className="text-gray-400 tabular-nums">{n}</span>
-    </span>
   )
 }
 
@@ -338,19 +323,10 @@ function IssueView({
 
         <SettingsCard title={t('Details')}>
           <div className="grid grid-cols-2 gap-4 p-4">
-            <Field label={t('Priority')}>
-              <select
-                className={inputCls}
-                value={issue.priority}
-                onChange={(e) => save({ priority: e.target.value as TicketPriority })}
-              >
-                {[...TICKET_PRIORITIES].reverse().map((p) => (
-                  <option key={p} value={p}>
-                    {t(ISSUE_PRIORITY_LABELS[p])}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <IssuePriorityField
+              value={issue.priority}
+              onChange={(priority) => save({ priority })}
+            />
             <Field label={t('Robot or equipment')}>
               <SavedText
                 className="w-full"

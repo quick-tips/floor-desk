@@ -16,7 +16,7 @@ import type { PhoneMedia } from '../shared/phone'
 import type { Dump } from '../shared/types'
 import { utcOffsetLabel, wallHere } from '../shared/vos'
 import { getDump, recountMedia } from './library'
-import { broadcast, errMsg, exists, isInside, moveFile } from './util'
+import { broadcast, errMsg, exists, isInside, moveFile, safeFileName } from './util'
 import { t, tl } from '../shared/i18n'
 
 const dirOf = (dump: Dump): string => join(dump.path, DUMP_MEDIA_DIR)
@@ -34,11 +34,7 @@ async function dumpOf(id: string): Promise<Dump> {
  * are hidden, and uploads in progress), a lower-case extension.
  */
 function cleanName(raw: string): string {
-  const name = basename(raw.replace(/\\/g, '/'))
-    // eslint-disable-next-line no-control-regex
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
-    .trim()
-    .replace(/[. ]+$/, '')
+  const name = safeFileName(basename(raw.replace(/\\/g, '/')))
   const ext = extname(name)
   let base = name.slice(0, name.length - ext.length).slice(0, 100) || 'media'
   if (base.startsWith('.')) base = `_${base.slice(1)}`

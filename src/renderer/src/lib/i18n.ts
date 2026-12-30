@@ -1,7 +1,7 @@
 import { createElement, Fragment, type ReactNode } from 'react'
 import { t } from '../../../shared/i18n'
 
-export { dateLocale, getLanguage, t, tc, tl, tp } from '../../../shared/i18n'
+export { dateLocale, t, tc, tl, tp } from '../../../shared/i18n'
 
 /**
  * t() with elements for its {name}s, for text with links or bold words in it:

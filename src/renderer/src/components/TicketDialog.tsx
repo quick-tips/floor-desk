@@ -26,7 +26,7 @@ import { t, tl } from '../lib/i18n'
 import { useNav } from '../lib/nav'
 import { ticketStatus } from '../lib/tickets'
 import { ReportLanguageSelect } from './ReportLanguageSelect'
-import { Badge, Button, Field, Modal } from './ui'
+import { Badge, Button, Field, FooterError, Modal } from './ui'
 
 const PRIORITY_LABELS: Record<TicketPriority, string> = {
   P3: tl('P3 - Other'),
@@ -155,9 +155,7 @@ export function TicketDialog({
         width="max-w-md"
         footer={
           <>
-            {error && (
-              <span className="mr-auto self-center text-[12.5px] text-red-600">{error}</span>
-            )}
+            {error && <FooterError>{error}</FooterError>}
             <Button variant="secondary" onClick={onClose}>
               {t('Close')}
             </Button>
@@ -272,7 +270,7 @@ export function TicketDialog({
               <span className="truncate">{progressText(progress)}</span>
             </span>
           ) : (
-            error && <span className="mr-auto self-center text-[12.5px] text-red-600">{error}</span>
+            error && <FooterError>{error}</FooterError>
           )}
           <Button
             variant="secondary"

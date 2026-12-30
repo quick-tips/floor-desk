@@ -138,6 +138,14 @@ export function shortId(): string {
   return randomBytes(3).toString('hex')
 }
 
+/** `s` as a file name: without what Windows refuses in one. */
+export const safeFileName = (s: string): string =>
+  [...s]
+    .map((ch) => (ch.charCodeAt(0) < 32 || '<>:"/\\|?*'.includes(ch) ? '_' : ch))
+    .join('')
+    .trim()
+    .replace(/[. ]+$/, '')
+
 export function slugify(s: string): string {
   return s
     .trim()

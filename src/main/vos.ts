@@ -78,6 +78,7 @@ import {
   paths,
   readJson,
   type Rec,
+  safeFileName,
   writeJson
 } from './util'
 
@@ -1213,13 +1214,6 @@ export async function getErrorRange(q: VosErrorRangeQuery): Promise<VosErrorRang
   const r = await fetchBetween(c, q.vin, from, to, { name, cache: true })
   return { faults: r.faults, truncated: r.truncated }
 }
-
-const safeFileName = (s: string): string =>
-  [...s]
-    .map((ch) => (ch.charCodeAt(0) < 32 || '<>:"/\\|?*'.includes(ch) ? '_' : ch))
-    .join('')
-    .replace(/[. ]+$/, '')
-    .trim()
 
 /** File name from a Content-Disposition header, made safe for Windows; '' when there is none. */
 function dispositionName(cd: string | null): string {

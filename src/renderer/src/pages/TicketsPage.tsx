@@ -13,14 +13,14 @@ import {
   ALL_LOCATIONS,
   type SiteTicket,
   type SiteTicketComment,
-  type SiteTicketFile,
-  type TicketPriority
+  type SiteTicketFile
 } from '../../../shared/types'
-import { IssueChips } from '../components/IssueDialog'
+import { IssueChips, PriorityBadge } from '../components/IssueDialog'
 import { usePaneWidth } from '../components/PaneResizer'
 import {
   Badge,
   Button,
+  CountLabel,
   Empty,
   ErrorNote,
   SearchBox,
@@ -31,7 +31,6 @@ import { cx, rowCls } from '../lib/cls'
 import { formatBytes, formatDateTime, ipcError, timeAgo } from '../lib/format'
 import { api, useAnalyses, useIssues, useSettings } from '../lib/hooks'
 import { t, tc } from '../lib/i18n'
-import { ISSUE_PRIORITY_COLORS } from '../lib/issues'
 import { useNav } from '../lib/nav'
 import { storeOf, useStored } from '../lib/store'
 import {
@@ -126,10 +125,10 @@ export default function TicketsPage({ ticketId }: { ticketId?: number }): React.
             options={[
               {
                 value: 'open',
-                label: <Count label={tc('ticket', 'Open')} n={tickets.length - closed} />
+                label: <CountLabel label={tc('ticket', 'Open')} n={tickets.length - closed} />
               },
-              { value: 'closed', label: <Count label={t('Closed')} n={closed} /> },
-              { value: 'all', label: <Count label={tc('ticket', 'All')} n={tickets.length} /> }
+              { value: 'closed', label: <CountLabel label={t('Closed')} n={closed} /> },
+              { value: 'all', label: <CountLabel label={tc('ticket', 'All')} n={tickets.length} /> }
             ]}
           />
         </header>
@@ -165,7 +164,7 @@ export default function TicketsPage({ ticketId }: { ticketId?: number }): React.
                   >
                     {k.title}
                   </span>
-                  <Priority priority={k.priority} className="shrink-0 py-0 text-[10px]" />
+                  <PriorityBadge priority={k.priority} className="shrink-0 py-0 text-[10px]" />
                 </div>
                 <div className="mt-1 flex items-center gap-2 text-[11.5px] text-gray-500">
                   <Badge color={status.color} className="shrink-0 py-0 text-[10px]">
@@ -210,30 +209,6 @@ export default function TicketsPage({ ticketId }: { ticketId?: number }): React.
         )}
       </section>
     </div>
-  )
-}
-
-function Count({ label, n }: { label: string; n: number }): React.JSX.Element {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      {label}
-      <span className="text-gray-400 tabular-nums">{n}</span>
-    </span>
-  )
-}
-
-function Priority({
-  priority,
-  className
-}: {
-  priority: string
-  className?: string
-}): React.JSX.Element | null {
-  if (!priority) return null
-  return (
-    <Badge color={ISSUE_PRIORITY_COLORS[priority as TicketPriority]} className={className}>
-      {priority}
-    </Badge>
   )
 }
 
@@ -290,7 +265,7 @@ function TicketView({
             className="mt-1.5"
           />
         </div>
-        <Priority priority={ticket.priority} />
+        <PriorityBadge priority={ticket.priority} />
         <Badge color={status.color}>{status.label}</Badge>
         <Button
           size="sm"

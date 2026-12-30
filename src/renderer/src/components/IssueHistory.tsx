@@ -1,24 +1,18 @@
 import { type ReactNode, useState } from 'react'
 import { ChevronRight, RotateCcw, Undo2 } from 'lucide-react'
 import { createdEntry, issueBackAt, issueChanges, issueWithout } from '../../../shared/issues'
-import type {
-  Issue,
-  IssueChange,
-  IssueHistoryEntry,
-  IssueStatus,
-  TicketPriority
-} from '../../../shared/types'
+import type { Issue, IssueChange, IssueHistoryEntry, IssueStatus } from '../../../shared/types'
 import { cx } from '../lib/cls'
 import { formatDateTime, timeAgo } from '../lib/format'
 import { t } from '../lib/i18n'
 import {
   changeSummary,
   ISSUE_FIELD_LABELS,
-  ISSUE_PRIORITY_COLORS,
   ISSUE_STATUS_COLORS,
   issueStatusLabel,
   shortEntryId
 } from '../lib/issues'
+import { PriorityBadge } from './IssueDialog'
 import { Badge, Button } from './ui'
 
 /**
@@ -227,9 +221,7 @@ function Change({ change: c }: { change: IssueChange }): React.JSX.Element {
       const status = v as IssueStatus
       return <Badge color={ISSUE_STATUS_COLORS[status]}>{issueStatusLabel(status)}</Badge>
     }
-    if (c.field === 'priority') {
-      return <Badge color={ISSUE_PRIORITY_COLORS[v as TicketPriority]}>{v}</Badge>
-    }
+    if (c.field === 'priority') return <PriorityBadge priority={v} />
     return <span className={cls}>{v}</span>
   }
   return (

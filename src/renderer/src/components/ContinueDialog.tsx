@@ -27,7 +27,7 @@ import { t, tl } from '../lib/i18n'
 import { AgentStatusLine } from './AgentStatusLine'
 import { AgyRoleFields } from './AgyRoleFields'
 import { ModelOptions } from './ModelOptions'
-import { Button, Field, Modal, SegmentedControl } from './ui'
+import { Button, Field, FooterError, Modal, SegmentedControl } from './ui'
 
 /** What an analysis runs on now, with its own agent, or would run on with another (Settings'). */
 function startingChoice(agent: AgentKind, meta: AnalysisMeta, s: Settings): ContinueChoice {
@@ -154,7 +154,7 @@ export function ContinueDialog({
       onClose={onClose}
       footer={
         <>
-          {error && <span className="mr-auto self-center text-[12.5px] text-red-600">{error}</span>}
+          {error && <FooterError>{error}</FooterError>}
           <Button variant="secondary" onClick={onClose}>
             {t('Cancel')}
           </Button>

@@ -42,10 +42,10 @@ import { collectedEpoch, robotClock, wallHere, wallToMs } from '../shared/vos'
 import * as agent from './agent'
 import { pickSavePath } from './dialogs'
 import { archiveName, exportDump } from './dumpExport'
-import { cancelJob, getDump, getJobs, runJob, setJobProgress } from './library'
+import { cancelJob, getDump, getJobs, runJob, setDownloadProgress } from './library'
 import { listMedia } from './media'
 import { getSettings } from './settings'
-import { broadcast, errMsg, formatBytes, isRec, nowIso, type Rec } from './util'
+import { broadcast, errMsg, isRec, nowIso, type Rec, safeFileName } from './util'
 import { vosCloudServer, vosResourceDirs } from './vos'
 
 const API = '/api/external/ticket'
@@ -604,7 +604,7 @@ export async function getSiteTicket(ticketId: number): Promise<SiteTicketDetail>
  */
 export async function downloadTicketFile(file: SiteTicketFile): Promise<string | null> {
   if (!Number.isSafeInteger(file.id)) throw new Error('Invalid file')
-  const name = basename(file.name).replace(/[<>:"/\\|?*]/g, '_') || `attachment-${file.id}`
+  const name = safeFileName(basename(file.name)) || `attachment-${file.id}`
   const { url } = await ticketServer()
   const dest = await pickSavePath({ title: t('Save file'), defaultPath: name })
   if (!dest) return null
@@ -613,13 +613,7 @@ export async function downloadTicketFile(file: SiteTicketFile): Promise<string |
     t('Download {name}', { name }),
     async (j, signal) => {
       await download(`${url}${API}/attachments/${file.id}/download`, dest, signal, (got, total) =>
-        setJobProgress(
-          j,
-          total ? got / total : undefined,
-          total
-            ? t('{got} of {total}', { got: formatBytes(got), total: formatBytes(total) })
-            : formatBytes(got)
-        )
+        setDownloadProgress(j, got, total)
       )
       j.outputPath = dest
     },

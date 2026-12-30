@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Play } from 'lucide-react'
 import { ReportLanguageSelect } from '../components/ReportLanguageSelect'
 import { TemplatePicker } from '../components/TemplatePicker'
-import { Badge, Button, Field, Modal } from '../components/ui'
+import { Badge, Button, Field, FooterError, Modal } from '../components/ui'
 import { cx, inputCls } from '../lib/cls'
 import { isAgyOrchestrator, resolveAgyChoice } from '@dawnlit/agent-harness/models'
 import {
@@ -183,7 +183,7 @@ export default function NewAnalysisModal({
       width="max-w-3xl"
       footer={
         <>
-          {error && <span className="mr-auto self-center text-[12.5px] text-red-600">{error}</span>}
+          {error && <FooterError>{error}</FooterError>}
           <Button variant="secondary" onClick={onClose}>
             {t('Cancel')}
           </Button>

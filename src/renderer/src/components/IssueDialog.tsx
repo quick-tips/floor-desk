@@ -10,9 +10,14 @@ import { cx, inputCls } from '../lib/cls'
 import { formatDateTime, ipcError } from '../lib/format'
 import { activeLocationOf, api, useSettings } from '../lib/hooks'
 import { t } from '../lib/i18n'
-import { ISSUE_PRIORITY_LABELS, ISSUE_STATUS_COLORS, issueStatusLabel } from '../lib/issues'
+import {
+  ISSUE_PRIORITY_COLORS,
+  ISSUE_PRIORITY_LABELS,
+  ISSUE_STATUS_COLORS,
+  issueStatusLabel
+} from '../lib/issues'
 import { useNav } from '../lib/nav'
-import { Badge, Button, Field, Modal } from './ui'
+import { Badge, Button, Field, FooterError, Modal } from './ui'
 
 /**
  * New issue, filled in with what is known where it is opened. It is at the location of what it is
@@ -70,7 +75,7 @@ export function NewIssueDialog({
       onClose={onClose}
       footer={
         <>
-          {error && <span className="mr-auto self-center text-[12.5px] text-red-600">{error}</span>}
+          {error && <FooterError>{error}</FooterError>}
           <Button variant="secondary" onClick={onClose}>
             {t('Cancel')}
           </Button>
@@ -100,19 +105,7 @@ export function NewIssueDialog({
           />
         </Field>
         <div className="grid grid-cols-2 gap-4">
-          <Field label={t('Priority')}>
-            <select
-              className={inputCls}
-              value={form.priority}
-              onChange={(e) => update({ priority: e.target.value as TicketPriority })}
-            >
-              {[...TICKET_PRIORITIES].reverse().map((p) => (
-                <option key={p} value={p}>
-                  {t(ISSUE_PRIORITY_LABELS[p])}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <IssuePriorityField value={form.priority} onChange={(priority) => update({ priority })} />
           <Field label={t('Robot or equipment')}>
             <input
               className={inputCls}
@@ -150,6 +143,46 @@ export function NewIssueDialog({
         )}
       </div>
     </Modal>
+  )
+}
+
+export function IssuePriorityField({
+  value,
+  onChange
+}: {
+  value: TicketPriority
+  onChange: (priority: TicketPriority) => void
+}): React.JSX.Element {
+  return (
+    <Field label={t('Priority')}>
+      <select
+        className={inputCls}
+        value={value}
+        onChange={(e) => onChange(e.target.value as TicketPriority)}
+      >
+        {[...TICKET_PRIORITIES].reverse().map((p) => (
+          <option key={p} value={p}>
+            {t(ISSUE_PRIORITY_LABELS[p])}
+          </option>
+        ))}
+      </select>
+    </Field>
+  )
+}
+
+/** An issue's or a ticket's priority; nothing for a ticket that has none. */
+export function PriorityBadge({
+  priority,
+  className
+}: {
+  priority: string
+  className?: string
+}): React.JSX.Element | null {
+  if (!priority) return null
+  return (
+    <Badge color={ISSUE_PRIORITY_COLORS[priority as TicketPriority]} className={className}>
+      {priority}
+    </Badge>
   )
 }
 

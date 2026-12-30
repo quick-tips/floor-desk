@@ -9,6 +9,7 @@ import {
 } from 'electron'
 import { promises as fsp } from 'fs'
 import { t } from '../shared/i18n'
+import { safeFileName } from './util'
 
 const owner = (): BrowserWindow | undefined =>
   BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -59,7 +60,7 @@ export async function saveMarkdown(
 ): Promise<string | null> {
   const file = await pickSavePath({
     title,
-    defaultPath: `${name}.md`.replace(/[<>:"/\\|?*]/g, '_'),
+    defaultPath: safeFileName(`${name}.md`),
     filters: [{ name: 'Markdown', extensions: ['md'] }]
   })
   if (file) await fsp.writeFile(file, text, 'utf8')

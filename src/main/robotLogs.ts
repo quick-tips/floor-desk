@@ -13,9 +13,9 @@ import {
   type VosRobotLogResult
 } from '../shared/types'
 import { createAnalysis } from './agent'
-import { importArchive, runJob, setJobProgress, setJobStep } from './library'
+import { importArchive, runJob, setDownloadProgress, setJobStep } from './library'
 import { getSettings, resolveLocation } from './settings'
-import { broadcast, errMsg, formatBytes, mainEvents } from './util'
+import { broadcast, errMsg, mainEvents } from './util'
 import * as vos from './vos'
 import { t } from '../shared/i18n'
 
@@ -98,13 +98,7 @@ async function runDownload<T>(
   await runJob('vos', label, async (job) => {
     onJob?.(job.id)
     const onDownload = (key: unknown, got: unknown, total: unknown): void => {
-      if (key !== req.key) return
-      const g = Number(got) || 0
-      const all = Number(total) || 0
-      const text = all
-        ? t('{got} of {total}', { got: formatBytes(g), total: formatBytes(all) })
-        : formatBytes(g)
-      setJobProgress(job, all ? g / all : undefined, text)
+      if (key === req.key) setDownloadProgress(job, Number(got) || 0, Number(total) || 0)
     }
     mainEvents.on('vos:download', onDownload)
     try {

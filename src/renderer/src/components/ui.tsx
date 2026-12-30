@@ -106,6 +106,16 @@ export function SegmentedControl<T extends string>({
   )
 }
 
+/** A choice's label with how many there are of it, for a SegmentedControl. */
+export function CountLabel({ label, n }: { label: string; n: number }): React.JSX.Element {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {label}
+      <span className="text-gray-400 tabular-nums">{n}</span>
+    </span>
+  )
+}
+
 /** A search field with its magnifying glass; `sm` is for a row of small controls. */
 export function SearchBox({
   size = 'md',
@@ -285,6 +295,11 @@ export function Field({
   ) : (
     <label className="block space-y-1.5">{body}</label>
   )
+}
+
+/** What went wrong, at the left of a dialog's buttons. */
+export function FooterError({ children }: { children: ReactNode }): React.JSX.Element {
+  return <span className="mr-auto self-center text-[12.5px] text-red-600">{children}</span>
 }
 
 export function Modal({

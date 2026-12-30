@@ -12,6 +12,7 @@ import {
   broadcast,
   errMsg,
   exists,
+  formatBytes,
   isInside,
   moveFile,
   nowIso,
@@ -178,6 +179,14 @@ export function setJobProgress(job: Job, progress?: number, detail?: string): vo
   if (now - (progressSentAt.get(job.id) ?? 0) < 500) return
   progressSentAt.set(job.id, now)
   broadcast('jobs:changed', jobs)
+}
+
+/** How far a job's download is: the bytes it has, of all of them when that is known (else 0). */
+export function setDownloadProgress(job: Job, got: number, total: number): void {
+  const detail = total
+    ? t('{got} of {total}', { got: formatBytes(got), total: formatBytes(total) })
+    : formatBytes(got)
+  setJobProgress(job, total ? got / total : undefined, detail)
 }
 
 /** Moves a running job on to another step ("Extracting…"): no more progress bar, told at once. */
