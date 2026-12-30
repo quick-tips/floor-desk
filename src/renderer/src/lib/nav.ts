@@ -12,11 +12,8 @@ export type Route =
   | { page: 'skill' }
   | { page: 'robots'; typeId?: string; prefill?: Partial<RobotType> }
   | { page: 'locations'; locationId?: string }
-  | { page: 'tools'; tool: ToolId }
+  | { page: 'timezones' }
   | { page: 'settings' }
-
-/** The pages of the sidebar's Tools section. */
-export type ToolId = 'timezones'
 
 /** Values to pre-fill in the "new analysis" dialog. */
 export interface AnalysisPrefill {

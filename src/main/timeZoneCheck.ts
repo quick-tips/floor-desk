@@ -1,4 +1,4 @@
-// Tools → Robot time zones: the time zone of every robot VOS lists at a location, in one go.
+// Robot time zones: the time zone of every robot VOS lists at a location, in one go.
 //
 // Each online robot is asked through VOS for its smallest log package: the "Robot basic info"
 // module uptime (about 130 KB, a few seconds). The robot always adds params-v9.json, whose

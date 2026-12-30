@@ -1227,10 +1227,10 @@ export interface LibraryState {
   scanning: boolean
 }
 
-// ---------------------------------------------------------------- Tools: robot time zones
+// ---------------------------------------------------------------- robot time zones
 
 /**
- * One robot in a time zone check (Tools → Robot time zones). waiting: in the queue; checking: being
+ * One robot in a time zone check (the Robot time zones page). waiting: in the queue; checking: being
  * asked; done: read through VOS; failed: VOS or the robot gave no answer; offline: not asked, as VOS
  * lists it offline or under repair; cancelled: the check was stopped before its turn; unchecked: not
  * asked, as only some robots were checked and it never was.

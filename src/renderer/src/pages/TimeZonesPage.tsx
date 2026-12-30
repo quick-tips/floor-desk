@@ -105,7 +105,7 @@ function sortRows(rows: Row[], { key, desc }: Sort<SortKey>): Row[] {
   })
 }
 
-/** Tools → Robot time zones: every robot's time zone at a location, checked through VOS in one go. */
+/** Robot time zones: every robot's time zone at a location, checked through VOS in one go. */
 export default function TimeZonesPage(): React.JSX.Element {
   const settings = useSettings()
   const { go } = useNav()

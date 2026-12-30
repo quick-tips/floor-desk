@@ -15,7 +15,6 @@ const zhCN: Record<string, string> = {
   Analyses: '分析',
   Tickets: '工单',
   Issues: '问题',
-  Tools: '工具',
   'Robot time zones': '机器人时区',
   Configure: '配置',
   Skill: '技能',

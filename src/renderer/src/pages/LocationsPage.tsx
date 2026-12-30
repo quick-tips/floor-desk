@@ -937,7 +937,7 @@ function RobotClocks({
           <button
             type="button"
             className="font-medium text-brand-600 hover:underline"
-            onClick={() => go({ page: 'tools', tool: 'timezones' })}
+            onClick={() => go({ page: 'timezones' })}
           >
             {t('Check every robot through VOS')}
           </button>

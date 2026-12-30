@@ -18,14 +18,14 @@ import LocationSwitcher from "./components/LocationSwitcher";
 import { usePaneWidth } from "./components/PaneResizer";
 import VosAppPromptCard from "./components/VosAppPromptCard";
 import { cx } from "./lib/cls";
-import { AnalysisPrefill, NavCtx, Route, ToolId } from "./lib/nav";
+import { AnalysisPrefill, NavCtx, Route } from "./lib/nav";
 import { api, useAnalyses, useJobs, useLibrary, useRobotTypes, useSettings } from "./lib/hooks";
 import { unmatchedModels } from "./lib/robot";
 import { t, tl } from "./lib/i18n";
 import LogsPage from "./pages/LogsPage";
 import AnalysesPage from "./pages/AnalysesPage";
-import IssuesPage from './pages/IssuesPage'
-import TicketsPage from './pages/TicketsPage'
+import IssuesPage from "./pages/IssuesPage";
+import TicketsPage from "./pages/TicketsPage";
 import SkillPage from "./pages/SkillPage";
 import RobotTypesPage from "./pages/RobotTypesPage";
 import LocationsPage from "./pages/LocationsPage";
@@ -35,8 +35,8 @@ import VosErrorsPage from "./pages/VosErrorsPage";
 import ErrorMapPage from "./pages/ErrorMapPage";
 import TimeZonesPage from "./pages/TimeZonesPage";
 
-/** A sidebar entry: a page, or (with `tool`) one of the Tools pages. */
-type NavItem = { page: Route['page']; label: string; icon: React.ReactNode; tool?: ToolId }
+/** A sidebar entry. */
+type NavItem = { page: Route['page']; label: string; icon: React.ReactNode }
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
@@ -51,15 +51,9 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         icon: <ScrollText size={16} strokeWidth={1.85} />
       },
       { page: 'tickets', label: tl('Tickets'), icon: <Ticket size={16} strokeWidth={1.85} /> },
-      { page: 'issues', label: tl('Issues'), icon: <CircleDot size={16} strokeWidth={1.85} /> }
-    ]
-  },
-  {
-    label: tl('Tools'),
-    items: [
+      { page: 'issues', label: tl('Issues'), icon: <CircleDot size={16} strokeWidth={1.85} /> },
       {
-        page: 'tools',
-        tool: 'timezones',
+        page: 'timezones',
         label: tl('Robot time zones'),
         icon: <Clock3 size={16} strokeWidth={1.85} />
       }
@@ -108,14 +102,11 @@ function App(): React.JSX.Element {
   )
 
   const renderItem = (n: NavItem): React.JSX.Element => {
-    const active =
-      route.page === n.page && (!n.tool || (route.page === 'tools' && route.tool === n.tool))
+    const active = route.page === n.page
     return (
       <button
-        key={n.tool ?? n.page}
-        onClick={() =>
-          setRoute(n.tool ? { page: 'tools', tool: n.tool } : ({ page: n.page } as Route))
-        }
+        key={n.page}
+        onClick={() => setRoute({ page: n.page })}
         className={cx(
           'flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-[6.5px] text-[13px] transition-colors',
           active
@@ -208,9 +199,7 @@ function App(): React.JSX.Element {
               <RobotTypesPage typeId={route.typeId} prefill={route.prefill} />
             )}
             {route.page === 'locations' && <LocationsPage locationId={route.locationId} />}
-            {route.page === 'tools' && route.tool === 'timezones' && (
-              <TimeZonesPage key={activeLocId} />
-            )}
+            {route.page === 'timezones' && <TimeZonesPage key={activeLocId} />}
             {route.page === 'settings' && <SettingsPage />}
           </main>
         </div>
