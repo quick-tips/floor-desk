@@ -1,8 +1,8 @@
 // Types shared by the main process, preload and renderer.
 
-import { tl } from "./i18n";
-import type { DumpMedia } from "./media";
-import type { PathMap } from "./pathMap";
+import { tl } from './i18n'
+import type { DumpMedia } from './media'
+import type { PathMap } from './pathMap'
 
 /** Agent CLI that runs an analysis: Claude Code (`claude`), the Antigravity CLI (`agy`) or Codex (`codex`). */
 export type AgentKind = 'claude' | 'agy' | 'codex'

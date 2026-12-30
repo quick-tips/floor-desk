@@ -1,9 +1,9 @@
 // The tar that Windows and macOS bundle (bsdtar), which reads .tar.gz, .zip and .7z, and writes
 // .tar.gz and .7z.
 
-import { spawn } from "child_process";
-import { promises as fsp } from "fs";
-import { join } from "path";
+import { spawn } from 'child_process'
+import { promises as fsp } from 'fs'
+import { join } from 'path'
 
 /** Its full path: another tar on PATH (GNU tar, which comes with Git) does not read them all. */
 const tarBinary = (): string =>

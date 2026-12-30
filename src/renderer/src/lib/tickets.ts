@@ -1,8 +1,8 @@
-import type { SiteTicket, SiteTicketDetail } from "../../../shared/types";
-import { ipcError } from "./format";
-import { api } from "./hooks";
-import { t, tl } from "./i18n";
-import { type Store, storeOf } from "./store";
+import type { SiteTicket, SiteTicketDetail } from '../../../shared/types'
+import { ipcError } from './format'
+import { api } from './hooks'
+import { t, tl } from './i18n'
+import { type Store, storeOf } from './store'
 
 /** Something read from the ticket server: as last read, while it is read again or can't be. */
 interface Loaded<T> {

@@ -7,10 +7,10 @@ import {
   CLAUDE_NOT_INSTALLED,
   CODEX_NOT_INSTALLED,
   createAgentHarness
-} from "@dawnlit/agent-harness";
-import { statSync } from "fs";
-import { AGENT_KINDS, type AgentKind } from "../shared/types";
-import { cachedSettings, getSettings } from "./settings";
+} from '@dawnlit/agent-harness'
+import { statSync } from 'fs'
+import { AGENT_KINDS, type AgentKind } from '../shared/types'
+import { cachedSettings, getSettings } from './settings'
 
 /** A path set in Settings wins; empty finds the one installed. */
 const harness = createAgentHarness({

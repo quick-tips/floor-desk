@@ -1,13 +1,18 @@
-import { useState } from "react";
-import { Plus } from "lucide-react";
-import { type Issue, type IssueInput, TICKET_PRIORITIES, type TicketPriority } from "../../../shared/types";
-import { cx, inputCls } from "../lib/cls";
-import { formatDateTime, ipcError } from "../lib/format";
-import { activeLocationOf, api, useSettings } from "../lib/hooks";
-import { t } from "../lib/i18n";
-import { ISSUE_PRIORITY_LABELS, ISSUE_STATUS_COLORS, issueStatusLabel } from "../lib/issues";
-import { useNav } from "../lib/nav";
-import { Badge, Button, Field, Modal } from "./ui";
+import { useState } from 'react'
+import { Plus } from 'lucide-react'
+import {
+  type Issue,
+  type IssueInput,
+  TICKET_PRIORITIES,
+  type TicketPriority
+} from '../../../shared/types'
+import { cx, inputCls } from '../lib/cls'
+import { formatDateTime, ipcError } from '../lib/format'
+import { activeLocationOf, api, useSettings } from '../lib/hooks'
+import { t } from '../lib/i18n'
+import { ISSUE_PRIORITY_LABELS, ISSUE_STATUS_COLORS, issueStatusLabel } from '../lib/issues'
+import { useNav } from '../lib/nav'
+import { Badge, Button, Field, Modal } from './ui'
 
 /**
  * New issue, filled in with what is known where it is opened. It is at the location of what it is

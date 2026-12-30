@@ -1,6 +1,12 @@
-import { effectiveTypeId, reportDifferences } from "../../../shared/robotTypes";
-import { type Dump, type RobotType, SKILL_ID, type VosFault, type VosRobot } from "../../../shared/types";
-import { tl, tp } from "./i18n";
+import { effectiveTypeId, reportDifferences } from '../../../shared/robotTypes'
+import {
+  type Dump,
+  type RobotType,
+  SKILL_ID,
+  type VosFault,
+  type VosRobot
+} from '../../../shared/types'
+import { tl, tp } from './i18n'
 
 /** VOS's robot status: what it is called (shown with t()) and its dot's colour. */
 export const ROBOT_STATUS: Record<number, [label: string, dot: string]> = {

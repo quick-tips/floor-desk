@@ -1,7 +1,7 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Maximize, Minus, Plus } from "lucide-react";
-import type { MapIndex } from "../../../shared/errorMap";
-import type { Bounds } from "../../../shared/pathMap";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Maximize, Minus, Plus } from 'lucide-react'
+import type { MapIndex } from '../../../shared/errorMap'
+import type { Bounds } from '../../../shared/pathMap'
 import {
   drawErrorMap,
   type DrawnSpot,
@@ -13,11 +13,11 @@ import {
   type SpotMark,
   toFloor,
   toScreen
-} from "../lib/drawErrorMap";
-import type { MapView } from "../lib/errorMapStore";
-import type { SpotScale } from "../lib/spotScale";
-import { cx } from "../lib/cls";
-import { t } from "../lib/i18n";
+} from '../lib/drawErrorMap'
+import type { MapView } from '../lib/errorMapStore'
+import type { SpotScale } from '../lib/spotScale'
+import { cx } from '../lib/cls'
+import { t } from '../lib/i18n'
 
 /** px kept free around the floor when all of it is on screen: what lies over the map goes there. */
 const MARGIN = { side: 48, top: 56, bottom: 78 }

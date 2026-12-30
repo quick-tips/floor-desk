@@ -8,9 +8,9 @@
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- plain JavaScript: no types to write */
 
-import { readdirSync, readFileSync } from "fs";
-import { join, relative } from "path";
-import ts from "typescript";
+import { readdirSync, readFileSync } from 'fs'
+import { join, relative } from 'path'
+import ts from 'typescript'
 
 const root = join(import.meta.dirname, '..')
 const DICTS = ['zh-CN']

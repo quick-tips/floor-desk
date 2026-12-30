@@ -1,10 +1,16 @@
-import { type ReactNode, useState } from "react";
-import { ChevronRight, RotateCcw, Undo2 } from "lucide-react";
-import { createdEntry, issueBackAt, issueChanges, issueWithout } from "../../../shared/issues";
-import type { Issue, IssueChange, IssueHistoryEntry, IssueStatus, TicketPriority } from "../../../shared/types";
-import { cx } from "../lib/cls";
-import { formatDateTime, timeAgo } from "../lib/format";
-import { t } from "../lib/i18n";
+import { type ReactNode, useState } from 'react'
+import { ChevronRight, RotateCcw, Undo2 } from 'lucide-react'
+import { createdEntry, issueBackAt, issueChanges, issueWithout } from '../../../shared/issues'
+import type {
+  Issue,
+  IssueChange,
+  IssueHistoryEntry,
+  IssueStatus,
+  TicketPriority
+} from '../../../shared/types'
+import { cx } from '../lib/cls'
+import { formatDateTime, timeAgo } from '../lib/format'
+import { t } from '../lib/i18n'
 import {
   changeSummary,
   ISSUE_FIELD_LABELS,
@@ -12,8 +18,8 @@ import {
   ISSUE_STATUS_COLORS,
   issueStatusLabel,
   shortEntryId
-} from "../lib/issues";
-import { Badge, Button } from "./ui";
+} from '../lib/issues'
+import { Badge, Button } from './ui'
 
 /**
  * An issue's history, like git's log: a line for every change, newest first, each recorded when it

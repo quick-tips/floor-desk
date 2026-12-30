@@ -1,13 +1,13 @@
-import { useEffect, useState } from "react";
-import { Check, Copy, Smartphone, Trash2 } from "lucide-react";
-import QRCode from "qrcode";
-import type { PhoneDevice } from "../../../shared/phone";
-import { DEFAULT_PHONE_PORT } from "../../../shared/types";
-import { cx, inputBase } from "../lib/cls";
-import { api, usePhoneLinkStatus } from "../lib/hooks";
-import { Button, Modal, SettingRow, SettingsCard, Toggle } from "./ui";
-import { formatDateTime, ipcError } from "../lib/format";
-import { t, tj } from "../lib/i18n";
+import { useEffect, useState } from 'react'
+import { Check, Copy, Smartphone, Trash2 } from 'lucide-react'
+import QRCode from 'qrcode'
+import type { PhoneDevice } from '../../../shared/phone'
+import { DEFAULT_PHONE_PORT } from '../../../shared/types'
+import { cx, inputBase } from '../lib/cls'
+import { api, usePhoneLinkStatus } from '../lib/hooks'
+import { Button, Modal, SettingRow, SettingsCard, Toggle } from './ui'
+import { formatDateTime, ipcError } from '../lib/format'
+import { t, tj } from '../lib/i18n'
 
 /**
  * Settings → Phone link: FloorPilot (the companion phone app) works robots through this

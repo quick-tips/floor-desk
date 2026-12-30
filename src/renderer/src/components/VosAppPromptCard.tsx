@@ -1,10 +1,10 @@
-import { useState } from "react";
-import { MapPin } from "lucide-react";
-import { Button } from "./ui";
-import { api, useVosAppPrompt } from "../lib/hooks";
-import { ipcError } from "../lib/format";
-import { useNav } from "../lib/nav";
-import { t } from "../lib/i18n";
+import { useState } from 'react'
+import { MapPin } from 'lucide-react'
+import { Button } from './ui'
+import { api, useVosAppPrompt } from '../lib/hooks'
+import { ipcError } from '../lib/format'
+import { useNav } from '../lib/nav'
+import { t } from '../lib/i18n'
 
 /**
  * The offer made when the installed VOS app signs in to another VOS server (src/main/vosAppWatch.ts):

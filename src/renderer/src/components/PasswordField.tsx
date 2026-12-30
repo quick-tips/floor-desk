@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
-import { inputCls } from "../lib/cls";
-import { api } from "../lib/hooks";
-import { t } from "../lib/i18n";
-import { Field } from "./ui";
+import type { ReactNode } from 'react'
+import { inputCls } from '../lib/cls'
+import { api } from '../lib/hooks'
+import { t } from '../lib/i18n'
+import { Field } from './ui'
 
 /**
  * A location's password for one of its servers. A saved one stays in the main process, encrypted, so
