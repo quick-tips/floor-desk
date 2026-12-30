@@ -376,8 +376,6 @@ function AnalysisView({
               ...(dump && issueAboutDump(dump)),
               ...(meta.locationId && { locationId: meta.locationId }),
               title: meta.title,
-              description: meta.findings?.cause ?? '',
-              faultCodes: meta.findings?.codes.join(', ') ?? '',
               analyses: [{ id: meta.id, name: meta.title }]
             }}
             onClose={() => setFiling(false)}

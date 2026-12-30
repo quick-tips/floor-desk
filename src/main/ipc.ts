@@ -6,6 +6,7 @@ import {
   type ContinueChoice,
   type FloorPicksInput,
   type IssueInput,
+  type IssuePatch,
   type Location,
   type NewAnalysisInput,
   type ReportLanguage,
@@ -350,7 +351,9 @@ export function registerIpc(): void {
   // ---- issues
   h('issues:list', () => issues.listIssues())
   h('issues:create', (_e, input: IssueInput) => issues.createIssue(input))
-  h('issues:update', (_e, id: string, patch: Partial<IssueInput>) => issues.updateIssue(id, patch))
+  h('issues:update', (_e, id: string, patch: IssuePatch) => issues.updateIssue(id, patch))
+  h('issues:revert', (_e, id: string, entryId: string) => issues.revertIssueChange(id, entryId))
+  h('issues:restore', (_e, id: string, entryId: string) => issues.restoreIssueVersion(id, entryId))
   h('issues:addNote', (_e, id: string, text: string) => issues.addIssueNote(id, text))
   h('issues:deleteNote', (_e, id: string, noteId: string) => issues.deleteIssueNote(id, noteId))
   h('issues:delete', (_e, id: string) => issues.deleteIssue(id))

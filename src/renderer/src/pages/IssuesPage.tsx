@@ -4,13 +4,14 @@ import {
   ALL_LOCATIONS,
   type Issue,
   ISSUE_STATUSES,
-  type IssueInput,
   type IssueLink,
+  type IssuePatch,
   type Location,
   TICKET_PRIORITIES,
   type TicketPriority
 } from '../../../shared/types'
 import { IssueStatusDot, NewIssueDialog } from '../components/IssueDialog'
+import { IssueHistory } from '../components/IssueHistory'
 import { usePaneWidth } from '../components/PaneResizer'
 import { TicketChips } from '../components/TicketDialog'
 import {
@@ -38,7 +39,6 @@ import {
   byUrgency,
   ISSUE_PRIORITY_COLORS,
   ISSUE_PRIORITY_LABELS,
-  ISSUE_STATUS_COLORS,
   issueStatusLabel
 } from '../lib/issues'
 import { useNav } from '../lib/nav'
@@ -81,16 +81,15 @@ export default function IssuesPage({ issueId }: { issueId?: string }): React.JSX
         [
           `#${i.number}`,
           i.title,
-          i.description,
           i.robot,
-          i.faultCodes,
+          issueStatusLabel(i.status),
           locName(i),
           ...[...i.dumps, ...i.analyses, ...i.tickets].map((l) => l.name),
-          ...i.history.map((h) => h.text ?? '')
+          ...i.notes.map((n) => n.text)
         ].some((s) => s.toLowerCase().includes(needle))
     )
     .sort(byUrgency)
-  // from every location's: the open one stays open when it is moved to another
+  // from every location's: the open one stays open when another location is picked
   const selected = issues.find((i) => i.id === issueId)
 
   return (
@@ -180,12 +179,16 @@ export default function IssuesPage({ issueId }: { issueId?: string }): React.JSX
                   </Badge>
                 </div>
                 <div className="mt-1 flex items-center gap-2 pl-4 text-[11.5px] text-gray-500">
-                  <span className="truncate">
-                    <span className="tabular-nums">#{i.number}</span>
-                    {i.robot && ` · ${i.robot}`}
+                  <span className="shrink-0">
+                    <span className="tabular-nums">#{i.number}</span> · {issueStatusLabel(i.status)}
                   </span>
+                  {i.robot && <span className="truncate">{i.robot}</span>}
                   {showLocBadge && locName(i) && (
-                    <Badge className="shrink-0 py-0 text-[10px]">{locName(i)}</Badge>
+                    <Badge className="min-w-0 py-0 text-[10px]">
+                      <span className="truncate" title={locName(i)}>
+                        {locName(i)}
+                      </span>
+                    </Badge>
                   )}
                   <span
                     className="ml-auto shrink-0 text-gray-400 tabular-nums"
@@ -202,7 +205,12 @@ export default function IssuesPage({ issueId }: { issueId?: string }): React.JSX
       </section>
       <section className="min-w-0 flex-1 overflow-y-auto bg-canvas">
         {selected ? (
-          <IssueView key={selected.id} issue={selected} locations={locations} />
+          <IssueView
+            key={selected.id}
+            issue={selected}
+            locations={locations}
+            elsewhere={selected.locationId === activeLoc?.id ? '' : locName(selected)}
+          />
         ) : (
           <Empty icon={<CircleDot size={30} strokeWidth={1.6} />} title={t('Pick an issue')}>
             {t(
@@ -226,10 +234,13 @@ function Count({ label, n }: { label: string; n: number }): React.JSX.Element {
 
 function IssueView({
   issue,
-  locations
+  locations,
+  elsewhere
 }: {
   issue: Issue
   locations: Location[]
+  /** Its location's name, unless that is the selected one. */
+  elsewhere: string
 }): React.JSX.Element {
   const { go } = useNav()
   const [analyses] = useAnalyses()
@@ -248,7 +259,7 @@ function IssueView({
       return false
     }
   }
-  const save = (patch: Partial<IssueInput>): void => void run(api.updateIssue(issue.id, patch))
+  const save = (patch: IssuePatch): void => void run(api.updateIssue(issue.id, patch))
 
   const addNote = async (): Promise<void> => {
     if (note.trim() && (await run(api.addIssueNote(issue.id, note)))) noteDrafts.set(issue.id, '')
@@ -279,23 +290,13 @@ function IssueView({
         <span className="text-[15px] font-semibold text-gray-400 tabular-nums">
           #{issue.number}
         </span>
+        {elsewhere && locations.length > 1 && <Badge>{elsewhere}</Badge>}
         <SavedText
           required
           ariaLabel={t('Title')}
           className="min-w-44 flex-1 text-[15px] font-semibold"
           value={issue.title}
           onSave={(title) => save({ title })}
-        />
-        <SegmentedControl
-          size="sm"
-          value={issue.status}
-          onChange={(status) => save({ status })}
-          ariaLabel={t('Status')}
-          options={ISSUE_STATUSES.map((s) => ({
-            value: s,
-            icon: <IssueStatusDot status={s} />,
-            label: issueStatusLabel(s)
-          }))}
         />
         <Button
           size="sm"
@@ -312,6 +313,20 @@ function IssueView({
             if (ok && (await run(api.deleteIssue(issue.id)))) go({ page: 'issues' })
           }}
         />
+        <div className="basis-full">
+          <SegmentedControl
+            size="sm"
+            className="flex-wrap"
+            value={issue.status}
+            onChange={(status) => save({ status })}
+            ariaLabel={t('Status')}
+            options={ISSUE_STATUSES.map((s) => ({
+              value: s,
+              icon: <IssueStatusDot status={s} />,
+              label: issueStatusLabel(s)
+            }))}
+          />
+        </div>
       </header>
 
       <div className="mx-auto w-full max-w-3xl space-y-6 p-6">
@@ -342,37 +357,6 @@ function IssueView({
                 value={issue.robot}
                 placeholder={t('Robot code, IP, workstation…')}
                 onSave={(robot) => save({ robot })}
-              />
-            </Field>
-            <Field label={t('Fault codes')}>
-              <SavedText
-                className="w-full font-mono"
-                value={issue.faultCodes}
-                onSave={(faultCodes) => save({ faultCodes })}
-              />
-            </Field>
-            <Field label={t('Location')}>
-              <select
-                className={inputCls}
-                value={issue.locationId}
-                disabled={locations.length <= 1}
-                onChange={(e) => save({ locationId: e.target.value })}
-              >
-                {locations.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          <div className="p-4">
-            <Field label={t('Description')}>
-              <SavedText
-                multiline
-                className="h-28 w-full resize-y leading-relaxed"
-                value={issue.description}
-                onSave={(description) => save({ description })}
               />
             </Field>
           </div>
@@ -458,7 +442,7 @@ function IssueView({
           )}
         </SettingsCard>
 
-        <SettingsCard title={t('History')}>
+        <SettingsCard title={t('Notes')}>
           <div className="space-y-2 p-4">
             <textarea
               aria-label={t('New note')}
@@ -481,45 +465,40 @@ function IssueView({
               </Button>
             </div>
           </div>
-          {[...issue.history].reverse().map((h) => (
-            <HistoryRow key={h.id} at={h.at}>
-              {h.status ? (
-                <Badge color={ISSUE_STATUS_COLORS[h.status]}>{issueStatusLabel(h.status)}</Badge>
-              ) : (
-                <>
-                  <p className="selectable min-w-0 flex-1 text-[13px] leading-relaxed break-words whitespace-pre-wrap text-gray-900">
-                    {h.text}
-                  </p>
-                  <RemoveButton
-                    title={t('Delete note')}
-                    onClick={async () => {
-                      const ok = await api.confirm(t('Delete this note?'), h.text, t('Delete'))
-                      if (ok) await run(api.deleteIssueNote(issue.id, h.id))
-                    }}
-                  />
-                </>
-              )}
-            </HistoryRow>
-          ))}
-          <HistoryRow at={issue.createdAt}>
-            <span className="text-[12.5px] text-gray-500">{t('Issue created')}</span>
-          </HistoryRow>
+          {[...issue.notes]
+            .sort((a, b) => b.at.localeCompare(a.at))
+            .map((n) => (
+              <div key={n.id} className="flex items-start gap-3 px-4 py-2.5">
+                <span
+                  className="w-40 shrink-0 pt-0.5 text-[11.5px] text-gray-400 tabular-nums"
+                  title={timeAgo(n.at)}
+                >
+                  {formatDateTime(n.at)}
+                </span>
+                <p className="selectable min-w-0 flex-1 text-[13px] leading-relaxed break-words whitespace-pre-wrap text-gray-900">
+                  {n.text}
+                </p>
+                <RemoveButton
+                  title={t('Delete note')}
+                  onClick={() => void run(api.deleteIssueNote(issue.id, n.id))}
+                />
+              </div>
+            ))}
+        </SettingsCard>
+
+        <SettingsCard
+          title={t('History')}
+          description={t(
+            'Every change is added here by itself. Click one to see it, take it back or go back to it.'
+          )}
+        >
+          <IssueHistory
+            issue={issue}
+            onRevert={(entryId) => void run(api.revertIssueChange(issue.id, entryId))}
+            onRestore={(entryId) => void run(api.restoreIssueVersion(issue.id, entryId))}
+          />
         </SettingsCard>
       </div>
-    </div>
-  )
-}
-
-function HistoryRow({ at, children }: { at: string; children: ReactNode }): React.JSX.Element {
-  return (
-    <div className="flex items-start gap-3 px-4 py-2.5">
-      <span
-        className="w-40 shrink-0 pt-0.5 text-[11.5px] text-gray-400 tabular-nums"
-        title={timeAgo(at)}
-      >
-        {formatDateTime(at)}
-      </span>
-      {children}
     </div>
   )
 }
@@ -620,12 +599,11 @@ function Links({
   )
 }
 
-/** A text field that saves when it is left (or on Enter, on one line). */
+/** A text field that saves when it is left, or on Enter. */
 function SavedText({
   value,
   onSave,
   required,
-  multiline,
   className,
   placeholder,
   ariaLabel
@@ -635,7 +613,6 @@ function SavedText({
   onSave: (value: string) => void
   /** Left empty, it goes back to what it was. */
   required?: boolean
-  multiline?: boolean
   className?: string
   placeholder?: string
   ariaLabel?: string
@@ -653,19 +630,14 @@ function SavedText({
     if (draft.trim() === value || (required && !draft.trim())) setDraft(null)
     else onSave(draft)
   }
-  const common = {
-    'aria-label': ariaLabel,
-    className: cx(inputBase, className),
-    placeholder,
-    value: draft ?? value,
-    onBlur: commit
-  }
-  return multiline ? (
-    <textarea {...common} onChange={(e) => setDraft(e.target.value)} />
-  ) : (
+  return (
     <input
-      {...common}
+      aria-label={ariaLabel}
+      className={cx(inputBase, className)}
+      placeholder={placeholder}
+      value={draft ?? value}
       onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
       }}

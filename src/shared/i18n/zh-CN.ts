@@ -595,8 +595,9 @@ const zhCN: Record<string, string> = {
   'Issues to list': '要列出的问题',
   Unresolved: '未解决',
   'issue|All': '全部',
-  'issue|Open': '待处理',
-  'In progress': '处理中',
+  'Working on it': '处理中',
+  'Waiting for parts': '等待备件',
+  'Parts ready to install': '备件待安装',
   Status: '状态',
   Priority: '优先级',
   'P0 - Urgent': 'P0 - 紧急',
@@ -621,8 +622,25 @@ const zhCN: Record<string, string> = {
   'What was found, tried or agreed (Ctrl+Enter to add)':
     '发现了什么、尝试了什么或商定了什么（按 Ctrl+Enter 添加）',
   'Delete note': '删除备注',
-  'Delete this note?': '要删除此备注吗？',
   'Issue created': '问题已创建',
+  Note: '备注',
+  'Every change is added here by itself. Click one to see it, take it back or go back to it.':
+    '每次更改都会自动记录在这里。点击某条记录可查看内容、还原该更改或回到该版本。',
+  '{field}: {from} → {to}': '{field}：{from} → {to}',
+  '{field} linked: {name}': '已关联{field}：{name}',
+  '{field} unlinked: {name}': '已取消关联{field}：{name}',
+  'Note added: {text}': '已添加备注：{text}',
+  'Note deleted: {text}': '已删除备注：{text}',
+  'Revert {id}': '还原 {id}',
+  'Back to version {id}': '回到版本 {id}',
+  'Revert this change': '还原此更改',
+  'Takes back only this change. What changed since then stays.':
+    '仅还原这一次更改，之后的其他更改保持不变。',
+  'Go back to this version': '回到此版本',
+  'Makes the issue as it was then, taking back everything that changed since. Notes stay.':
+    '将问题恢复到当时的状态，并还原此后的所有更改。备注会保留。',
+  'Log dump': '日志包',
+  Ticket: '工单',
   'Changed {when}': '更改于 {when}',
   'Delete issue': '删除问题',
   'Its notes and history are deleted. Linked log dumps and analyses stay.':

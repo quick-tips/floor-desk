@@ -9,7 +9,11 @@ import { ISSUE_PRIORITY_LABELS, ISSUE_STATUS_COLORS, issueStatusLabel } from "..
 import { useNav } from "../lib/nav";
 import { Badge, Button, Field, Modal } from "./ui";
 
-/** New issue, filled in with what is known where it is opened. Opens the issue it creates. */
+/**
+ * New issue, filled in with what is known where it is opened. It is at the location of what it is
+ * about, else at the active one; which one is asked only while all locations are shown. Opens the
+ * issue it creates.
+ */
 export function NewIssueDialog({
   prefill,
   onClose
@@ -21,12 +25,10 @@ export function NewIssueDialog({
   const { go } = useNav()
   const [form, setForm] = useState<IssueInput>({
     title: '',
-    description: '',
-    status: 'open',
+    status: 'submitted',
     priority: 'P2',
     locationId: '',
     robot: '',
-    faultCodes: '',
     dumps: [],
     analyses: [],
     tickets: [],
@@ -35,11 +37,11 @@ export function NewIssueDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const locations = settings?.locations ?? []
-  const locationId =
-    locations.find((l) => l.id === form.locationId)?.id ??
-    activeLocationOf(settings)?.id ??
-    locations[0]?.id ??
-    ''
+  const known =
+    locations.find((l) => l.id === prefill?.locationId) ??
+    activeLocationOf(settings) ??
+    (locations.length === 1 ? locations[0] : undefined)
+  const locationId = known?.id ?? form.locationId
   const update = (patch: Partial<IssueInput>): void => setForm((f) => ({ ...f, ...patch }))
   const ready = !!form.title.trim() && !!locationId && !busy
 
@@ -106,19 +108,6 @@ export function NewIssueDialog({
               ))}
             </select>
           </Field>
-          <Field label={t('Location')}>
-            <select
-              className={inputCls}
-              value={locationId}
-              onChange={(e) => update({ locationId: e.target.value })}
-            >
-              {locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </Field>
           <Field label={t('Robot or equipment')}>
             <input
               className={inputCls}
@@ -127,21 +116,25 @@ export function NewIssueDialog({
               onChange={(e) => update({ robot: e.target.value })}
             />
           </Field>
-          <Field label={t('Fault codes')}>
-            <input
-              className={cx(inputCls, 'font-mono')}
-              value={form.faultCodes}
-              onChange={(e) => update({ faultCodes: e.target.value })}
-            />
-          </Field>
+          {settings && !known && (
+            <Field label={t('Location')}>
+              <select
+                className={inputCls}
+                value={locationId}
+                onChange={(e) => update({ locationId: e.target.value })}
+              >
+                <option value="" disabled>
+                  {t('Choose…')}
+                </option>
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
         </div>
-        <Field label={t('Description')}>
-          <textarea
-            className={cx(inputCls, 'h-28 resize-y leading-relaxed')}
-            value={form.description}
-            onChange={(e) => update({ description: e.target.value })}
-          />
-        </Field>
         {form.dumps.length + form.analyses.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-gray-500">
             {t('Linked to')}

@@ -988,12 +988,7 @@ function DumpDetail({
           <IssueChips issues={dumpIssues} />
         </section>
       </div>
-      {filing && (
-        <NewIssueDialog
-          prefill={{ ...issueAboutDump(dump), description: dump.notes }}
-          onClose={() => setFiling(false)}
-        />
-      )}
+      {filing && <NewIssueDialog prefill={issueAboutDump(dump)} onClose={() => setFiling(false)} />}
       {pane.handle}
     </aside>
   )

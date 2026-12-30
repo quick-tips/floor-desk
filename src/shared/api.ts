@@ -11,6 +11,7 @@ import type {
   FloorPicksTestResult,
   Issue,
   IssueInput,
+  IssuePatch,
   Job,
   LibraryState,
   Location,
@@ -440,8 +441,14 @@ export interface RlaApi {
 
   createIssue(input: IssueInput): Promise<Issue>
 
-  /** Changes the fields given. A new status is added to the issue's history. */
-  updateIssue(id: string, patch: Partial<IssueInput>): Promise<Issue>
+  /** Changes the fields given. What they were before and after is added to the issue's history. */
+  updateIssue(id: string, patch: IssuePatch): Promise<Issue>
+
+  /** Puts back what a history entry changed, as a change of its own (shared/issues.ts). */
+  revertIssueChange(id: string, entryId: string): Promise<Issue>
+
+  /** Makes the issue as that entry left it (the issue's own id: as it was created), notes aside. */
+  restoreIssueVersion(id: string, entryId: string): Promise<Issue>
 
   addIssueNote(id: string, text: string): Promise<Issue>
 

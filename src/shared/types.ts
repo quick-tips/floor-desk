@@ -788,7 +788,13 @@ export interface AnalysisTicket {
 }
 
 /** Where an issue stands, in the order it usually goes. */
-export const ISSUE_STATUSES = ['open', 'progress', 'waiting', 'resolved'] as const
+export const ISSUE_STATUSES = [
+  'submitted',
+  'working',
+  'waitingParts',
+  'partsReady',
+  'resolved'
+] as const
 
 export type IssueStatus = (typeof ISSUE_STATUSES)[number]
 
@@ -800,12 +806,31 @@ export interface IssueLink {
   name: string
 }
 
-/** A note on an issue (`text`), or a change of its status. */
+export type IssueTextField = 'title' | 'status' | 'priority' | 'robot'
+export type IssueLinkField = 'dumps' | 'analyses' | 'tickets'
+
+/** What was found, tried or agreed about an issue. */
+export interface IssueNote {
+  id: string
+  at: string
+  text: string
+}
+
+/** What a field of an issue was before a change and after it, or the links or notes that came and went. */
+export type IssueChange =
+  | { field: IssueTextField; from: string; to: string }
+  | { field: IssueLinkField; added: IssueLink[]; removed: IssueLink[] }
+  | { field: 'notes'; added: IssueNote[]; removed: IssueNote[] }
+
+/** A change of an issue, recorded when it is made, like a commit (src/shared/issues.ts). */
 export interface IssueHistoryEntry {
   id: string
   at: string
-  text?: string
-  status?: IssueStatus
+  changes: IssueChange[]
+  /** The entry whose changes this one put back. */
+  reverts?: string
+  /** The entry this one went back to; the issue's own id: to how it was created. */
+  restores?: string
 }
 
 /**
@@ -817,27 +842,32 @@ export interface Issue {
   /** Counts up from 1 over all locations, shown as "#12". */
   number: number
   title: string
-  description: string
   status: IssueStatus
   /** On the scale tickets use: P0 is the most urgent. */
   priority: TicketPriority
   locationId: string
   /** The robot's code or IP, or the workstation, printer… it is about. */
   robot: string
-  faultCodes: string
   dumps: IssueLink[]
   /** The tickets submitted from these are the issue's too. */
   analyses: IssueLink[]
   /** VOS tickets linked by hand, whoever submitted them. */
   tickets: IssueLink[]
-  /** Oldest first. */
+  notes: IssueNote[]
+  /** Every change since it was created, oldest first. */
   history: IssueHistoryEntry[]
   createdAt: string
   updatedAt: string
 }
 
 /** What the user fills in of an issue. */
-export type IssueInput = Omit<Issue, 'id' | 'number' | 'history' | 'createdAt' | 'updatedAt'>
+export type IssueInput = Omit<
+  Issue,
+  'id' | 'number' | 'notes' | 'history' | 'createdAt' | 'updatedAt'
+>
+
+/** What can be changed of an issue later. */
+export type IssuePatch = Partial<Pick<Issue, IssueTextField | IssueLinkField>>
 
 /** What the Submit ticket dialog starts with. */
 export interface TicketSetup {
