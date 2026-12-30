@@ -7,3 +7,24 @@ indent_size = 2
 end_of_line = lf
 insert_final_newline = true
 trim_trailing_whitespace = true
+
+# Prettier formats the code (.prettierrc.yaml, npm run format). WebStorm's own formatter rewrites
+# imports, HTML and CSS whenever it runs instead, so it is told to write as Prettier does, or not
+# to touch what it can't write that way.
+[*.{js,mjs,cjs,ts,tsx}]
+max_line_length = 100
+ij_javascript_use_double_quotes = false
+ij_javascript_force_quote_style = true
+ij_javascript_use_semicolon_after_statement = false
+ij_javascript_force_semicolon_style = true
+ij_javascript_enforce_trailing_comma = remove
+ij_javascript_spaces_within_imports = true
+ij_typescript_use_double_quotes = false
+ij_typescript_force_quote_style = true
+ij_typescript_use_semicolon_after_statement = false
+ij_typescript_force_semicolon_style = true
+ij_typescript_enforce_trailing_comma = remove
+ij_typescript_spaces_within_imports = true
+
+[*.{html,css}]
+ij_formatter_enabled = false
